@@ -1,0 +1,80 @@
+<script lang="ts">
+  import Sidebar from './components/Sidebar.svelte';
+  import TopBar from './components/TopBar.svelte';
+  import PromptModal from './components/PromptModal.svelte';
+  import Toasts from './components/Toasts.svelte';
+  import Welcome from './screens/Welcome.svelte';
+  import Settings from './screens/Settings.svelte';
+  import ServerWizard from './screens/ServerWizard.svelte';
+  import Overview from './screens/Overview.svelte';
+  import Stats from './screens/Stats.svelte';
+  import Security from './screens/Security.svelte';
+  import Services from './screens/Services.svelte';
+  import Logs from './screens/Logs.svelte';
+  import Playbooks from './screens/Playbooks.svelte';
+  import Terminal from './screens/Terminal.svelte';
+  import JournalView from './screens/JournalView.svelte';
+  import { app, selectedServer } from './lib/state.svelte';
+
+  const server = $derived(selectedServer());
+</script>
+
+<div class="shell">
+  <Sidebar />
+  <main>
+    {#if !app.ready}
+      <div class="empty">загрузка…</div>
+    {:else if app.view === 'settings'}
+      <Settings />
+    {:else if app.view === 'server' && server}
+      <TopBar {server} />
+      <section class="content" class:flush={app.tab === 'terminal'}>
+        {#key server.ID}
+          {#if app.tab === 'overview'}<Overview {server} />
+          {:else if app.tab === 'stats'}<Stats {server} />
+          {:else if app.tab === 'security'}<Security {server} />
+          {:else if app.tab === 'services'}<Services {server} />
+          {:else if app.tab === 'logs'}<Logs {server} />
+          {:else if app.tab === 'playbooks'}<Playbooks {server} />
+          {:else if app.tab === 'terminal'}<Terminal {server} />
+          {:else if app.tab === 'journal'}<JournalView {server} />
+          {/if}
+        {/key}
+      </section>
+    {:else}
+      <Welcome />
+    {/if}
+  </main>
+</div>
+
+{#if app.wizard}
+  <ServerWizard edit={app.wizard.edit} onclose={() => (app.wizard = null)} />
+{/if}
+<PromptModal />
+<Toasts />
+
+<style>
+  .shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) 1fr;
+    height: 100vh;
+    background: var(--bg);
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100vh;
+    background: var(--bg);
+  }
+  .content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 18px 22px 26px;
+  }
+  .content.flush {
+    padding: 0;
+    overflow: hidden;
+  }
+</style>

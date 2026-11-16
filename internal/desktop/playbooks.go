@@ -1,0 +1,365 @@
+package desktop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"bastion/internal/inventory"
+	"bastion/internal/journal"
+	"bastion/internal/playbook"
+	"bastion/internal/remote"
+	"bastion/internal/sshx"
+	"bastion/playbooks"
+)
+
+// PlaybookView is a catalogue entry for the UI.
+type PlaybookView struct {
+	ID          string            `json:"id"`
+	Title       string            `json:"title"`
+	Description string            `json:"description"`
+	Version     string            `json:"version"`
+	Category    string            `json:"category"`
+	Distros     []string          `json:"distros"`
+	Danger      bool              `json:"danger"`
+	Requires    []string          `json:"requires"`
+	Files       []string          `json:"files"`
+	Vars        map[string]string `json:"vars"`
+	Steps       []StepView        `json:"steps"`
+	Builtin     bool              `json:"builtin"`
+	Source      string            `json:"source"`
+	Applicable  bool              `json:"applicable"`
+}
+
+// StepView is a step summary.
+type StepView struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Danger bool   `json:"danger"`
+	Stage  bool   `json:"stage"`
+}
+
+// Playbooks lists the catalogue, marking applicability for a server.
+func (a *App) Playbooks(serverID string) []PlaybookView {
+	a.mu.Lock()
+	var facts playbook.Facts
+	distro := ""
+	if s := a.sess(serverID); s != nil {
+		facts = playbook.Facts{Route: s.route, User: s.server.User, ClientIP: "<ваш IP>"}
+		if s.env != nil {
+			facts.Env = *s.env
+			distro = s.env.Distro
+		}
+	}
+	a.mu.Unlock()
+	var out []PlaybookView
+	for _, p := range a.catalog.List() {
+		v := PlaybookView{ID: p.ID, Title: p.Title, Description: p.Description, Version: p.Version, Category: p.Category, Distros: p.Distros,
+			Danger: p.Danger, Requires: p.Requires, Files: p.Files, Vars: p.Vars, Builtin: p.Builtin, Source: p.Source,
+			Applicable: distro == "" || p.AppliesTo(distro)}
+		for _, s := range p.Steps {
+			v.Steps = append(v.Steps, StepView{ID: s.ID, Name: playbook.RenderText(facts, s.Name), Danger: s.Danger, Stage: s.Stage})
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// PlaybookSource returns the YAML text.
+func (a *App) PlaybookSource(id string) (string, error) {
+	p, ok := a.catalog.Get(id)
+	if !ok {
+		return "", fmt.Errorf("плейбук %q не найден", id)
+	}
+	if p.Builtin {
+		b, err := playbooks.FS.ReadFile(p.Source[len("builtin:"):])
+		return string(b), err
+	}
+	b, err := readFile(p.Source)
+	return string(b), err
+}
+
+func (a *App) newEngine(ctx context.Context, serverID string) (*playbook.Engine, *session, error) {
+	c, err := a.client(serverID)
+	if err != nil {
+		return nil, nil, err
+	}
+	a.mu.Lock()
+	s := a.sess(serverID)
+	facts := playbook.Facts{Route: s.route, User: s.server.User}
+	if s.env != nil {
+		facts.Env = *s.env
+	}
+	sv, rt := s.server, s.route
+	a.mu.Unlock()
+	if ip, err := c.ClientIP(ctx); err == nil {
+		facts.ClientIP = ip
+	}
+	eng := &playbook.Engine{Runner: c, Facts: facts, Watchdog: a.settings.WatchdogTimeout, Prober: &keyProber{app: a, sv: sv, rt: rt}}
+	return eng, s, nil
+}
+
+type keyProber struct {
+	app *App
+	sv  inventory.Server
+	rt  inventory.Route
+}
+
+func (k *keyProber) KeyLogin(ctx context.Context) (remote.Runner, func(), error) {
+	c, err := sshx.Connect(ctx, k.sv, k.app.sshConfig(k.sv, k.rt, true))
+	if err != nil {
+		return nil, nil, err
+	}
+	return c, func() { c.Close() }, nil
+}
+
+// PlanView flattens playbook.Plan (errors → strings).
+type PlanView struct {
+	PlaybookID string              `json:"playbook_id"`
+	Steps      []PlanStepView      `json:"steps"`
+	Diffs      []playbook.FileDiff `json:"diffs"`
+	Warnings   []string            `json:"warnings"`
+	Blockers   []string            `json:"blockers"`
+	Watchdog   string              `json:"watchdog"`
+	NoChanges  bool                `json:"no_changes"`
+}
+
+// PlanStepView is one planned step.
+type PlanStepView struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Command string `json:"command"`
+	Reason  string `json:"reason"`
+	Error   string `json:"error,omitempty"`
+	Danger  bool   `json:"danger"`
+}
+
+func planView(p *playbook.Plan) PlanView {
+	v := PlanView{PlaybookID: p.Playbook.ID, Diffs: p.Diffs, Warnings: p.Warnings, Blockers: p.Blockers, Watchdog: p.Watchdog, NoChanges: p.NoChanges}
+	if v.Warnings == nil {
+		v.Warnings = []string{}
+	}
+	if v.Blockers == nil {
+		v.Blockers = []string{}
+	}
+	if v.Diffs == nil {
+		v.Diffs = []playbook.FileDiff{}
+	}
+	for _, s := range p.Steps {
+		sv := PlanStepView{ID: s.Step.ID, Name: s.Step.Name, Status: string(s.Status), Command: s.Command, Reason: s.Reason, Danger: s.Step.Danger}
+		if s.Err != nil {
+			sv.Error = s.Err.Error()
+		}
+		v.Steps = append(v.Steps, sv)
+	}
+	return v
+}
+
+// Plan performs a dry-run.
+func (a *App) Plan(serverID, playbookID string, vars map[string]string) (PlanView, error) {
+	p, ok := a.catalog.Get(playbookID)
+	if !ok {
+		return PlanView{}, fmt.Errorf("плейбук %q не найден", playbookID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	eng, s, err := a.newEngine(ctx, serverID)
+	if err != nil {
+		return PlanView{}, err
+	}
+	plan, err := eng.DryRun(ctx, p, vars)
+	if err != nil {
+		return PlanView{}, err
+	}
+	_ = a.journal.Append(journal.Entry{Server: s.server.Name, ServerID: s.server.ID, Playbook: p.ID, Event: "plan", Detail: fmt.Sprintf("%d шагов, %d diff, blockers=%d", len(plan.Steps), len(plan.Diffs), len(plan.Blockers))})
+	return planView(plan), nil
+}
+
+// RunView is the state of an applied run.
+type RunView struct {
+	ID         string         `json:"id"`
+	ServerID   string         `json:"server_id"`
+	PlaybookID string         `json:"playbook_id"`
+	Dir        string         `json:"dir"`
+	Watchdog   string         `json:"watchdog"`
+	Deadline   *time.Time     `json:"deadline,omitempty"`
+	Confirmed  bool           `json:"confirmed"`
+	RolledBack bool           `json:"rolled_back"`
+	Steps      []PlanStepView `json:"steps"`
+	Error      string         `json:"error,omitempty"`
+}
+
+func (a *App) runView(rs *runState, err error) RunView {
+	r := rs.run
+	v := RunView{ServerID: rs.serverID, PlaybookID: rs.playbook.ID}
+	if err != nil {
+		v.Error = err.Error()
+	}
+	if r == nil {
+		return v
+	}
+	v.ID, v.Dir, v.Watchdog, v.Confirmed, v.RolledBack = r.ID, r.Dir, r.Watchdog, r.Confirmed, r.RolledBack
+	if !r.Deadline.IsZero() {
+		d := r.Deadline
+		v.Deadline = &d
+	}
+	for _, s := range r.Steps {
+		sv := PlanStepView{ID: s.Step.ID, Name: s.Step.Name, Status: string(s.Status), Command: s.Command, Reason: s.Reason, Danger: s.Step.Danger}
+		if s.Err != nil {
+			sv.Error = s.Err.Error()
+		}
+		v.Steps = append(v.Steps, sv)
+	}
+	return v
+}
+
+// RunEvent is emitted as "playbook:event" while applying.
+type RunEvent struct {
+	ServerID   string `json:"server_id"`
+	PlaybookID string `json:"playbook_id"`
+	Kind       string `json:"kind"`
+	Step       string `json:"step"`
+	Text       string `json:"text"`
+	Status     string `json:"status"`
+	At         string `json:"at"`
+}
+
+// Apply runs the playbook. Returns when steps are applied; for Danger
+// playbooks the run then awaits ConfirmRun (or auto-rollback on the server).
+func (a *App) Apply(serverID, playbookID string, vars map[string]string) (RunView, error) {
+	p, ok := a.catalog.Get(playbookID)
+	if !ok {
+		return RunView{}, fmt.Errorf("плейбук %q не найден", playbookID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	eng, s, err := a.newEngine(ctx, serverID)
+	if err != nil {
+		return RunView{}, err
+	}
+	eng.OnEvent = func(ev playbook.Event) {
+		a.emit("playbook:event", RunEvent{ServerID: serverID, PlaybookID: playbookID, Kind: ev.Kind, Step: ev.Step, Text: ev.Text, Status: string(ev.Status), At: time.Now().Format(time.RFC3339)})
+	}
+	rs := &runState{serverID: serverID, engine: eng, playbook: p}
+	_ = a.journal.Append(journal.Entry{Server: s.server.Name, ServerID: s.server.ID, Playbook: p.ID, Event: "apply", Detail: "start", Route: s.route.String()})
+	run, err := eng.Apply(ctx, p, vars)
+	rs.run = run
+	if err != nil {
+		_ = a.journal.Append(journal.Entry{Server: s.server.Name, ServerID: s.server.ID, Playbook: p.ID, Event: "fail", Detail: err.Error()})
+		return a.runView(rs, err), nil
+	}
+	a.mu.Lock()
+	a.runs[run.ID] = rs
+	a.mu.Unlock()
+	if run.Confirmed {
+		_ = a.journal.Append(journal.Entry{Server: s.server.Name, ServerID: s.server.ID, Playbook: p.ID, RunID: run.ID, Event: "confirm", Detail: "non-danger"})
+	}
+	return a.runView(rs, nil), nil
+}
+
+// ConfirmRun opens a NEW session and, if it works, disarms the watchdog (GR-4).
+func (a *App) ConfirmRun(runID string) (RunView, error) {
+	a.mu.Lock()
+	rs, ok := a.runs[runID]
+	var sv inventory.Server
+	var rt inventory.Route
+	if ok {
+		s := a.sess(rs.serverID)
+		sv, rt = s.server, s.route
+	}
+	a.mu.Unlock()
+	if !ok {
+		return RunView{}, errors.New("прогон не найден")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	fresh, err := sshx.Connect(ctx, sv, a.sshConfig(sv, rt, false))
+	if err != nil {
+		e := fmt.Errorf("новая сессия не открылась — изменения НЕ подтверждены, откат произойдёт по таймеру: %w", err)
+		_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Playbook: rs.playbook.ID, RunID: runID, Event: "fail", Detail: e.Error()})
+		return a.runView(rs, e), nil
+	}
+	defer fresh.Close()
+	if err := rs.engine.Confirm(ctx, rs.run, fresh); err != nil {
+		return a.runView(rs, err), nil
+	}
+	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Playbook: rs.playbook.ID, RunID: runID, Event: "confirm", Detail: "new session"})
+	go a.refreshEnvForce(rs.serverID)
+	return a.runView(rs, nil), nil
+}
+
+// RollbackRun forces rollback of a pending run.
+func (a *App) RollbackRun(runID string) (RunView, error) {
+	a.mu.Lock()
+	rs, ok := a.runs[runID]
+	a.mu.Unlock()
+	if !ok {
+		return RunView{}, errors.New("прогон не найден")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	rs.engine.RollbackRun(ctx, rs.run)
+	a.mu.Lock()
+	s := a.sess(rs.serverID)
+	name := s.server.Name
+	a.mu.Unlock()
+	_ = a.journal.Append(journal.Entry{Server: name, ServerID: rs.serverID, Playbook: rs.playbook.ID, RunID: runID, Event: "rollback", Detail: "manual"})
+	return a.runView(rs, nil), nil
+}
+
+// PendingRuns lists unfinished runs left on the server.
+func (a *App) PendingRuns(serverID string) ([]playbook.PendingRun, error) {
+	c, err := a.client(serverID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	eng := &playbook.Engine{Runner: c}
+	runs, err := eng.ListPending(ctx)
+	if runs == nil {
+		runs = []playbook.PendingRun{}
+	}
+	return runs, err
+}
+
+// ResolvePending rolls back or confirms a run found on the server by id.
+func (a *App) ResolvePending(serverID, runID string, rollback bool) error {
+	c, err := a.client(serverID)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	dir := playbook.DefaultBaseDir + "/" + runID
+	var cmd string
+	if rollback {
+		cmd = "/bin/sh " + sshx.ShellQuote(dir+"/rollback.sh")
+	} else {
+		cmd = "echo confirmed > " + sshx.ShellQuote(dir+"/status")
+	}
+	r, err := c.Run(ctx, c.Sudo(cmd))
+	if err != nil {
+		return err
+	}
+	if r.Code != 0 {
+		return fmt.Errorf("exit %d: %s", r.Code, r.Stderr)
+	}
+	return nil
+}
+
+func (a *App) refreshEnvForce(serverID string) {
+	c, err := a.client(serverID)
+	if err != nil {
+		return
+	}
+	a.mu.Lock()
+	s := a.sess(serverID)
+	if s.env != nil {
+		s.env.CheckedAt = time.Time{}
+	}
+	a.mu.Unlock()
+	a.refreshEnv(context.Background(), s, c)
+}

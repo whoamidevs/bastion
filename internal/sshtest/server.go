@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"sync"
 
+	"github.com/creack/pty"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -125,6 +126,9 @@ func (s *Server) handle(nc net.Conn, cfg *ssh.ServerConfig) {
 
 func (s *Server) session(c ssh.Channel, rq <-chan *ssh.Request) {
 	defer c.Close()
+	var ptyf *os.File
+	var wantPty bool
+	var cols, rows uint32 = 80, 24
 	for r := range rq {
 		switch r.Type {
 		case "exec":
@@ -135,15 +139,55 @@ func (s *Server) session(c ssh.Channel, rq <-chan *ssh.Request) {
 			return
 		case "shell":
 			r.Reply(true, nil)
-			code := s.exec("exec /bin/sh -i", c)
+			code := 1
+			if wantPty {
+				code, ptyf = s.shellPty(c, cols, rows)
+			} else {
+				code = s.exec("exec /bin/sh -i", c)
+			}
+			_ = ptyf
 			c.SendRequest("exit-status", false, ssh.Marshal(struct{ S uint32 }{uint32(code)}))
 			return
-		case "pty-req", "env", "window-change":
+		case "pty-req":
+			wantPty = true
+			var p struct {
+				Term       string
+				Cols, Rows uint32
+				W, H       uint32
+				Modes      string
+			}
+			if ssh.Unmarshal(r.Payload, &p) == nil && p.Cols > 0 {
+				cols, rows = p.Cols, p.Rows
+			}
+			r.Reply(true, nil)
+		case "window-change":
+			var p struct{ Cols, Rows, W, H uint32 }
+			if ssh.Unmarshal(r.Payload, &p) == nil && ptyf != nil {
+				_ = pty.Setsize(ptyf, &pty.Winsize{Cols: uint16(p.Cols), Rows: uint16(p.Rows)})
+			}
+			r.Reply(true, nil)
+		case "env":
 			r.Reply(true, nil)
 		default:
 			r.Reply(false, nil)
 		}
 	}
+}
+
+// shellPty runs an interactive shell on a real pseudo-terminal.
+func (s *Server) shellPty(c ssh.Channel, cols, rows uint32) (int, *os.File) {
+	x := exec.Command("/bin/sh", "-i")
+	x.Env = append(os.Environ(), append(s.opt.Env, "TERM=xterm-256color", "PS1=fake@bastion:\\w$ ")...)
+	f, err := pty.StartWithSize(x, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+	if err != nil {
+		fmt.Fprintln(c.Stderr(), "pty:", err)
+		return 1, nil
+	}
+	go func() { _, _ = io.Copy(f, c) }()
+	_, _ = io.Copy(c, f)
+	code := run(x)
+	f.Close()
+	return code, f
 }
 
 func (s *Server) exec(cmd string, c ssh.Channel) int {

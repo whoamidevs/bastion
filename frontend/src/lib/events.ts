@@ -1,0 +1,70 @@
+import { EventsOn } from '../../wailsjs/runtime/runtime';
+import * as api from '../../wailsjs/go/desktop/App';
+import type { desktop } from '../../wailsjs/go/models';
+import { app, toast, setTheme, type Prompt } from './state.svelte';
+
+type StateEvent = { id: string; state: string; error?: string };
+type SnapshotEvent = { id: string; snapshot: any; history: any; error?: string };
+
+export async function refreshServers() {
+  const list = (await api.Servers()) ?? [];
+  app.servers = list;
+  for (const s of list) {
+    if (s.snapshot) app.snapshots[s.ID] = s.snapshot;
+  }
+  if (app.view === 'welcome' && list.length > 0 && !app.selected) {
+    app.selected = list[0].ID;
+    app.view = 'server';
+  }
+  if (list.length === 0) {
+    app.view = app.view === 'settings' ? 'settings' : 'welcome';
+    app.selected = '';
+  }
+}
+
+export async function refreshInfo() {
+  app.info = await api.Info();
+}
+
+export function bootstrap() {
+  setTheme(app.theme);
+  EventsOn('servers:changed', () => void refreshServers());
+  EventsOn('server:state', (ev: StateEvent) => {
+    const s = app.servers.find((x) => x.ID === ev.id);
+    if (s) {
+      s.state = ev.state;
+      s.error = ev.error ?? '';
+    }
+    if (ev.state === 'error' && ev.error) toast('error', ev.error, 8000);
+    if (ev.state === 'online') {
+      void refreshServers();
+    }
+  });
+  EventsOn('server:snapshot', (ev: SnapshotEvent) => {
+    if (ev.error) {
+      app.snapErrors[ev.id] = ev.error;
+      return;
+    }
+    delete app.snapErrors[ev.id];
+    app.snapshots[ev.id] = ev.snapshot;
+    app.history[ev.id] = ev.history;
+    const s = app.servers.find((x) => x.ID === ev.id);
+    if (s) s.snapshot = ev.snapshot;
+  });
+  EventsOn('prompt', (ev: Prompt) => {
+    app.prompts.push(ev);
+  });
+  EventsOn('prompt:close', (id: string) => {
+    const i = app.prompts.findIndex((p) => p.id === id);
+    if (i >= 0) app.prompts.splice(i, 1);
+  });
+  EventsOn('info', (msg: string) => {
+    app.infoLine = msg;
+  });
+  Promise.all([refreshInfo(), refreshServers()])
+    .catch((e) => toast('error', String(e)))
+    .finally(() => (app.ready = true));
+}
+
+export { api };
+export type { desktop };

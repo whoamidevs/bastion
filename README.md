@@ -1,8 +1,21 @@
 # Bastion
 
-SSH через Tor / SOCKS5 / HTTP-прокси / jump-host и харденинг серверов **без риска залочиться**. Один бинарник на Go, TUI + CLI, без агента на сервере.
+SSH через Tor / SOCKS5 / HTTP-прокси / jump-host и харденинг серверов **без риска залочиться**. Десктоп-приложение (Wails: Go + Svelte) с собственным дизайном, плюс CLI/TUI тем же бэкендом. Без агента на сервере.
 
 Техническое задание: [tz-bastion.md](tz-bastion.md).
+
+## Десктоп-приложение
+
+```
+wails dev        # окно + http://localhost:34115 для отладки в браузере
+wails build      # build/bin/Bastion.app (macOS), .exe / linux-бинарник на других ОС
+```
+
+Экраны: список серверов с живыми статусами и score, карточка с вкладками Обзор / Статистика / Безопасность / Сервисы / Логи / Плейбуки / Терминал (xterm.js поверх SSH PTY) / Журнал, мастер сервера с пошаговой диагностикой, настройки с маршрутами, модальные окна для TOFU и паролей. Тёмная и светлая темы.
+
+Код: `main.go` (Wails), `internal/desktop` (биндинги и события), `frontend/` (Svelte 5 + Vite).
+
+## CLI / TUI
 
 ```
 bastion                                   # TUI
@@ -71,8 +84,11 @@ BASTION_HOME=/tmp/bh bastion add fake root@127.0.0.1:2222 --key ~/.ssh/id_ed2551
 ## Структура
 
 ```
+main.go             десктоп-приложение (Wails)
+internal/desktop    Wails-биндинги: сессии, события, промпты, плейбуки, PTY
+frontend/           Svelte 5 UI: screens/, components/, lib/
 cmd/bastion         CLI (cobra) и запуск TUI
-cmd/fakesshd        dev-инструмент
+cmd/fakesshd        dev-инструмент (с настоящим PTY для терминала)
 internal/config     пути и настройки
 internal/inventory  серверы, маршруты (YAML)
 internal/transport  dialer-цепочка: direct / socks5 / http / tor

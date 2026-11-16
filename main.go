@@ -1,0 +1,53 @@
+// Command Bastion is the desktop application (Wails). The CLI/TUI lives in cmd/bastion.
+package main
+
+import (
+	"embed"
+	"log"
+
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
+
+	"bastion/internal/desktop"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+// Version is set by the linker in releases.
+var Version = "0.2.0-dev"
+
+func main() {
+	app, err := desktop.New(Version)
+	if err != nil {
+		log.Fatal(err)
+	}
+	err = wails.Run(&options.App{
+		Title:     "Bastion",
+		Width:     1380,
+		Height:    860,
+		MinWidth:  960,
+		MinHeight: 600,
+		AssetServer: &assetserver.Options{
+			Assets: assets,
+		},
+		BackgroundColour: &options.RGBA{R: 14, G: 16, B: 22, A: 1},
+		OnStartup:        app.Startup,
+		OnShutdown:       app.Shutdown,
+		Bind:             []interface{}{app},
+		Mac: &mac.Options{
+			TitleBar:             mac.TitleBarHiddenInset(),
+			WebviewIsTransparent: false,
+			WindowIsTranslucent:  false,
+			About: &mac.AboutInfo{
+				Title:   "Bastion",
+				Message: "SSH через Tor/прокси и харденинг серверов без потери доступа.\n" + Version,
+			},
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+}

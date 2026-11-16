@@ -1,0 +1,741 @@
+// Package desktop exposes Bastion to the Wails frontend: bound methods for the
+// UI to call and events for live data (stats, prompts, playbook progress,
+// terminal output). All logic lives in the other internal packages; this layer
+// only adapts it to request/response + events.
+package desktop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"bastion/internal/config"
+	"bastion/internal/inventory"
+	"bastion/internal/journal"
+	"bastion/internal/playbook"
+	"bastion/internal/report"
+	"bastion/internal/security"
+	"bastion/internal/sshx"
+	"bastion/internal/stats"
+	"bastion/internal/transport"
+	"bastion/playbooks"
+)
+
+// App is the Wails-bound facade.
+type App struct {
+	ctx     context.Context
+	version string
+
+	paths    config.Paths
+	settings config.Settings
+	store    *inventory.Store
+	hostKeys *sshx.HostKeyStore
+	journal  *journal.Journal
+	catalog  *playbook.Catalog
+
+	mu       sync.Mutex
+	sessions map[string]*session
+	prompts  map[string]chan promptAnswer
+	runs     map[string]*runState
+	shells   map[string]*shell
+	seq      int
+}
+
+type session struct {
+	server    inventory.Server
+	route     inventory.Route
+	state     string // idle | connecting | online | offline | error
+	err       string
+	client    *sshx.Client
+	collector *stats.Collector
+	snap      *stats.Snapshot
+	env       *inventory.Environment
+	findings  []security.Finding
+	score     *security.Score
+	assessed  time.Time
+	cancel    context.CancelFunc
+	connected time.Time
+}
+
+type runState struct {
+	serverID string
+	engine   *playbook.Engine
+	run      *playbook.Run
+	playbook *playbook.Playbook
+}
+
+// New constructs the app; Startup wires the Wails context.
+func New(version string) (*App, error) {
+	p, err := config.Resolve()
+	if err != nil {
+		return nil, err
+	}
+	s, err := config.Load(p)
+	if err != nil {
+		return nil, err
+	}
+	st, err := inventory.Open(p.Inventory)
+	if err != nil {
+		return nil, err
+	}
+	hk, err := sshx.NewHostKeyStore(p.KnownHosts)
+	if err != nil {
+		return nil, err
+	}
+	cat, err := playbook.NewCatalog(playbooks.FS, p.Playbooks)
+	if err != nil {
+		return nil, err
+	}
+	return &App{version: version, paths: p, settings: s, store: st, hostKeys: hk, journal: journal.Open(p.Journal), catalog: cat,
+		sessions: map[string]*session{}, prompts: map[string]chan promptAnswer{}, runs: map[string]*runState{}, shells: map[string]*shell{}}, nil
+}
+
+// Startup is called by Wails once the runtime is ready.
+func (a *App) Startup(ctx context.Context) { a.ctx = ctx }
+
+// Shutdown closes every connection.
+func (a *App) Shutdown(ctx context.Context) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, s := range a.sessions {
+		if s.cancel != nil {
+			s.cancel()
+		}
+		if s.client != nil {
+			s.client.Close()
+		}
+	}
+	for _, sh := range a.shells {
+		sh.close()
+	}
+}
+
+func (a *App) emit(name string, data any) {
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, name, data)
+	}
+}
+
+func (a *App) nextID(prefix string) string {
+	a.seq++
+	return fmt.Sprintf("%s-%d-%d", prefix, time.Now().UnixNano()%1_000_000, a.seq)
+}
+
+// ---------------------------------------------------------------------------
+// Inventory
+
+// ServerView is a server profile plus live state for the UI.
+type ServerView struct {
+	inventory.Server
+	RouteKind   string          `json:"route_kind"`
+	RouteString string          `json:"route_string"`
+	UsesTor     bool            `json:"uses_tor"`
+	State       string          `json:"state"`
+	Error       string          `json:"error,omitempty"`
+	Snapshot    *stats.Snapshot `json:"snapshot,omitempty"`
+	Score       *security.Score `json:"score,omitempty"`
+	AuthMethod  string          `json:"auth_method,omitempty"`
+	Fingerprint string          `json:"fingerprint,omitempty"`
+	ConnectedAt *time.Time      `json:"connected_at,omitempty"`
+}
+
+// AppInfo is static data for the shell of the UI.
+type AppInfo struct {
+	Version   string            `json:"version"`
+	ConfigDir string            `json:"config_dir"`
+	Settings  config.Settings   `json:"settings"`
+	Routes    []inventory.Route `json:"routes"`
+}
+
+// Info returns version, paths and settings.
+func (a *App) Info() AppInfo {
+	return AppInfo{Version: a.version, ConfigDir: a.paths.Dir, Settings: a.settings, Routes: a.store.Routes()}
+}
+
+// SaveSettings persists settings.
+func (a *App) SaveSettings(s config.Settings) error {
+	d := config.Default()
+	if s.PollInterval <= 0 {
+		s.PollInterval = d.PollInterval
+	}
+	if s.WatchdogTimeout <= 0 {
+		s.WatchdogTimeout = d.WatchdogTimeout
+	}
+	if s.ConnectTimeout <= 0 {
+		s.ConnectTimeout = d.ConnectTimeout
+	}
+	if s.TorSocks == "" {
+		s.TorSocks = d.TorSocks
+	}
+	a.settings = s
+	return config.Save(a.paths, s)
+}
+
+func (a *App) sess(id string) *session {
+	s, ok := a.sessions[id]
+	if !ok {
+		sv, err := a.store.Server(id)
+		if err != nil {
+			return nil
+		}
+		rt, _ := a.store.Route(sv.Route)
+		s = &session{server: sv, route: rt, state: "idle", collector: stats.New(240), env: sv.Env}
+		a.sessions[id] = s
+	}
+	return s
+}
+
+func (a *App) view(s *session) ServerView {
+	v := ServerView{Server: s.server, RouteKind: s.route.Kind(), RouteString: s.route.String(), UsesTor: s.route.UsesTor(), State: s.state, Error: s.err, Snapshot: s.snap, Score: s.score}
+	if s.client != nil {
+		v.AuthMethod, v.Fingerprint = s.client.AuthMethod, s.client.Fingerprint
+		t := s.connected
+		v.ConnectedAt = &t
+	}
+	if v.Env == nil {
+		v.Env = s.env
+	}
+	return v
+}
+
+// Servers lists all servers with live state.
+func (a *App) Servers() []ServerView {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []ServerView
+	for _, sv := range a.store.Servers() {
+		out = append(out, a.view(a.sess(sv.ID)))
+	}
+	return out
+}
+
+// Server returns one server view.
+func (a *App) Server(id string) (ServerView, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.sess(id)
+	if s == nil {
+		return ServerView{}, inventory.ErrNotFound
+	}
+	return a.view(s), nil
+}
+
+// SaveServer creates or updates a profile.
+func (a *App) SaveServer(sv inventory.Server) (inventory.Server, error) {
+	sv.Name = strings.TrimSpace(sv.Name)
+	sv.Host = strings.TrimSpace(sv.Host)
+	sv.User = strings.TrimSpace(sv.User)
+	if sv.Host == "" || sv.User == "" {
+		return sv, errors.New("хост и пользователь обязательны")
+	}
+	if sv.Name == "" {
+		sv.Name = sv.Host
+	}
+	if sv.Port <= 0 || sv.Port > 65535 {
+		sv.Port = 22
+	}
+	if sv.Route == "direct" {
+		sv.Route = ""
+	}
+	rt, err := a.store.Route(sv.Route)
+	if err != nil {
+		return sv, err
+	}
+	if sv.IsOnion() && !rt.UsesTor() {
+		return sv, errors.New(".onion-адрес требует маршрут через Tor")
+	}
+	if sv.KeyFile == "" && !sv.AskPassword {
+		sv.UseAgent = true
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if old, ok := a.sessions[sv.ID]; ok {
+		// keep runtime fields that the form does not carry
+		if sv.Env == nil {
+			sv.Env = old.server.Env
+		}
+		sv.HostKey = old.server.HostKey
+		sv.LastScore = old.server.LastScore
+		sv.LastSeen = old.server.LastSeen
+		sv.CreatedAt = old.server.CreatedAt
+	}
+	saved, err := a.store.Upsert(sv)
+	if err != nil {
+		return sv, err
+	}
+	if s, ok := a.sessions[saved.ID]; ok {
+		s.server = saved
+		s.route = rt
+	}
+	_ = a.journal.Append(journal.Entry{Server: saved.Name, ServerID: saved.ID, Event: "save", Detail: saved.User + "@" + saved.Address() + " route=" + rt.Name})
+	a.emitServers()
+	return saved, nil
+}
+
+// DeleteServer removes a profile and drops its session.
+func (a *App) DeleteServer(id string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s, ok := a.sessions[id]; ok {
+		a.disconnectLocked(s)
+		delete(a.sessions, id)
+	}
+	sv, err := a.store.Server(id)
+	if err != nil {
+		return err
+	}
+	if err := a.store.Delete(id); err != nil {
+		return err
+	}
+	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "delete"})
+	a.emitServers()
+	return nil
+}
+
+// ToggleFavorite flips the star.
+func (a *App) ToggleFavorite(id string) error {
+	sv, err := a.store.Server(id)
+	if err != nil {
+		return err
+	}
+	sv.Fav = !sv.Fav
+	_, err = a.store.Upsert(sv)
+	a.mu.Lock()
+	if s, ok := a.sessions[id]; ok {
+		s.server = sv
+	}
+	a.mu.Unlock()
+	a.emitServers()
+	return err
+}
+
+// Routes lists routes including implicit direct/tor.
+func (a *App) Routes() []inventory.Route { return a.store.Routes() }
+
+// SaveRoute parses a compact spec and stores a named route.
+func (a *App) SaveRoute(name, spec, passwordEnv, jumpKey string) (inventory.Route, error) {
+	rt, err := inventory.ParseRouteSpec(strings.TrimSpace(name), spec)
+	if err != nil {
+		return rt, err
+	}
+	for i := range rt.Hops {
+		if (rt.Hops[i].Kind == inventory.HopSocks5 || rt.Hops[i].Kind == inventory.HopHTTP) && passwordEnv != "" {
+			rt.Hops[i].PasswordEnv = passwordEnv
+		}
+		if rt.Hops[i].Kind == inventory.HopJump && jumpKey != "" {
+			rt.Hops[i].KeyFile = jumpKey
+		}
+	}
+	return rt, a.store.UpsertRoute(rt)
+}
+
+// DeleteRoute removes a named route.
+func (a *App) DeleteRoute(name string) error { return a.store.DeleteRoute(name) }
+
+// ImportSSHConfig imports ~/.ssh/config (or path) and returns how many were added.
+func (a *App) ImportSSHConfig(path string) (int, error) {
+	if path == "" {
+		h, _ := os.UserHomeDir()
+		path = filepath.Join(h, ".ssh", "config")
+	}
+	hosts, err := inventory.ParseSSHConfig(path)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, h := range hosts {
+		sv := h.Server
+		if _, err := a.store.Server(sv.Name); err == nil {
+			continue
+		}
+		if h.ProxyJump != "" {
+			rt := inventory.Route{Name: "jump-" + sv.Name}
+			for _, j := range strings.Split(h.ProxyJump, ",") {
+				if hop, err := inventory.ParseHop("jump://" + strings.TrimSpace(j)); err == nil {
+					rt.Hops = append(rt.Hops, hop)
+				}
+			}
+			if len(rt.Hops) > 0 {
+				_ = a.store.UpsertRoute(rt)
+				sv.Route = rt.Name
+			}
+		}
+		if _, err := a.store.Upsert(sv); err != nil {
+			return n, err
+		}
+		n++
+	}
+	a.emitServers()
+	return n, nil
+}
+
+func (a *App) emitServers() { a.emit("servers:changed", nil) }
+
+// ---------------------------------------------------------------------------
+// Connection lifecycle
+
+func (a *App) sshConfig(sv inventory.Server, rt inventory.Route, keyOnly bool) sshx.Config {
+	return sshx.Config{Route: rt, TorSocks: a.settings.TorSocks, Timeout: a.settings.ConnectTimeout, KnownHosts: a.hostKeys,
+		Prompter: &prompter{app: a}, KeyOnly: keyOnly,
+		OnHostKeyPinned: func(fp string) {
+			sv.HostKey = fp
+			_, _ = a.store.Upsert(sv)
+			a.mu.Lock()
+			if s, ok := a.sessions[sv.ID]; ok {
+				s.server.HostKey = fp
+			}
+			a.mu.Unlock()
+			_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Event: "hostkey", Detail: fp, Route: rt.String()})
+			a.emitServers()
+		}}
+}
+
+// Connect opens the session in the background; progress arrives via "server:state".
+func (a *App) Connect(id string) error {
+	a.mu.Lock()
+	s := a.sess(id)
+	if s == nil {
+		a.mu.Unlock()
+		return inventory.ErrNotFound
+	}
+	if s.state == "connecting" {
+		a.mu.Unlock()
+		return nil
+	}
+	if s.client != nil {
+		a.disconnectLocked(s)
+	}
+	s.state, s.err = "connecting", ""
+	sv, rt := s.server, s.route
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	a.mu.Unlock()
+	a.emitState(s)
+	go func() {
+		c, err := sshx.Connect(ctx, sv, a.sshConfig(sv, rt, false))
+		a.mu.Lock()
+		if err != nil {
+			s.state, s.err = "error", err.Error()
+			a.mu.Unlock()
+			a.emitState(s)
+			return
+		}
+		s.client, s.state, s.err, s.connected = c, "online", "", time.Now()
+		s.collector.Reset()
+		a.mu.Unlock()
+		_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Event: "connect", Detail: "auth=" + c.AuthMethod, Route: rt.String()})
+		a.emitState(s)
+		go a.pollLoop(ctx, s, c)
+		go a.refreshEnv(ctx, s, c)
+	}()
+	return nil
+}
+
+// Disconnect closes the session.
+func (a *App) Disconnect(id string) {
+	a.mu.Lock()
+	s := a.sess(id)
+	if s != nil {
+		a.disconnectLocked(s)
+	}
+	a.mu.Unlock()
+	if s != nil {
+		a.emitState(s)
+	}
+}
+
+func (a *App) disconnectLocked(s *session) {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	if s.client != nil {
+		s.client.Close()
+	}
+	s.client, s.state = nil, "idle"
+}
+
+// StateEvent is the payload of "server:state".
+type StateEvent struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+	Error string `json:"error,omitempty"`
+}
+
+func (a *App) emitState(s *session) {
+	a.mu.Lock()
+	ev := StateEvent{ID: s.server.ID, State: s.state, Error: s.err}
+	a.mu.Unlock()
+	a.emit("server:state", ev)
+}
+
+func (a *App) refreshEnv(ctx context.Context, s *session, c *sshx.Client) {
+	a.mu.Lock()
+	fresh := s.env != nil && time.Since(s.env.CheckedAt) < 24*time.Hour
+	a.mu.Unlock()
+	if fresh {
+		return
+	}
+	ectx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	env, err := stats.DetectEnv(ectx, c)
+	if err != nil {
+		return
+	}
+	env.CheckedAt = time.Now()
+	a.mu.Lock()
+	s.env = &env
+	s.server.Env = &env
+	_, _ = a.store.Upsert(s.server)
+	a.mu.Unlock()
+	a.emitServers()
+}
+
+// SnapshotEvent is the payload of "server:snapshot".
+type SnapshotEvent struct {
+	ID       string          `json:"id"`
+	Snapshot *stats.Snapshot `json:"snapshot"`
+	History  stats.History   `json:"history"`
+	Error    string          `json:"error,omitempty"`
+}
+
+func (a *App) pollLoop(ctx context.Context, s *session, c *sshx.Client) {
+	for {
+		pctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+		snap, err := s.collector.Collect(pctx, c)
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		ev := SnapshotEvent{ID: s.server.ID}
+		a.mu.Lock()
+		if err != nil {
+			ev.Error = err.Error()
+			if s.client == nil {
+				a.mu.Unlock()
+				return
+			}
+		} else {
+			s.snap = snap
+			s.server.LastSeen = time.Now()
+			ev.Snapshot, ev.History = snap, s.collector.History()
+		}
+		interval := a.settings.PollInterval
+		a.mu.Unlock()
+		a.emit("server:snapshot", ev)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+	}
+}
+
+// History returns the sparkline buffers.
+func (a *App) History(id string) stats.History {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s := a.sess(id); s != nil {
+		return s.collector.History()
+	}
+	return stats.History{}
+}
+
+// Diagnose runs the step-by-step route test for a (possibly unsaved) profile.
+func (a *App) Diagnose(sv inventory.Server) ([]transport.Step, error) {
+	rt, err := a.store.Route(sv.Route)
+	if err != nil {
+		return nil, err
+	}
+	if sv.ID == "" {
+		sv.ID = "probe"
+	}
+	if sv.Port == 0 {
+		sv.Port = 22
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	steps := sshx.Diagnose(ctx, sv, a.sshConfig(sv, rt, false))
+	// errors are not JSON-serialisable; flatten
+	for i := range steps {
+		if steps[i].Err != nil {
+			steps[i].Detail = strings.TrimSpace(steps[i].Err.Error() + "\n" + steps[i].Detail)
+		}
+	}
+	return steps, nil
+}
+
+// DiagnoseStep mirrors transport.Step with a string error for the frontend.
+type DiagnoseStep struct {
+	Name    string `json:"name"`
+	OK      bool   `json:"ok"`
+	Skipped bool   `json:"skipped"`
+	Error   string `json:"error,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+	TookMs  int64  `json:"took_ms"`
+}
+
+// DiagnoseView is Diagnose with a frontend-friendly shape.
+func (a *App) DiagnoseView(sv inventory.Server) ([]DiagnoseStep, error) {
+	rt, err := a.store.Route(sv.Route)
+	if err != nil {
+		return nil, err
+	}
+	if sv.ID == "" {
+		sv.ID = "probe"
+	}
+	if sv.Port == 0 {
+		sv.Port = 22
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	var out []DiagnoseStep
+	for _, st := range sshx.Diagnose(ctx, sv, a.sshConfig(sv, rt, false)) {
+		d := DiagnoseStep{Name: st.Name, OK: st.OK, Skipped: st.Skipped, Detail: st.Detail, TookMs: st.Took.Milliseconds()}
+		if st.Err != nil {
+			d.Error = st.Err.Error()
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// ---------------------------------------------------------------------------
+// Logs, journal, security, reports
+
+// Logs fetches a journal tail, optionally filtered by unit.
+func (a *App) Logs(id, unit string, lines int) (string, error) {
+	c, err := a.client(id)
+	if err != nil {
+		return "", err
+	}
+	if lines <= 0 {
+		lines = 300
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := fmt.Sprintf("journalctl -n %d --no-pager -o short-iso -q", lines)
+	if unit != "" {
+		cmd += " -u " + sshx.ShellQuote(unit)
+	}
+	cmd = c.Sudo(cmd) + fmt.Sprintf(" 2>/dev/null || tail -n %d /var/log/syslog 2>/dev/null || tail -n %d /var/log/messages 2>/dev/null", lines, lines)
+	r, err := c.Run(ctx, cmd)
+	if err != nil {
+		return "", err
+	}
+	return r.Stdout, nil
+}
+
+// Journal returns change-log entries for a server (all when id is empty).
+func (a *App) Journal(id string, n int) ([]journal.Entry, error) {
+	entries, err := a.journal.Read(id, n)
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].Time.After(entries[j].Time) })
+	return entries, nil
+}
+
+func (a *App) client(id string) (*sshx.Client, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.sess(id)
+	if s == nil {
+		return nil, inventory.ErrNotFound
+	}
+	if s.client == nil {
+		return nil, errors.New("нет соединения с сервером")
+	}
+	return s.client, nil
+}
+
+// Assessment is the result of a security check.
+type Assessment struct {
+	Findings []security.Finding `json:"findings"`
+	Score    security.Score     `json:"score"`
+	Priority []security.Finding `json:"priority"`
+	At       time.Time          `json:"at"`
+	Partial  bool               `json:"partial"`
+}
+
+// Assess runs the 28 checks.
+func (a *App) Assess(id string) (Assessment, error) {
+	c, err := a.client(id)
+	if err != nil {
+		return Assessment{}, err
+	}
+	a.mu.Lock()
+	s := a.sess(id)
+	env, rt := s.env, s.route
+	a.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	findings, score, err := security.Assess(ctx, c, env, rt)
+	partial := false
+	if err != nil {
+		if !errors.Is(err, security.ErrIncomplete) {
+			return Assessment{}, err
+		}
+		partial = true
+	}
+	a.mu.Lock()
+	s.findings, s.score, s.assessed = findings, &score, time.Now()
+	s.server.LastScore = score.Total
+	_, _ = a.store.Upsert(s.server)
+	a.mu.Unlock()
+	a.emitServers()
+	return Assessment{Findings: findings, Score: score, Priority: security.Prioritized(findings), At: s.assessed, Partial: partial}, nil
+}
+
+// LastAssessment returns the cached result, if any.
+func (a *App) LastAssessment(id string) *Assessment {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.sess(id)
+	if s == nil || s.score == nil {
+		return nil
+	}
+	return &Assessment{Findings: s.findings, Score: *s.score, Priority: security.Prioritized(s.findings), At: s.assessed}
+}
+
+// ReportResult is where a report landed.
+type ReportResult struct {
+	Markdown string `json:"markdown"`
+	JSON     string `json:"json"`
+	Preview  string `json:"preview"`
+}
+
+// SaveReport writes Markdown + JSON into the reports dir.
+func (a *App) SaveReport(id string) (ReportResult, error) {
+	a.mu.Lock()
+	s := a.sess(id)
+	if s == nil || s.score == nil {
+		a.mu.Unlock()
+		return ReportResult{}, errors.New("сначала выполните проверку безопасности")
+	}
+	versions := map[string]string{}
+	for _, p := range a.catalog.List() {
+		versions[p.ID] = p.Version
+	}
+	r := report.Report{GeneratedAt: time.Now(), Server: s.server, Env: s.env, Route: s.route.String(), Findings: s.findings, Score: *s.score, PlaybookVersions: versions, BastionVersion: a.version}
+	a.mu.Unlock()
+	md, js, err := report.Save(a.paths.Reports, r)
+	if err != nil {
+		return ReportResult{}, err
+	}
+	return ReportResult{Markdown: md, JSON: js, Preview: report.Markdown(r)}, nil
+}
+
+// OpenPath reveals a file in the OS file manager / default app.
+func (a *App) OpenPath(path string) {
+	if a.ctx != nil {
+		runtime.BrowserOpenURL(a.ctx, "file://"+path)
+	}
+}

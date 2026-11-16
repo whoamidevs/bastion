@@ -1,0 +1,518 @@
+<script lang="ts">
+  import type { desktop } from '../../wailsjs/go/models';
+  import { EventsOn } from '../../wailsjs/runtime/runtime';
+  import { toast, errText, app } from '../lib/state.svelte';
+  import { api } from '../lib/events';
+  import { statusGlyph, minutes } from '../lib/format';
+  import Diff from '../components/Diff.svelte';
+  import Modal from '../components/Modal.svelte';
+  import Waiting from '../components/Waiting.svelte';
+  import { onDestroy } from 'svelte';
+  import { Play, ShieldAlert, RotateCcw, CheckCircle2, FileCode2 } from 'lucide-svelte';
+
+  let { server }: { server: desktop.ServerView } = $props();
+
+  type Stage = 'list' | 'planning' | 'plan' | 'applying' | 'await' | 'confirming' | 'done';
+  let items = $state<desktop.PlaybookView[]>([]);
+  let current = $state<desktop.PlaybookView | null>(null);
+  let vars = $state<Record<string, string>>({});
+  let stage = $state<Stage>('list');
+  let plan = $state<desktop.PlanView | null>(null);
+  let run = $state<desktop.RunView | null>(null);
+  let events = $state<{ kind: string; step: string; text: string; status: string }[]>([]);
+  let error = $state('');
+  let confirmApply = $state(false);
+  let confirmRollback = $state(false);
+  let source = $state('');
+  let now = $state(Date.now());
+  let pending = $state<any[]>([]);
+
+  const catTitle: Record<string, string> = { ssh: 'SSH', firewall: 'Фаервол', bruteforce: 'Защита от брутфорса', updates: 'Обновления', users: 'Пользователи', system: 'Система' };
+  const grouped = $derived.by(() => {
+    const g = new Map<string, desktop.PlaybookView[]>();
+    for (const p of items) {
+      if (!g.has(p.category)) g.set(p.category, []);
+      g.get(p.category)!.push(p);
+    }
+    return [...g.entries()];
+  });
+
+  const tick = setInterval(() => (now = Date.now()), 1000);
+  const off1 = EventsOn('playbook:event', (ev: any) => {
+    if (ev.server_id !== server.ID) return;
+    events.push(ev);
+  });
+  onDestroy(() => {
+    clearInterval(tick);
+    off1();
+  });
+
+  $effect(() => {
+    void (async () => {
+      items = (await api.Playbooks(server.ID)) ?? [];
+      const want = sessionStorage.getItem('bastion.playbook');
+      if (want) {
+        sessionStorage.removeItem('bastion.playbook');
+        const p = items.find((x) => x.id === want);
+        if (p) {
+          select(p);
+          if (server.state === 'online') await doPlan();
+        }
+      } else if (!current && items.length) {
+        select(items[0]);
+      }
+      if (server.state === 'online') {
+        try {
+          pending = (await api.PendingRuns(server.ID)) ?? [];
+        } catch {
+          pending = [];
+        }
+      }
+    })();
+  });
+
+  function select(p: desktop.PlaybookView) {
+    current = p;
+    vars = { ...(p.vars ?? {}) };
+    stage = 'list';
+    plan = null;
+    run = null;
+    error = '';
+    source = '';
+  }
+
+  async function doPlan() {
+    if (!current) return;
+    stage = 'planning';
+    error = '';
+    try {
+      plan = await api.Plan(server.ID, current.id, vars);
+      stage = 'plan';
+    } catch (e) {
+      error = errText(e);
+      stage = 'list';
+    }
+  }
+
+  async function doApply() {
+    if (!current) return;
+    confirmApply = false;
+    stage = 'applying';
+    events = [];
+    try {
+      run = await api.Apply(server.ID, current.id, vars);
+      if (run.error) {
+        error = run.error;
+        stage = 'done';
+      } else if (run.confirmed) {
+        stage = 'done';
+        toast('ok', 'Плейбук применён');
+      } else {
+        stage = 'await';
+      }
+    } catch (e) {
+      error = errText(e);
+      stage = 'done';
+    }
+  }
+
+  async function doConfirm() {
+    if (!run) return;
+    stage = 'confirming';
+    try {
+      const r = await api.ConfirmRun(run.id);
+      if (r.error) {
+        error = r.error;
+        stage = 'await';
+        toast('error', r.error, 10000);
+      } else {
+        run = r;
+        stage = 'done';
+        toast('ok', 'Подтверждено новой сессией, сторожевой таймер снят');
+      }
+    } catch (e) {
+      error = errText(e);
+      stage = 'await';
+    }
+  }
+
+  async function doRollback() {
+    if (!run) return;
+    confirmRollback = false;
+    stage = 'confirming';
+    try {
+      run = await api.RollbackRun(run.id);
+      stage = 'done';
+      toast('warn', 'Изменения откачены из бэкапа');
+    } catch (e) {
+      error = errText(e);
+      stage = 'await';
+    }
+  }
+
+  async function showSource() {
+    if (!current) return;
+    source = source ? '' : await api.PlaybookSource(current.id);
+  }
+
+  async function resolvePending(id: string, rollback: boolean) {
+    try {
+      await api.ResolvePending(server.ID, id, rollback);
+      pending = (await api.PendingRuns(server.ID)) ?? [];
+      toast('ok', rollback ? 'Откат выполнен' : 'Прогон подтверждён');
+    } catch (e) {
+      toast('error', errText(e));
+    }
+  }
+
+  const deadlineLeft = $derived.by(() => {
+    if (!run?.deadline) return 0;
+    return Math.max(0, Math.round((new Date(run.deadline).getTime() - now) / 1000));
+  });
+  const watchdogTotal = $derived(Math.max(60, (app.info?.settings.WatchdogTimeout ?? 300e9) / 1e9));
+</script>
+
+<div class="layout fade-in">
+  <aside class="list">
+    {#each grouped as [cat, list]}
+      <div class="group">{catTitle[cat] ?? cat}</div>
+      {#each list as p (p.id)}
+        <button class="item" class:active={current?.id === p.id} class:na={!p.applicable} onclick={() => select(p)} disabled={stage !== 'list' && stage !== 'plan' && stage !== 'done'}>
+          <span class="mark">{#if p.danger}<ShieldAlert size={14} class="bad" />{/if}</span>
+          <span class="grow">{p.title}</span>
+        </button>
+      {/each}
+    {/each}
+    {#if pending.length}
+      <div class="group warn">Незавершённые прогоны</div>
+      {#each pending as pr}
+        <div class="pending">
+          <div><b class="mono">{pr.ID}</b><div class="muted small">{pr.Playbook} · {pr.Status}</div></div>
+          <div class="row">
+            <button class="btn sm" onclick={() => resolvePending(pr.ID, true)}>Откатить</button>
+            <button class="btn sm ghost" onclick={() => resolvePending(pr.ID, false)}>Подтвердить</button>
+          </div>
+        </div>
+      {/each}
+    {/if}
+  </aside>
+
+  <section class="main">
+    {#if !current}
+      <div class="empty">Выберите плейбук</div>
+    {:else}
+      <div class="head">
+        <div class="grow">
+          <h2>{current.title} <span class="muted small">v{current.version}</span></h2>
+          {#if current.danger}<span class="pill rose"><ShieldAlert size={12} /> опасное изменение — со сторожевым таймером</span>{/if}
+          {#if !current.applicable}<span class="pill amber">не для {server.Env?.Distro}</span>{/if}
+        </div>
+        <button class="btn ghost sm" onclick={showSource}><FileCode2 size={13} /> YAML</button>
+      </div>
+      <p class="desc">{current.description}</p>
+
+      {#if source}
+        <pre class="src selectable">{source}</pre>
+      {/if}
+
+      {#if stage === 'list' || stage === 'planning'}
+        <div class="grid-2" style="margin-top:14px">
+          <div class="card">
+            <h3>Переменные</h3>
+            {#if Object.keys(current.vars ?? {}).length === 0}<p class="muted">нет</p>{/if}
+            {#each Object.keys(current.vars ?? {}) as k}
+              <label class="var"><span class="mono">{k}</span><input class="mono" bind:value={vars[k]} placeholder="пусто" /></label>
+            {/each}
+          </div>
+          <div class="card">
+            <h3>Шаги</h3>
+            <ol class="steps">
+              {#each current.steps as s}<li class:bad={s.danger}>{s.name}{#if s.stage}<span class="muted small"> · diff в dry-run</span>{/if}</li>{/each}
+            </ol>
+            {#if current.requires?.length}<p class="muted small" style="margin-top:8px">требует: {current.requires.join(', ')}</p>{/if}
+            {#if current.files?.length}<p class="muted small mono">{current.files.join(' · ')}</p>{/if}
+          </div>
+        </div>
+        {#if error}<p class="bad" style="margin-top:12px">✖ {error}</p>{/if}
+        <div class="actions">
+          {#if server.state !== 'online'}
+            <Waiting {server} text="Плейбуки применяются на подключённом сервере." />
+          {:else}
+            <button class="btn primary" onclick={doPlan} disabled={stage === 'planning'}><Play size={14} /> {stage === 'planning' ? 'Строю план…' : 'План (dry-run)'}</button>
+            <span class="muted small">Dry-run исполняется на копиях файлов и ничего не меняет на сервере.</span>
+          {/if}
+        </div>
+      {/if}
+
+      {#if stage === 'plan' && plan}
+        <div class="plan">
+          {#if plan.blockers.length}
+            <div class="block bad">
+              <b>Применение заблокировано</b>
+              <ul>{#each plan.blockers as b}<li>{b}</li>{/each}</ul>
+            </div>
+          {/if}
+          {#each plan.warnings as w}<div class="block warn">▲ {w}</div>{/each}
+          <p class="muted small">сторожевой таймер: <b>{plan.watchdog}</b> · откат через {minutes(app.info?.settings.WatchdogTimeout ?? 300e9)} мин без подтверждения</p>
+          <div class="card">
+            <h3>Шаги</h3>
+            <ol class="plansteps">
+              {#each plan.steps as s}
+                {@const g = statusGlyph(s.status)}
+                <li>
+                  <div class="row"><span class={g.cls}>{g.glyph}</span><b>{s.name}</b><span class="muted small">{s.status === 'skipped' ? s.reason : s.status === 'simulated' ? 'симулировано, см. diff' : s.status === 'listed' ? 'будет выполнено' : s.error ?? ''}</span></div>
+                  {#if s.command && s.status !== 'skipped'}<pre class="cmd selectable">{s.command.trim()}</pre>{/if}
+                </li>
+              {/each}
+            </ol>
+            {#if plan.no_changes}<p class="ok">✔ Изменений нет — сервер уже в нужном состоянии.</p>{/if}
+          </div>
+          {#each plan.diffs as d}
+            <div class="card">
+              <h3 class="mono" style="text-transform:none;letter-spacing:0">{d.Path} <span class="pill {d.Created ? 'mint' : 'amber'}">{d.Created ? 'будет создан' : 'изменён'}</span></h3>
+              <Diff text={d.Diff} />
+            </div>
+          {/each}
+          <div class="actions">
+            <button class="btn" onclick={() => (stage = 'list')}>Назад</button>
+            <button class="btn {current.danger ? 'danger' : 'primary'}" disabled={plan.blockers.length > 0 || plan.no_changes} onclick={() => (confirmApply = true)}>
+              <Play size={14} /> Применить{current.danger ? ' с откатом по таймеру' : ''}
+            </button>
+          </div>
+        </div>
+      {/if}
+
+      {#if stage === 'applying' || stage === 'await' || stage === 'confirming' || stage === 'done'}
+        <div class="progress card">
+          <h3>{stage === 'applying' ? 'Применяю…' : stage === 'await' ? 'Жду подтверждения' : stage === 'confirming' ? 'Открываю новую сессию…' : error ? 'Ошибка' : 'Готово'}</h3>
+          {#each events as ev}
+            <div class="ev">
+              {#if ev.kind === 'step_start'}<span class="accent pulse">◍</span>
+              {:else if ev.kind === 'step_done'}<span class={statusGlyph(ev.status).cls}>{statusGlyph(ev.status).glyph}</span>
+              {:else if ev.kind === 'step_skip'}<span class="dim">↷</span>
+              {:else if ev.kind === 'watchdog'}<span class="warn">⏱</span>
+              {:else if ev.kind === 'rollback'}<span class="bad">↶</span>
+              {:else}<span class="dim">·</span>{/if}
+              <span>{ev.text}</span>
+            </div>
+          {/each}
+          {#if run?.dir}<p class="muted small mono">run {run.id} · бэкап {run.dir}</p>{/if}
+          {#if error}<p class="bad selectable">{error}</p>{/if}
+        </div>
+
+        {#if stage === 'await' && run}
+          <div class="watchdog">
+            <div class="row">
+              <ShieldAlert size={18} class="bad" />
+              <b>Сторожевой таймер: откат через {Math.floor(deadlineLeft / 60)}:{String(deadlineLeft % 60).padStart(2, '0')}</b>
+              <span class="muted small">{run.watchdog}</span>
+            </div>
+            <div class="track"><div class="bar" style="width:{(1 - deadlineLeft / watchdogTotal) * 100}%"></div></div>
+            <p>Bastion откроет <b>новую</b> SSH-сессию тем же маршрутом. Если она работает, таймер снимается и изменения закрепляются. Если нет, сервер сам откатит конфиги по таймеру.</p>
+            <div class="row">
+              <button class="btn primary" onclick={doConfirm}><CheckCircle2 size={14} /> Всё ок — подтвердить новой сессией</button>
+              <button class="btn" onclick={() => (confirmRollback = true)}><RotateCcw size={14} /> Откатить сейчас</button>
+            </div>
+          </div>
+        {/if}
+        {#if stage === 'done'}
+          <div class="actions"><button class="btn" onclick={() => select(current!)}>К списку</button></div>
+        {/if}
+      {/if}
+    {/if}
+  </section>
+</div>
+
+{#if confirmApply && current}
+  <Modal title="Применить плейбук?" danger={current.danger} onclose={() => (confirmApply = false)}>
+    <p>Будет применён «<b>{current.title}</b>» на <b>{server.Name}</b>.</p>
+    {#if current.danger}
+      <p style="margin-top:10px">Это <b>опасное изменение</b>: оно может затронуть доступ по SSH. Сначала на сервере будет поставлен сторожевой таймер ({plan?.watchdog}). Если за {minutes(app.info?.settings.WatchdogTimeout ?? 300e9)} минут вы не подтвердите «всё ок» новой сессией, конфиги откатятся автоматически.</p>
+    {/if}
+    {#snippet footer()}
+      <button class="btn" onclick={() => (confirmApply = false)}>Отмена</button>
+      <button class="btn {current?.danger ? 'danger' : 'primary'}" onclick={doApply}>Применить</button>
+    {/snippet}
+  </Modal>
+{/if}
+{#if confirmRollback}
+  <Modal title="Откатить изменения сейчас?" danger onclose={() => (confirmRollback = false)}>
+    <p>Конфиги будут восстановлены из бэкапа, сервисы перезапущены.</p>
+    {#snippet footer()}
+      <button class="btn" onclick={() => (confirmRollback = false)}>Отмена</button>
+      <button class="btn danger" onclick={doRollback}>Откатить</button>
+    {/snippet}
+  </Modal>
+{/if}
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    position: sticky;
+    top: 0;
+  }
+  .group {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-4);
+    padding: 12px 10px 6px;
+    font-weight: 600;
+  }
+  .item {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: var(--radius-s);
+    text-align: left;
+    font-weight: 500;
+  }
+  .item:hover {
+    background: var(--bg-hover);
+  }
+  .item.active {
+    background: var(--bg-3);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .item.na {
+    opacity: 0.5;
+  }
+  .mark {
+    width: 14px;
+    display: inline-flex;
+  }
+  .pending {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--amber);
+    border-radius: var(--radius-s);
+    background: var(--amber-bg);
+    margin: 4px 0;
+  }
+  .head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .head h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .desc {
+    color: var(--text-2);
+    margin-top: 8px;
+    max-width: 80ch;
+    white-space: pre-line;
+  }
+  .src {
+    margin-top: 12px;
+    padding: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-s);
+    max-height: 360px;
+    overflow: auto;
+    font-size: 12px;
+  }
+  .var {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 12.5px;
+  }
+  .steps,
+  .plansteps {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 16px;
+  }
+  .small {
+    font-size: 12px;
+  }
+  .plan {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .plan .card + .card {
+    margin-top: 0;
+  }
+  .block {
+    padding: 10px 14px;
+    border-radius: var(--radius-s);
+    border: 1px solid currentColor;
+  }
+  .block.bad {
+    background: var(--rose-bg);
+  }
+  .block.warn {
+    background: var(--amber-bg);
+  }
+  .block ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+  }
+  .cmd {
+    margin: 4px 0 0;
+    padding: 6px 10px;
+    background: var(--bg);
+    border-radius: var(--radius-s);
+    font-size: 11.5px;
+    color: var(--sky);
+    white-space: pre-wrap;
+  }
+  .progress {
+    margin-top: 14px;
+  }
+  .ev {
+    display: flex;
+    gap: 10px;
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  .watchdog {
+    margin-top: 14px;
+    padding: 16px 18px;
+    border: 1px solid var(--rose);
+    border-radius: var(--radius);
+    background: var(--rose-bg);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .watchdog .track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bg-3);
+    overflow: hidden;
+  }
+  .watchdog .bar {
+    height: 100%;
+    background: var(--rose);
+    transition: width 1s linear;
+  }
+</style>
