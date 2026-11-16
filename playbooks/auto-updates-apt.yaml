@@ -1,0 +1,50 @@
+id: auto-updates
+title: Автообновления безопасности (unattended-upgrades)
+description: >
+  Ставит unattended-upgrades и включает ежедневную установку обновлений
+  безопасности. Авто-перезагрузка по умолчанию выключена; переменная
+  auto_reboot = "true" включает перезагрузку в reboot_time, если она требуется.
+version: "1.0"
+category: updates
+danger: false
+distros: [ubuntu, debian]
+requires: [root]
+files:
+  - /etc/apt/apt.conf.d/20auto-upgrades
+  - /etc/apt/apt.conf.d/52bastion-unattended.conf
+vars:
+  auto_reboot: "false"
+  reboot_time: "04:00"
+steps:
+  - id: install
+    name: Установить unattended-upgrades
+    check: dpkg -s unattended-upgrades >/dev/null 2>&1
+    apply: DEBIAN_FRONTEND=noninteractive apt-get install -y -q unattended-upgrades
+  - id: periodic
+    name: Включить ежедневный запуск
+    stage: true
+    check: |
+      f={{file "/etc/apt/apt.conf.d/20auto-upgrades" | quote}}
+      grep -q 'APT::Periodic::Unattended-Upgrade "1"' "$f" && grep -q 'APT::Periodic::Update-Package-Lists "1"' "$f"
+    apply: |
+      f={{file "/etc/apt/apt.conf.d/20auto-upgrades" | quote}}
+      printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\nAPT::Periodic::AutocleanInterval "7";\n' > "$f"
+  - id: policy
+    name: Политика перезагрузки и очистки
+    stage: true
+    check: |
+      f={{file "/etc/apt/apt.conf.d/52bastion-unattended.conf" | quote}}
+      grep -q 'Automatic-Reboot "{{.vars.auto_reboot}}"' "$f"
+    apply: |
+      f={{file "/etc/apt/apt.conf.d/52bastion-unattended.conf" | quote}}
+      {
+        echo '// Managed by Bastion'
+        echo 'Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";'
+        echo 'Unattended-Upgrade::Remove-Unused-Dependencies "true";'
+        echo 'Unattended-Upgrade::Automatic-Reboot "{{.vars.auto_reboot}}";'
+        echo 'Unattended-Upgrade::Automatic-Reboot-Time "{{.vars.reboot_time}}";'
+      } > "$f"
+  - id: timers
+    name: Включить таймеры apt-daily
+    when: '{{.has_systemd}}'
+    apply: systemctl enable --now apt-daily.timer apt-daily-upgrade.timer >/dev/null 2>&1 || true

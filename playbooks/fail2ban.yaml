@@ -1,0 +1,77 @@
+id: fail2ban
+title: fail2ban — защита SSH от брутфорса
+description: >
+  Устанавливает fail2ban и включает jail для sshd. Белый список зависит от
+  маршрута (GR-3): при прямом подключении текущий IP попадает в ignoreip; через
+  Tor/прокси exit-IP НЕ добавляется, а jail до подтверждения работает в мягком
+  режиме (maxretry 10, bantime 2m). Боевые значения применяются после
+  подтверждения новой сессией.
+version: "1.0"
+category: bruteforce
+danger: true
+requires: [root]
+files:
+  - /etc/fail2ban/jail.d/bastion-sshd.local
+services: [fail2ban]
+verify:
+  - fail2ban-client ping
+vars:
+  bantime: "1h"
+  findtime: "10m"
+  maxretry: "5"
+  extra_ignoreip: ""   # аварийный адрес: jump-host или VPN со статическим IP
+steps:
+  - id: install
+    name: Установить fail2ban
+    check: command -v fail2ban-client >/dev/null
+    apply: |
+      if command -v apt-get >/dev/null; then DEBIAN_FRONTEND=noninteractive apt-get install -y -q fail2ban;
+      elif command -v dnf >/dev/null; then dnf install -y -q epel-release || true; dnf install -y -q fail2ban;
+      elif command -v apk >/dev/null; then apk add -q fail2ban;
+      else echo 'no supported package manager' >&2; exit 1; fi
+  - id: jail
+    name: Записать jail sshd{{if .anonymised}} (мягкий режим до подтверждения){{end}}
+    stage: true
+    danger: true
+    check: |
+      f={{file "/etc/fail2ban/jail.d/bastion-sshd.local" | quote}}
+      {{if .anonymised}}test -f "$f" && grep -q '^maxretry = 10' "$f"{{else}}test -f "$f" && grep -q '^maxretry = {{.vars.maxretry}}' "$f" && grep -q '^ignoreip = .*{{.client_ip}}' "$f"{{end}}
+    apply: |
+      f={{file "/etc/fail2ban/jail.d/bastion-sshd.local" | quote}}
+      mkdir -p "$(dirname "$f")"
+      {
+        echo '# Managed by Bastion (fail2ban playbook)'
+        echo '[DEFAULT]'
+        echo 'ignoreip = 127.0.0.1/8 ::1{{if not .anonymised}} {{.client_ip}}{{end}}{{if .vars.extra_ignoreip}} {{.vars.extra_ignoreip}}{{end}}'
+        echo 'backend = systemd'
+        echo ''
+        echo '[sshd]'
+        echo 'enabled = true'
+        echo 'port = {{.ssh_port}}'
+        {{if .anonymised}}
+        echo 'maxretry = 10'
+        echo 'findtime = 10m'
+        echo 'bantime = 2m'
+        {{else}}
+        echo 'maxretry = {{.vars.maxretry}}'
+        echo 'findtime = {{.vars.findtime}}'
+        echo 'bantime = {{.vars.bantime}}'
+        {{end}}
+      } > "$f"
+  - id: enable
+    name: Включить и перезапустить fail2ban
+    apply: (systemctl enable --now fail2ban 2>/dev/null || rc-update add fail2ban 2>/dev/null; true) && (systemctl restart fail2ban 2>/dev/null || service fail2ban restart 2>/dev/null || rc-service fail2ban restart)
+  - id: not-banned
+    name: Убедиться, что текущий адрес {{.client_ip}} не забанен
+    when: '{{if .client_ip}}true{{end}}'
+    apply: |
+      sleep 1
+      if fail2ban-client status sshd 2>/dev/null | grep -q '{{.client_ip}}'; then fail2ban-client set sshd unbanip {{.client_ip}}; fi
+after_confirm:
+  - id: production
+    name: Боевые значения maxretry/bantime после подтверждения
+    when: '{{if .anonymised}}true{{end}}'
+    apply: |
+      f=/etc/fail2ban/jail.d/bastion-sshd.local
+      sed -i 's/^maxretry = .*/maxretry = {{.vars.maxretry}}/; s/^findtime = .*/findtime = {{.vars.findtime}}/; s/^bantime = .*/bantime = {{.vars.bantime}}/' "$f"
+      fail2ban-client reload >/dev/null

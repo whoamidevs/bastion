@@ -1,0 +1,57 @@
+id: sudo-user
+title: Создать sudo-пользователя с ключом
+description: >
+  Создаёт пользователя (переменная username), добавляет его в группу sudo/wheel,
+  записывает публичный ключ (переменная pubkey) в authorized_keys с правильными
+  правами и блокирует парольный вход для него. После этого можно применять
+  ssh-hardening и заходить этим пользователем.
+version: "1.0"
+category: users
+danger: false
+requires: [root]
+vars:
+  username: ""
+  pubkey: ""
+  nopasswd_sudo: "false"
+steps:
+  - id: validate
+    name: Проверить переменные
+    apply: |
+      u={{.vars.username | quote}}; k={{.vars.pubkey | quote}}
+      [ -n "$u" ] || { echo 'задайте переменную username' >&2; exit 1; }
+      echo "$u" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || { echo 'недопустимое имя пользователя' >&2; exit 1; }
+      echo "$k" | grep -Eq '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+|sk-ssh-ed25519@openssh.com) [A-Za-z0-9+/=]+' || { echo 'pubkey не похож на публичный SSH-ключ' >&2; exit 1; }
+  - id: user
+    name: Создать пользователя {{.vars.username}}
+    check: id -u {{.vars.username | quote}} >/dev/null 2>&1
+    apply: |
+      if command -v useradd >/dev/null; then useradd -m -s /bin/bash {{.vars.username | quote}};
+      else adduser -D {{.vars.username | quote}}; fi
+  - id: group
+    name: Добавить в sudo/wheel
+    check: id -nG {{.vars.username | quote}} | grep -Eqw 'sudo|wheel'
+    apply: |
+      if getent group sudo >/dev/null; then g=sudo; else g=wheel; fi
+      usermod -aG "$g" {{.vars.username | quote}} 2>/dev/null || adduser {{.vars.username | quote}} "$g"
+  - id: key
+    name: Записать authorized_keys
+    check: |
+      h=$(getent passwd {{.vars.username | quote}} | cut -d: -f6); grep -qxF {{.vars.pubkey | quote}} "$h/.ssh/authorized_keys" 2>/dev/null
+    apply: |
+      u={{.vars.username | quote}}; h=$(getent passwd "$u" | cut -d: -f6)
+      install -d -m 700 -o "$u" -g "$u" "$h/.ssh"
+      touch "$h/.ssh/authorized_keys"
+      grep -qxF {{.vars.pubkey | quote}} "$h/.ssh/authorized_keys" || echo {{.vars.pubkey | quote}} >> "$h/.ssh/authorized_keys"
+      chmod 600 "$h/.ssh/authorized_keys"; chown "$u:$u" "$h/.ssh/authorized_keys"
+  - id: nopasswd
+    name: sudo без пароля (по запросу)
+    when: '{{if eq .vars.nopasswd_sudo "true"}}true{{end}}'
+    check: test -f /etc/sudoers.d/90-bastion-{{.vars.username}}
+    apply: |
+      printf '%s ALL=(ALL) NOPASSWD:ALL\n' {{.vars.username | quote}} > /etc/sudoers.d/90-bastion-{{.vars.username}}
+      chmod 440 /etc/sudoers.d/90-bastion-{{.vars.username}}
+      visudo -cf /etc/sudoers.d/90-bastion-{{.vars.username}} >/dev/null
+  - id: lock
+    name: Заблокировать парольный вход пользователя
+    check: passwd -S {{.vars.username | quote}} 2>/dev/null | awk '{exit !($2=="L" || $2=="LK")}'
+    apply: passwd -l {{.vars.username | quote}} >/dev/null

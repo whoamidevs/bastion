@@ -1,0 +1,132 @@
+
+@@@ meta
+root=1
+user=ubuntu
+ssh_connection=203.0.113.7 51234 10.0.0.5 22
+hostname=fresh
+kernel=6.8.0-45-generic
+
+@@@ os-release
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+ID=ubuntu
+ID_LIKE=debian
+
+@@@ sshd-T
+port 22
+addressfamily any
+listenaddress [::]:22
+listenaddress 0.0.0.0:22
+permitrootlogin yes
+maxauthtries 6
+passwordauthentication yes
+permitemptypasswords no
+x11forwarding yes
+ciphers chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com
+kexalgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,diffie-hellman-group1-sha1
+macs umac-64-etm@openssh.com,hmac-sha2-256
+
+@@@ sshd-config
+### /etc/ssh/sshd_config
+Include /etc/ssh/sshd_config.d/*.conf
+PasswordAuthentication yes
+
+@@@ listening
+tcp   LISTEN 0      4096         0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=712,fd=3))
+tcp   LISTEN 0      4096    127.0.0.53%lo:53        0.0.0.0:*    users:(("systemd-resolve",pid=500,fd=14))
+tcp   LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=900,fd=6))
+tcp   LISTEN 0      4096            [::]:22           [::]:*    users:(("sshd",pid=712,fd=4))
+tcp   LISTEN 0      80           0.0.0.0:3306      0.0.0.0:*    users:(("mysqld",pid=1200,fd=23))
+udp   UNCONN 0      0            0.0.0.0:68        0.0.0.0:*    users:(("systemd-network",pid=480,fd=19))
+
+@@@ authorized-keys
+root 0 755 644 1
+ubuntu 1000 700 600 2
+
+@@@ pam-sshd
+@include common-auth
+account    required     pam_nologin.so
+@include common-account
+### modules
+
+@@@ ufw
+Status: inactive
+
+@@@ firewalld
+__MISSING__
+
+@@@ nft
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy accept;
+	}
+}
+
+@@@ iptables
+-P INPUT ACCEPT
+-P FORWARD ACCEPT
+-P OUTPUT ACCEPT
+### ip6tables
+-P INPUT ACCEPT
+
+@@@ fail2ban
+installed=no
+
+@@@ updates
+pkg=apt
+unattended_installed=
+### periodic
+timer=enabled
+### pending
+upgradable=12
+security=5
+### reboot
+reboot_required=yes
+
+@@@ sudoers
+Defaults	env_reset
+root	ALL=(ALL:ALL) ALL
+%admin ALL=(ALL) ALL
+%sudo	ALL=(ALL:ALL) ALL
+ubuntu ALL=(ALL) NOPASSWD:ALL
+
+@@@ passwd
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+ubuntu:x:1000:1000:Ubuntu:/home/ubuntu:/bin/bash
+backdoor:x:0:0::/root:/bin/bash
+
+@@@ shadow-empty
+guest
+
+@@@ sysctl
+net.ipv4.tcp_syncookies=1
+net.ipv4.conf.all.rp_filter=2
+net.ipv4.conf.default.rp_filter=1
+net.ipv4.icmp_echo_ignore_broadcasts=0
+net.ipv4.ip_forward=1
+
+@@@ docker
+docker=no
+
+@@@ swap
+Filename				Type		Size		Used		Priority
+### free
+Swap:              0           0           0
+
+@@@ time
+NTPSynchronized=yes
+### services
+chronyd=inactive
+systemd-timesyncd=active
+
+@@@ journald
+### usage
+Archived and active journals take up 1.2G in the file system.
+
+@@@ coredumps
+core_pattern=|/usr/share/apport/apport -p%p -s%s -c%c -d%d -P%P -u%u -g%g -- %E
+ulimit_c=0
+
+@@@ end

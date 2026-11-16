@@ -1,0 +1,50 @@
+id: firewall
+title: Фаервол ufw — default deny, SSH разрешён
+description: >
+  Устанавливает и включает ufw: входящие запрещены по умолчанию, исходящие
+  разрешены, текущий SSH-порт разрешён с rate-limit ДО включения фаервола (GR-2).
+  Дополнительные порты задаются переменной allow_ports, например "80/tcp,443/tcp".
+version: "1.0"
+category: firewall
+danger: true
+distros: [ubuntu, debian]
+requires: [root]
+files:
+  - /etc/ufw/user.rules
+  - /etc/ufw/user6.rules
+  - /etc/default/ufw
+rollback:
+  - ufw --force disable
+verify:
+  - ufw status | grep -Eq '^{{.ssh_port}}/tcp\s+LIMIT'
+vars:
+  allow_ports: ""     # "80/tcp,443/tcp"
+  ipv6: "yes"
+steps:
+  - id: install
+    name: Установить ufw
+    check: command -v ufw >/dev/null
+    apply: DEBIAN_FRONTEND=noninteractive apt-get install -y -q ufw
+  - id: ipv6
+    name: Политика IPv6 в /etc/default/ufw
+    stage: true
+    check: grep -q '^IPV6={{.vars.ipv6}}' {{file "/etc/default/ufw"}}
+    apply: sed -i 's/^IPV6=.*/IPV6={{.vars.ipv6}}/' {{file "/etc/default/ufw"}}
+  - id: defaults
+    name: Политика по умолчанию — deny incoming, allow outgoing
+    apply: ufw default deny incoming && ufw default allow outgoing
+  - id: ssh
+    name: Разрешить SSH-порт {{.ssh_port}}/tcp с rate-limit (до включения!)
+    danger: true
+    check: ufw status | grep -Eq '^{{.ssh_port}}/tcp\s+LIMIT'
+    apply: ufw limit {{.ssh_port}}/tcp comment 'SSH (Bastion)'
+  - id: extra
+    name: Разрешить дополнительные порты
+    when: '{{if .vars.allow_ports}}true{{end}}'
+    apply: |
+      for p in $(echo {{.vars.allow_ports | quote}} | tr ',' ' '); do ufw allow "$p"; done
+  - id: enable
+    name: Включить ufw
+    danger: true
+    check: "ufw status | grep -q '^Status: active'"
+    apply: ufw --force enable

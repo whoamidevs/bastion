@@ -1,0 +1,70 @@
+
+@@@ meta
+root=1
+user=admin
+ssh_connection=198.51.100.9 40000 10.0.0.5 2222
+hostname=hard
+
+@@@ os-release
+ID=ubuntu
+VERSION_ID="24.04"
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+
+@@@ sshd-T
+port 2222
+permitrootlogin prohibit-password
+maxauthtries 3
+passwordauthentication no
+permitemptypasswords no
+x11forwarding no
+ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com
+kexalgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256
+macs hmac-sha2-512-etm@openssh.com
+
+@@@ listening
+tcp   LISTEN 0      4096         0.0.0.0:2222      0.0.0.0:*    users:(("sshd",pid=712,fd=3))
+tcp   LISTEN 0      4096            [::]:2222         [::]:*    users:(("sshd",pid=712,fd=4))
+tcp   LISTEN 0      511        127.0.0.1:8080      0.0.0.0:*    users:(("app",pid=900,fd=6))
+
+@@@ authorized-keys
+admin 1000 700 600 1
+
+@@@ pam-sshd
+auth required pam_google_authenticator.so nullok
+@include common-auth
+### modules
+/usr/lib/x86_64-linux-gnu/security/pam_google_authenticator.so
+
+@@@ ufw
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), disabled (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+2222/tcp                   LIMIT IN    Anywhere
+80,443/tcp                 ALLOW IN    Anywhere
+2222/tcp (v6)              LIMIT IN    Anywhere (v6)
+
+@@@ firewalld
+__MISSING__
+
+@@@ nft
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		tcp dport 2222 accept
+	}
+}
+
+@@@ iptables
+-P INPUT DROP
+-A ufw-user-input -p tcp -m tcp --dport 2222 -j ACCEPT
+
+@@@ fail2ban
+installed=yes
+active=active
+### status
+Status
+|- Number of jail:	1

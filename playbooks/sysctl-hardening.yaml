@@ -1,0 +1,45 @@
+id: sysctl
+title: Сетевые параметры ядра (sysctl)
+description: >
+  Включает SYN-cookies, фильтрацию обратного пути, игнорирование broadcast-ICMP
+  и redirect'ов, отключает IP-форвардинг (если нет Docker). Пишет
+  /etc/sysctl.d/90-bastion.conf и применяет sysctl --system.
+version: "1.0"
+category: system
+danger: false
+requires: [root]
+files:
+  - /etc/sysctl.d/90-bastion.conf
+steps:
+  - id: conf
+    name: Записать /etc/sysctl.d/90-bastion.conf
+    stage: true
+    check: |
+      f={{file "/etc/sysctl.d/90-bastion.conf" | quote}}
+      test -f "$f" && grep -q 'net.ipv4.tcp_syncookies = 1' "$f" && {{if .docker}}grep -q 'ip_forward = 1'{{else}}grep -q 'ip_forward = 0'{{end}} "$f"
+    apply: |
+      f={{file "/etc/sysctl.d/90-bastion.conf" | quote}}
+      mkdir -p "$(dirname "$f")"
+      {
+        echo '# Managed by Bastion'
+        echo 'net.ipv4.tcp_syncookies = 1'
+        echo 'net.ipv4.conf.all.rp_filter = 1'
+        echo 'net.ipv4.conf.default.rp_filter = 1'
+        echo 'net.ipv4.icmp_echo_ignore_broadcasts = 1'
+        echo 'net.ipv4.icmp_ignore_bogus_error_responses = 1'
+        echo 'net.ipv4.conf.all.accept_redirects = 0'
+        echo 'net.ipv4.conf.default.accept_redirects = 0'
+        echo 'net.ipv4.conf.all.send_redirects = 0'
+        echo 'net.ipv4.conf.all.accept_source_route = 0'
+        echo 'net.ipv6.conf.all.accept_redirects = 0'
+        echo 'net.ipv6.conf.all.accept_source_route = 0'
+        echo 'net.ipv4.conf.all.log_martians = 1'
+        echo 'net.ipv4.ip_forward = {{if .docker}}1{{else}}0{{end}}'
+        echo 'kernel.kptr_restrict = 2'
+        echo 'kernel.dmesg_restrict = 1'
+        echo 'fs.protected_symlinks = 1'
+        echo 'fs.protected_hardlinks = 1'
+      } > "$f"
+  - id: apply
+    name: Применить sysctl --system
+    apply: sysctl --system >/dev/null

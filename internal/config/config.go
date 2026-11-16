@@ -1,0 +1,128 @@
+// Package config resolves where Bastion keeps its files and loads user settings.
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Settings are user-tunable knobs persisted in settings.yaml.
+type Settings struct {
+	Language        string        `yaml:"language"`         // "ru" | "en"
+	PollInterval    time.Duration `yaml:"poll_interval"`    // stats poll period
+	WatchdogTimeout time.Duration `yaml:"watchdog_timeout"` // auto-rollback window
+	ConnectTimeout  time.Duration `yaml:"connect_timeout"`
+	TorSocks        string        `yaml:"tor_socks"`   // default local Tor SOCKS endpoint
+	TorControl      string        `yaml:"tor_control"` // control port for NEWNYM
+	StrictHostKeys  bool          `yaml:"strict_host_keys"`
+	Theme           string        `yaml:"theme"`
+}
+
+// Default returns settings used when no settings.yaml exists.
+func Default() Settings {
+	return Settings{
+		Language:        "ru",
+		PollInterval:    5 * time.Second,
+		WatchdogTimeout: 5 * time.Minute,
+		ConnectTimeout:  30 * time.Second,
+		TorSocks:        "127.0.0.1:9050",
+		TorControl:      "127.0.0.1:9051",
+		StrictHostKeys:  true,
+		Theme:           "obsidian",
+	}
+}
+
+// Paths groups every file location Bastion uses.
+type Paths struct {
+	Dir        string // config root
+	Settings   string
+	Inventory  string
+	KnownHosts string
+	Journal    string
+	Playbooks  string // user playbooks
+	Reports    string
+	Logs       string
+}
+
+// Resolve computes paths from BASTION_HOME, XDG_CONFIG_HOME or the platform default.
+func Resolve() (Paths, error) {
+	root := os.Getenv("BASTION_HOME")
+	if root == "" {
+		switch runtime.GOOS {
+		case "windows":
+			d, err := os.UserConfigDir()
+			if err != nil {
+				return Paths{}, err
+			}
+			root = filepath.Join(d, "Bastion")
+		default:
+			if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
+				root = filepath.Join(x, "bastion")
+			} else {
+				h, err := os.UserHomeDir()
+				if err != nil {
+					return Paths{}, err
+				}
+				root = filepath.Join(h, ".config", "bastion")
+			}
+		}
+	}
+	p := Paths{
+		Dir:        root,
+		Settings:   filepath.Join(root, "settings.yaml"),
+		Inventory:  filepath.Join(root, "inventory.yaml"),
+		KnownHosts: filepath.Join(root, "known_hosts"),
+		Journal:    filepath.Join(root, "journal.jsonl"),
+		Playbooks:  filepath.Join(root, "playbooks"),
+		Reports:    filepath.Join(root, "reports"),
+		Logs:       filepath.Join(root, "logs"),
+	}
+	for _, d := range []string{p.Dir, p.Playbooks, p.Reports, p.Logs} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return Paths{}, err
+		}
+	}
+	return p, nil
+}
+
+// Load reads settings.yaml, filling gaps with defaults.
+func Load(p Paths) (Settings, error) {
+	s := Default()
+	b, err := os.ReadFile(p.Settings)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return s, nil
+		}
+		return s, err
+	}
+	if err := yaml.Unmarshal(b, &s); err != nil {
+		return s, err
+	}
+	d := Default()
+	if s.PollInterval <= 0 {
+		s.PollInterval = d.PollInterval
+	}
+	if s.WatchdogTimeout <= 0 {
+		s.WatchdogTimeout = d.WatchdogTimeout
+	}
+	if s.ConnectTimeout <= 0 {
+		s.ConnectTimeout = d.ConnectTimeout
+	}
+	if s.TorSocks == "" {
+		s.TorSocks = d.TorSocks
+	}
+	return s, nil
+}
+
+// Save writes settings.yaml with owner-only permissions.
+func Save(p Paths, s Settings) error {
+	b, err := yaml.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p.Settings, b, 0o600)
+}

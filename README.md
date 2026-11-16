@@ -1,0 +1,89 @@
+# Bastion
+
+SSH через Tor / SOCKS5 / HTTP-прокси / jump-host и харденинг серверов **без риска залочиться**. Один бинарник на Go, TUI + CLI, без агента на сервере.
+
+Техническое задание: [tz-bastion.md](tz-bastion.md).
+
+```
+bastion                                   # TUI
+bastion add web root@203.0.113.10 --key ~/.ssh/id_ed25519
+bastion add onion root@xyz.onion --route tor --password
+bastion route add office socks5://user@10.0.0.5:1080,tor --password-env PROXY_PASS
+bastion route test web                    # пошаговая диагностика маршрута
+bastion connect web                       # терминал
+bastion stats web --watch                 # статистика одним batched-вызовом
+bastion check web                         # security score и findings
+bastion run ssh-hardening --server web --dry-run
+bastion run fail2ban --server web         # с бэкапом, watchdog и подтверждением
+bastion report web                        # Markdown + JSON
+bastion import-ssh-config                 # хосты из ~/.ssh/config
+```
+
+## Что реализовано (MVP)
+
+| Область | Состояние |
+|---|---|
+| Транспорт: direct, SOCKS5, HTTP CONNECT, Tor, jump-host, цепочки | готово (`internal/transport`, `internal/sshx`) |
+| Удалённый DNS через прокси, изоляция Tor-потоков по профилю | готово |
+| Host key: strict, TOFU с подтверждением отпечатка, pinning, блокировка при смене | готово |
+| Аутентификация: ключ (+passphrase), ssh-agent, пароль, keyboard-interactive (TOTP) | готово |
+| Статистика одним POSIX-скриптом раз в 5 с, история для sparklines | готово (`internal/stats`) |
+| Автоопределение дистрибутива / init / фаервола / fail2ban / docker / sudo | готово |
+| Плейбуки YAML: идемпотентность, dry-run с **реальным diff** на staged-копиях, бэкап | готово (`internal/playbook`) |
+| Guard rails: GR-1 проверочная сессия по ключу, GR-2 порт до фаервола, GR-3 whitelist по маршруту, GR-4 **серверный** watchdog (systemd-run → at → nohup), подтверждение только новой сессией | готово |
+| Встроенные плейбуки: ssh-hardening, firewall (ufw), fail2ban, auto-updates, sysctl, sudo-user, authorized-keys-audit, swap, ntp, journald | готово (`playbooks/`) |
+| Security score 0–100, 28 проверок, приоритеты «сделай это первым» | готово (`internal/security`) |
+| Отчёты Markdown + JSON | готово (`internal/report`) |
+| Журнал изменений (JSONL) | готово (`internal/journal`) |
+| TUI: список, карточка (Обзор / Статистика / Безопасность / Сервисы / Логи / Плейбуки / Журнал), мастер, диалоги, терминал | готово (`internal/tui`, `internal/ui`) |
+
+### Ещё не сделано
+
+- SFTP и файловый менеджер; смена SSH-порта и TOTP как плейбуки (проверки ссылаются на `ssh-port` и `totp`, TUI честно говорит, что плейбука пока нет).
+- Управляемый Tor (запуск своего `tor`, мосты obfs4/snowflake, NEWNYM): сейчас используется системный Tor на `127.0.0.1:9050`.
+- Хранилище секретов (Keychain / vault): пароли спрашиваются при подключении и не сохраняются; ключи — файлы или ssh-agent.
+- Уведомления, web-режим, группы «применить ко всем», PDF-отчёты, SQLite (инвентарь в YAML).
+- **Не проверено на реальном Linux.** Скрипты сбора проверены синтаксически (dash) и на фикстурах Ubuntu 24.04; плейбуки — на локальном раннере и dry-run. Перед использованием на боевом сервере прогоните на тестовой ВМ (критерии приёмки — раздел 12 ТЗ).
+
+## Как это защищает от залочивания
+
+1. **Dry-run на копиях.** Файлы копируются в `/var/backups/bastion/stage-*`, шаги с `stage: true` исполняются на копиях, показывается `diff -u`. Сервер не меняется.
+2. **Бэкап + rollback.sh** создаются до первого изменения; `rollback.sh` идемпотентен и знает про `confirmed`.
+3. **Watchdog живёт на сервере.** `systemd-run --on-active=5m` (или `at`, или `nohup sleep`) ставится **до** изменений; если ни один механизм недоступен, опасный плейбук не применяется.
+4. **Подтверждение только новой сессией.** Enter в TUI или CLI открывает новое SSH-соединение тем же маршрутом; только оно снимает таймер. Старая сессия подтвердить не может.
+5. **GR-1**: перед `PasswordAuthentication no` открывается отдельная сессия строго по ключу.
+6. **GR-3 с учётом Tor**: через Tor exit-IP в whitelist не попадает, jail включается в мягком режиме до подтверждения.
+
+## Файлы
+
+`~/.config/bastion/` (или `$BASTION_HOME`): `inventory.yaml`, `settings.yaml`, `known_hosts`, `journal.jsonl`, `playbooks/` (свои YAML), `reports/`.
+
+## Разработка
+
+```
+go build ./... && go test ./...
+go run ./cmd/fakesshd -authorized-key ~/.ssh/id_ed25519.pub   # локальный sshd с Linux-фикстурами
+BASTION_HOME=/tmp/bh bastion add fake root@127.0.0.1:2222 --key ~/.ssh/id_ed25519
+```
+
+`cmd/fakesshd` — только для разработки: исполняет команды через `/bin/sh`, подменяет вывод скриптов сбора фикстурами и переписывает `/var/backups/bastion` во временный каталог. Отрисовку экранов TUI можно выгрузить: `BASTION_RENDER_DIR=/tmp/r go test ./internal/tui/`.
+
+## Структура
+
+```
+cmd/bastion         CLI (cobra) и запуск TUI
+cmd/fakesshd        dev-инструмент
+internal/config     пути и настройки
+internal/inventory  серверы, маршруты (YAML)
+internal/transport  dialer-цепочка: direct / socks5 / http / tor
+internal/sshx       SSH-клиент, host keys, auth, диагностика
+internal/remote     интерфейс Runner + Fake для тестов
+internal/stats      batched-сбор статистики, парсер, детект окружения
+internal/security   28 проверок, score, приоритеты
+internal/report     Markdown / JSON
+internal/playbook   схема YAML, движок, guard rails, watchdog
+internal/journal    журнал изменений
+internal/ui         тема, бейджи, gauge, sparkline, кольцо score
+internal/tui        экраны Bubble Tea
+playbooks/          встроенные плейбуки
+```

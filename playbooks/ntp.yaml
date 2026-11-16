@@ -1,0 +1,30 @@
+id: ntp
+title: Синхронизация времени и часовой пояс
+description: >
+  Включает systemd-timesyncd (или chrony, если он установлен) и выставляет
+  часовой пояс (переменная timezone, по умолчанию UTC).
+version: "1.0"
+category: system
+danger: false
+requires: [root, systemd]
+vars:
+  timezone: UTC
+steps:
+  - id: tz
+    name: Часовой пояс {{.vars.timezone}}
+    check: test "$(timedatectl show -p Timezone --value)" = "{{.vars.timezone}}"
+    apply: timedatectl set-timezone {{.vars.timezone | quote}}
+  - id: ntp
+    name: Включить NTP
+    check: timedatectl show -p NTP --value | grep -q yes
+    apply: |
+      if systemctl list-unit-files chrony.service >/dev/null 2>&1 && systemctl list-unit-files chrony.service | grep -q chrony; then
+        systemctl enable --now chrony
+      elif systemctl list-unit-files chronyd.service | grep -q chronyd; then
+        systemctl enable --now chronyd
+      else
+        (apt-get install -y -q systemd-timesyncd 2>/dev/null || true)
+        systemctl enable --now systemd-timesyncd
+        timedatectl set-ntp true
+      fi
+    verify: sleep 2; timedatectl show -p NTP --value | grep -q yes

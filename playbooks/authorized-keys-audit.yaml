@@ -1,0 +1,28 @@
+id: authorized-keys-audit
+title: Права на ~/.ssh и authorized_keys
+description: >
+  Для каждого пользователя с домашним каталогом выставляет chmod 700 на ~/.ssh
+  и chmod 600 на ~/.ssh/authorized_keys, владельца — самого пользователя.
+  Ключи не меняются, только права и владелец.
+version: "1.0"
+category: users
+danger: false
+requires: [root]
+steps:
+  - id: perms
+    name: Исправить права на ~/.ssh у всех пользователей
+    check: |
+      bad=0
+      getent passwd | awk -F: '$7 !~ /nologin|false/ && $6 != "" {print $1":"$6}' | while IFS=: read -r u h; do
+        [ -d "$h/.ssh" ] || continue
+        [ "$(stat -c %a "$h/.ssh")" = "700" ] || bad=1
+        [ ! -f "$h/.ssh/authorized_keys" ] || [ "$(stat -c %a "$h/.ssh/authorized_keys")" = "600" ] || bad=1
+        [ $bad = 0 ] || exit 1
+      done
+    apply: |
+      getent passwd | awk -F: '$7 !~ /nologin|false/ && $6 != "" {print $1":"$6}' | while IFS=: read -r u h; do
+        [ -d "$h/.ssh" ] || continue
+        chown "$u" "$h/.ssh"; chmod 700 "$h/.ssh"
+        if [ -f "$h/.ssh/authorized_keys" ]; then chown "$u" "$h/.ssh/authorized_keys"; chmod 600 "$h/.ssh/authorized_keys"; fi
+        echo "fixed $u ($h/.ssh)"
+      done

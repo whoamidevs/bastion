@@ -1,0 +1,63 @@
+id: ssh-hardening
+title: SSH — только по ключам, без root
+description: >
+  Отключает парольный вход, запрещает прямой вход root (prohibit-password),
+  ограничивает число попыток и время входа, выключает X11-форвардинг.
+  Применяется через drop-in /etc/ssh/sshd_config.d/00-bastion.conf, который
+  имеет приоритет над 50-cloud-init.conf. Перед применением Bastion открывает
+  отдельную сессию только по ключу (GR-1) и ставит сторожевой таймер (GR-4).
+version: "1.0"
+category: ssh
+danger: true
+requires: [root, key_login]
+files:
+  - /etc/ssh/sshd_config
+  - /etc/ssh/sshd_config.d/00-bastion.conf
+services: [ssh, sshd]
+verify:
+  - sshd -t
+vars:
+  permit_root: prohibit-password   # no | prohibit-password
+  max_auth_tries: "3"
+  login_grace: "30"
+  kbd_interactive: "no"            # "yes" если на сервере включён TOTP через PAM
+  allow_users: ""                  # "alice bob" — ограничить вход списком пользователей
+steps:
+  - id: include
+    name: Убедиться, что sshd_config подключает sshd_config.d/*.conf
+    stage: true
+    check: grep -Eq '^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf' {{file "/etc/ssh/sshd_config"}}
+    apply: |
+      f={{file "/etc/ssh/sshd_config" | quote}}
+      printf 'Include /etc/ssh/sshd_config.d/*.conf\n' | cat - "$f" > "$f.bastion" && mv "$f.bastion" "$f" && chmod 644 "$f"
+  - id: dropin
+    name: Записать drop-in с жёсткими настройками
+    stage: true
+    danger: true
+    check: |
+      f={{file "/etc/ssh/sshd_config.d/00-bastion.conf" | quote}}
+      test -f "$f" && grep -q '^PasswordAuthentication no' "$f" && grep -q '^PermitRootLogin {{.vars.permit_root}}' "$f" && grep -q '^MaxAuthTries {{.vars.max_auth_tries}}' "$f"
+    apply: |
+      f={{file "/etc/ssh/sshd_config.d/00-bastion.conf" | quote}}
+      mkdir -p "$(dirname "$f")"
+      {
+        echo '# Managed by Bastion — изменения вручную будут перезаписаны плейбуком ssh-hardening'
+        echo 'PasswordAuthentication no'
+        echo 'KbdInteractiveAuthentication {{.vars.kbd_interactive}}'
+        echo 'ChallengeResponseAuthentication {{.vars.kbd_interactive}}'
+        echo 'PermitRootLogin {{.vars.permit_root}}'
+        echo 'PubkeyAuthentication yes'
+        echo 'PermitEmptyPasswords no'
+        echo 'MaxAuthTries {{.vars.max_auth_tries}}'
+        echo 'LoginGraceTime {{.vars.login_grace}}'
+        echo 'X11Forwarding no'
+        echo 'UsePAM yes'
+        {{if .vars.allow_users}}echo 'AllowUsers {{.vars.allow_users}}'; {{end}}true
+      } > "$f"
+      chmod 644 "$f"
+  - id: syntax
+    name: Проверить синтаксис sshd -t
+    apply: sshd -t
+  - id: restart
+    name: Перезапустить sshd
+    apply: systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart 2>/dev/null || service sshd restart

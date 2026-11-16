@@ -1,0 +1,25 @@
+id: journald
+title: Лимиты journald и ротация логов
+description: >
+  Ограничивает размер журнала systemd (переменная max_use, по умолчанию 500M)
+  и срок хранения (max_retention), чтобы логи не съели диск.
+version: "1.0"
+category: system
+danger: false
+requires: [root, systemd]
+files: [/etc/systemd/journald.conf.d/90-bastion.conf]
+vars:
+  max_use: 500M
+  max_retention: 30day
+steps:
+  - id: conf
+    name: Записать journald.conf.d/90-bastion.conf
+    stage: true
+    check: grep -q '^SystemMaxUse={{.vars.max_use}}' {{file "/etc/systemd/journald.conf.d/90-bastion.conf"}}
+    apply: |
+      f={{file "/etc/systemd/journald.conf.d/90-bastion.conf" | quote}}
+      mkdir -p "$(dirname "$f")"
+      printf '[Journal]\nSystemMaxUse={{.vars.max_use}}\nMaxRetentionSec={{.vars.max_retention}}\nCompress=yes\n' > "$f"
+  - id: restart
+    name: Перезапустить journald
+    apply: systemctl restart systemd-journald

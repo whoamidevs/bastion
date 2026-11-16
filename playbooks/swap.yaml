@@ -1,0 +1,33 @@
+id: swap
+title: Swap-файл
+description: >
+  Создаёт swap-файл заданного размера (переменная size, напр. 2G), включает его
+  и прописывает в /etc/fstab. Если swap уже есть — ничего не делает.
+version: "1.0"
+category: system
+danger: false
+requires: [root]
+files: [/etc/fstab]
+vars:
+  size: "2G"
+  path: /swapfile
+  swappiness: "10"
+steps:
+  - id: create
+    name: Создать и включить {{.vars.path}} ({{.vars.size}})
+    check: swapon --show --noheadings 2>/dev/null | grep -q . 
+    apply: |
+      p={{.vars.path | quote}}
+      fallocate -l {{.vars.size}} "$p" 2>/dev/null || dd if=/dev/zero of="$p" bs=1M count=$(( $(echo {{.vars.size}} | sed 's/G/*1024/; s/M//') )) status=none
+      chmod 600 "$p"; mkswap "$p" >/dev/null; swapon "$p"
+  - id: fstab
+    name: Прописать в /etc/fstab
+    stage: true
+    check: grep -q '^{{.vars.path}} ' {{file "/etc/fstab"}}
+    apply: echo '{{.vars.path}} none swap sw 0 0' >> {{file "/etc/fstab"}}
+  - id: swappiness
+    name: vm.swappiness = {{.vars.swappiness}}
+    check: test "$(sysctl -n vm.swappiness)" = "{{.vars.swappiness}}"
+    apply: |
+      echo 'vm.swappiness = {{.vars.swappiness}}' > /etc/sysctl.d/91-bastion-swap.conf
+      sysctl -q vm.swappiness={{.vars.swappiness}}
