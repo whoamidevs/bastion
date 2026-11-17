@@ -25,7 +25,7 @@ steps:
     name: Установить fail2ban
     check: command -v fail2ban-client >/dev/null
     apply: |
-      if command -v apt-get >/dev/null; then DEBIAN_FRONTEND=noninteractive apt-get install -y -q fail2ban;
+      if command -v apt-get >/dev/null; then export DEBIAN_FRONTEND=noninteractive; apt-get install -y -q fail2ban || { apt-get update -q >/dev/null && apt-get install -y -q fail2ban; };
       elif command -v dnf >/dev/null; then dnf install -y -q epel-release || true; dnf install -y -q fail2ban;
       elif command -v apk >/dev/null; then apk add -q fail2ban;
       else echo 'no supported package manager' >&2; exit 1; fi

@@ -774,7 +774,7 @@ func (e *Engine) ListPending(ctx context.Context) ([]PendingRun, error) {
 	var out []PendingRun
 	for _, ln := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
 		f := strings.Split(ln, "\t")
-		if len(f) < 4 || f[1] == "confirmed" {
+		if len(f) < 4 || f[1] == "confirmed" || f[1] == "rolled_back" {
 			continue
 		}
 		out = append(out, PendingRun{ID: f[0], Dir: path.Join(e.baseDir(), f[0]), Status: f[1], Playbook: f[2], Started: f[3]})

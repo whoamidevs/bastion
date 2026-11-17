@@ -23,7 +23,7 @@ steps:
       elif systemctl list-unit-files chronyd.service | grep -q chronyd; then
         systemctl enable --now chronyd
       else
-        (apt-get install -y -q systemd-timesyncd 2>/dev/null || true)
+        (apt-get install -y -q systemd-timesyncd 2>/dev/null || { apt-get update -q >/dev/null 2>&1 && apt-get install -y -q systemd-timesyncd 2>/dev/null; } || true)
         systemctl enable --now systemd-timesyncd
         timedatectl set-ntp true
       fi

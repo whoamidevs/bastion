@@ -19,7 +19,7 @@ steps:
   - id: install
     name: Установить unattended-upgrades
     check: dpkg -s unattended-upgrades >/dev/null 2>&1
-    apply: DEBIAN_FRONTEND=noninteractive apt-get install -y -q unattended-upgrades
+    apply: export DEBIAN_FRONTEND=noninteractive; apt-get install -y -q unattended-upgrades || { apt-get update -q >/dev/null && apt-get install -y -q unattended-upgrades; }
   - id: periodic
     name: Включить ежедневный запуск
     stage: true

@@ -24,7 +24,7 @@ steps:
   - id: install
     name: Установить ufw
     check: command -v ufw >/dev/null
-    apply: DEBIAN_FRONTEND=noninteractive apt-get install -y -q ufw
+    apply: export DEBIAN_FRONTEND=noninteractive; apt-get install -y -q ufw || { apt-get update -q >/dev/null && apt-get install -y -q ufw; }
   - id: ipv6
     name: Политика IPv6 в /etc/default/ufw
     stage: true

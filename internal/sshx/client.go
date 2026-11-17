@@ -105,7 +105,7 @@ func Connect(ctx context.Context, sv inventory.Server, cfg Config) (*Client, err
 	}
 
 	cfg.Prompter.Info(fmt.Sprintf("SSH → %s через %s", sv.Address(), cfg.Route.String()))
-	auths, method := authForServer(sv, cfg)
+	auths, method, used := authForServer(sv, cfg)
 	if len(auths) == 0 {
 		closeAll(jumps)
 		return nil, ErrNoAuth
@@ -114,6 +114,9 @@ func Connect(ctx context.Context, sv inventory.Server, cfg Config) (*Client, err
 	if err != nil {
 		closeAll(jumps)
 		return nil, err
+	}
+	if *used != "" {
+		method = *used // the method the server actually accepted, not the first configured one
 	}
 	return &Client{Client: c, Server: sv, Route: cfg.Route, Fingerprint: fp, AuthMethod: method, ConnectedAt: time.Now(), jumps: jumps}, nil
 }
@@ -249,17 +252,21 @@ func classify(err error) error {
 }
 
 // authForServer assembles auth methods in order of preference.
-func authForServer(sv inventory.Server, cfg Config) ([]ssh.AuthMethod, string) {
+// authForServer assembles auth methods in order of preference. The returned
+// pointer is set to the method whose callback was invoked last, i.e. the one the
+// server accepted when the handshake succeeds.
+func authForServer(sv inventory.Server, cfg Config) ([]ssh.AuthMethod, string, *string) {
 	var auths []ssh.AuthMethod
 	method := ""
+	used := new(string)
 	if sv.KeyFile != "" {
-		if a := keyFileAuth(sv.KeyFile, cfg); a != nil {
+		if a := keyFileAuth(sv.KeyFile, cfg, func() { *used = "key" }); a != nil {
 			auths = append(auths, a)
 			method = "key"
 		}
 	}
 	if sv.UseAgent || (sv.KeyFile == "" && !sv.AskPassword) {
-		if a := agentAuth(); a != nil {
+		if a := agentAuth(func() { *used = "agent" }); a != nil {
 			auths = append(auths, a)
 			if method == "" {
 				method = "agent"
@@ -267,14 +274,16 @@ func authForServer(sv inventory.Server, cfg Config) ([]ssh.AuthMethod, string) {
 		}
 	}
 	if cfg.KeyOnly {
-		return auths, method
+		return auths, method, used
 	}
 	if sv.AskPassword || len(auths) == 0 {
 		auths = append(auths,
 			ssh.RetryableAuthMethod(ssh.PasswordCallback(func() (string, error) {
+				*used = "password"
 				return cfg.Prompter.Secret(context.Background(), fmt.Sprintf("Пароль %s@%s", sv.User, sv.Host))
 			}), 3),
 			ssh.KeyboardInteractive(func(name, instr string, qs []string, echos []bool) ([]string, error) {
+				*used = "keyboard-interactive"
 				return cfg.Prompter.Challenge(context.Background(), name, instr, qs, echos)
 			}),
 		)
@@ -282,17 +291,17 @@ func authForServer(sv inventory.Server, cfg Config) ([]ssh.AuthMethod, string) {
 			method = "password"
 		}
 	}
-	return auths, method
+	return auths, method, used
 }
 
 func authForJump(h inventory.Hop, cfg Config) []ssh.AuthMethod {
 	var auths []ssh.AuthMethod
 	if h.KeyFile != "" {
-		if a := keyFileAuth(h.KeyFile, cfg); a != nil {
+		if a := keyFileAuth(h.KeyFile, cfg, nil); a != nil {
 			auths = append(auths, a)
 		}
 	}
-	if a := agentAuth(); a != nil {
+	if a := agentAuth(nil); a != nil {
 		auths = append(auths, a)
 	}
 	auths = append(auths, ssh.RetryableAuthMethod(ssh.PasswordCallback(func() (string, error) {
@@ -301,7 +310,7 @@ func authForJump(h inventory.Hop, cfg Config) []ssh.AuthMethod {
 	return auths
 }
 
-func keyFileAuth(path string, cfg Config) ssh.AuthMethod {
+func keyFileAuth(path string, cfg Config, mark func()) ssh.AuthMethod {
 	path = expandHome(path)
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -309,6 +318,9 @@ func keyFileAuth(path string, cfg Config) ssh.AuthMethod {
 		return nil
 	}
 	return ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+		if mark != nil {
+			mark()
+		}
 		s, err := ssh.ParsePrivateKey(b)
 		if err == nil {
 			return []ssh.Signer{s}, nil
@@ -331,7 +343,7 @@ func keyFileAuth(path string, cfg Config) ssh.AuthMethod {
 	})
 }
 
-func agentAuth() ssh.AuthMethod {
+func agentAuth(mark func()) ssh.AuthMethod {
 	sock := os.Getenv("SSH_AUTH_SOCK")
 	if sock == "" {
 		return nil
@@ -341,7 +353,12 @@ func agentAuth() ssh.AuthMethod {
 		return nil
 	}
 	ag := agent.NewClient(conn)
-	return ssh.PublicKeysCallback(ag.Signers)
+	return ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+		if mark != nil {
+			mark()
+		}
+		return ag.Signers()
+	})
 }
 
 func expandHome(p string) string {
