@@ -26,7 +26,7 @@ rollback:
 vars:
   protocol: socks5
   port: ""
-  login: proxy
+  login: proxyuser   # не «proxy»: такой системный пользователь есть в Debian/Ubuntu по умолчанию
   password: ""
 form:
   - var: protocol
@@ -70,8 +70,8 @@ steps:
         echo 'Dante уже установлен и настроен не через Bastion — не трогаю его. Удалите пакет dante-server или выберите HTTP.' >&2; exit 1; fi{{end}}
       {{if eq .vars.protocol "http"}}if dpkg -s squid >/dev/null 2>&1 && [ -f /etc/squid/squid.conf ] && ! grep -q 'Bastion: proxy' /etc/squid/squid.conf; then
         echo 'Squid уже установлен и настроен не через Bastion — не трогаю его. Удалите пакет squid или выберите SOCKS5.' >&2; exit 1; fi{{end}}
-      if getent passwd "$L" >/dev/null && [ "$(getent passwd "$L" | cut -d: -f7)" != /usr/sbin/bastion-proxy-nologin ]; then
-        echo "Пользователь $L уже есть на сервере — выберите другой логин." >&2; exit 1; fi
+      {{if eq .vars.protocol "socks5"}}if getent passwd "$L" >/dev/null && [ "$(getent passwd "$L" | cut -d: -f7)" != /usr/sbin/bastion-proxy-nologin ]; then
+        echo "Пользователь $L уже есть на сервере (это системная учётная запись) — для SOCKS5 выберите другой логин, например proxyuser." >&2; exit 1; fi{{end}}
       true
 
   - id: secret
@@ -138,8 +138,20 @@ steps:
       socks block { from: 0.0.0.0/0 to: ::/0 port = 465 log: error }
       socks block { from: 0.0.0.0/0 to: ::/0 port = 587 log: error }
 
-      socks pass { from: 0.0.0.0/0 to: 0.0.0.0/0 command: connect socksmethod: username log: error }
-      socks pass { from: 0.0.0.0/0 to: ::/0 command: connect socksmethod: username log: error }
+      # Только исходящие TCP-соединения и только по логину и паролю.
+      # Каждый параметр на своей строке: «command:» забирает всё до конца строки.
+      socks pass {
+        from: 0.0.0.0/0 to: 0.0.0.0/0
+        command: connect
+        socksmethod: username
+        log: error
+      }
+      socks pass {
+        from: 0.0.0.0/0 to: ::/0
+        command: connect
+        socksmethod: username
+        log: error
+      }
       EOF
 
   - id: socks-install
@@ -155,8 +167,13 @@ steps:
   - id: socks-start
     name: Запустить Dante
     when: '{{if eq .vars.protocol "socks5"}}true{{end}}'
-    apply: systemctl enable danted >/dev/null 2>&1; systemctl restart danted
-    verify: sleep 1; systemctl is-active --quiet danted
+    apply: |
+      systemctl enable danted >/dev/null 2>&1
+      systemctl restart danted 2>/dev/null
+      for i in 1 2 3 4 5; do systemctl is-active --quiet danted && exit 0; sleep 1; done
+      echo 'Dante не запустился. Последние сообщения службы:' >&2
+      journalctl -u danted -n 15 --no-pager -o cat >&2
+      exit 1
 
   # ---------- HTTP (Squid) ----------
   - id: http-install
@@ -216,8 +233,14 @@ steps:
   - id: http-start
     name: Проверить настройки Squid и перезапустить
     when: '{{if eq .vars.protocol "http"}}true{{end}}'
-    apply: squid -k parse >/dev/null 2>&1 || { squid -k parse 2>&1 | grep -E 'FATAL|ERROR' >&2; exit 1; }; systemctl enable squid >/dev/null 2>&1; systemctl restart squid
-    verify: sleep 1; systemctl is-active --quiet squid
+    apply: |
+      squid -k parse >/dev/null 2>&1 || { echo 'Ошибка в настройках Squid:' >&2; squid -k parse 2>&1 | grep -E 'FATAL|ERROR' >&2; exit 1; }
+      systemctl enable squid >/dev/null 2>&1
+      systemctl restart squid 2>/dev/null
+      for i in 1 2 3 4 5 6 7 8 9 10; do systemctl is-active --quiet squid && exit 0; sleep 1; done
+      echo 'Squid не запустился. Последние сообщения службы:' >&2
+      journalctl -u squid -n 15 --no-pager -o cat >&2
+      exit 1
 
   # ---------- common ----------
   - id: switch-off

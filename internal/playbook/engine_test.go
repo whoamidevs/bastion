@@ -388,7 +388,23 @@ func TestProxyPlugin(t *testing.T) {
 			}
 		}
 	}
+	if p.Vars["login"] == "proxy" {
+		t.Error(`default login "proxy" clashes with the Debian/Ubuntu system user`)
+	}
 	out, _ := e.RenderAll(p, map[string]string{"protocol": "socks5"})
+	// When Dante is installed (brew install dante), make sure it parses the config.
+	if sockd, err := exec.LookPath("sockd"); err == nil {
+		script := out["socks-conf.apply"]
+		body := script[strings.Index(script, "<<EOF\n")+len("<<EOF\n") : strings.LastIndex(script, "\nEOF")]
+		body = strings.NewReplacer("$P", "10800", "$EXT", "lo0", "logoutput: syslog", "logoutput: stderr").Replace(body)
+		conf := filepath.Join(t.TempDir(), "danted.conf")
+		if err := os.WriteFile(conf, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := exec.Command(sockd, "-V", "-f", conf).CombinedOutput(); err != nil {
+			t.Errorf("Dante rejects the generated config: %v\n%s", err, b)
+		}
+	}
 	if !strings.Contains(out["socks-conf.apply"], "Bastion: proxy") || !strings.Contains(out["socks-conf.apply"], "P=1080") || !strings.Contains(out["socks-conf.apply"], "port = $P") {
 		t.Errorf("dante config:\n%s", out["socks-conf.apply"])
 	}
