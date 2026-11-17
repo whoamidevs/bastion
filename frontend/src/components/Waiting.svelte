@@ -18,6 +18,10 @@
     <div class="spinner"></div>
     <p>Подключаюсь через <b>{server.route_string}</b>…</p>
     {#if app.infoLine}<p class="muted small">{app.infoLine}</p>{/if}
+  {:else if server.state === 'online' && app.snapErrors[server.ID]}
+    <p>Соединение есть, но собрать статистику не удалось.</p>
+    <p class="bad small selectable" style="max-width:560px">{app.snapErrors[server.ID]}</p>
+    <p class="muted small">Сбор требует POSIX-shell на сервере (sh, /proc). Терминал и журнал работают без него; следующая попытка через {Math.round((app.info?.settings?.PollInterval ?? 5e9) / 1e9)} с.</p>
   {:else if server.state === 'online'}
     <div class="spinner"></div>
     <p>Первый опрос сервера…</p>

@@ -161,11 +161,12 @@ func dialSSH(ctx context.Context, d transport.ContextDialer, addr, user string, 
 	}
 	var seenFP string
 	cc := &ssh.ClientConfig{
-		User:            user,
-		Auth:            auths,
-		Timeout:         cfg.Timeout,
-		HostKeyCallback: hostKeyPolicy(ctx, host, addr, cfg, &seenFP),
-		BannerCallback:  func(b string) error { cfg.Prompter.Info(strings.TrimSpace(b)); return nil },
+		User:              user,
+		Auth:              auths,
+		Timeout:           cfg.Timeout,
+		HostKeyAlgorithms: hostKeyAlgorithms(addr, cfg),
+		HostKeyCallback:   hostKeyPolicy(ctx, host, addr, cfg, &seenFP),
+		BannerCallback:    func(b string) error { cfg.Prompter.Info(strings.TrimSpace(b)); return nil },
 	}
 	conn, chans, reqs, err := ssh.NewClientConn(raw, addr, cc)
 	if err != nil {
@@ -526,4 +527,25 @@ func (p *pausingPrompter) Challenge(ctx context.Context, name, instruction strin
 	p.pause()
 	defer p.resume()
 	return p.Prompter.Challenge(ctx, name, instruction, questions, echos)
+}
+
+// hostKeyAlgorithms picks the host key types to negotiate. When a key is already
+// pinned for addr, only that key's type is offered (as OpenSSH does): otherwise a
+// server that later prefers another type would look like a changed host key.
+// For unknown hosts modern types come first so TOFU shows an ed25519 fingerprint.
+func hostKeyAlgorithms(addr string, cfg Config) []string {
+	if cfg.KnownHosts != nil {
+		if k, err := cfg.KnownHosts.Lookup(addr); err == nil && k != nil {
+			if k.Type() == ssh.KeyAlgoRSA {
+				// RSA keys sign with SHA-2 on modern servers; plain ssh-rsa (SHA-1) last.
+				return []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}
+			}
+			return []string{k.Type()}
+		}
+	}
+	return []string{
+		ssh.KeyAlgoED25519,
+		ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521,
+		ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256,
+	}
 }
