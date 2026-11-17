@@ -250,7 +250,7 @@
                       <span class:bold={e.is_dir}>{e.name}</span>
                     {/if}
                   </div></td>
-                  <td class="num mono muted">{e.is_dir ? '' : bytes(e.size)}</td>
+                  <td class="num mono muted" title={e.is_dir ? 'Размер папки не считается: через Tor это долго' : `${e.size} байт`}>{e.is_dir ? '—' : bytes(e.size)}</td>
                   <td class="muted nowrap">{time(e.mod_time, true)}</td>
                   <td class="mono dim">{e.perms}</td>
                   <td class="acts" onclick={(ev) => ev.stopPropagation()}>
@@ -408,6 +408,7 @@
   }
   .ftable {
     table-layout: fixed; /* fixed columns: the name column gets the slack and truncates */
+    min-width: 640px; /* below this the wrapper scrolls instead of crushing the name column */
   }
   .namecell {
     overflow: hidden;
