@@ -83,7 +83,7 @@
           </div>
         {/each}
       </div>
-      <p class="muted small">{result.score.passed} ✔ · {result.score.failed} ✖ · {result.score.warned} ▲ · {result.score.unknown} ? · {time(result.at, true)}</p>
+      <p class="muted small">пройдено {result.score.passed} · провалено {result.score.failed} · предупреждений {result.score.warned}{#if result.score.unknown} · не проверено {result.score.unknown}{/if} · {time(result.at, true)}</p>
       {#if result.priority?.length}
         <h3 style="margin-top:14px">Сделать первым</h3>
         <ol class="prio">
@@ -113,7 +113,7 @@
             <span class="pill {severityClass(f.check.severity)}">{severityTitle[f.check.severity]}</span>
             <span class="t">{f.check.title}</span>
             <span class="e muted">{f.evidence}</span>
-            {#if f.check.fix && (f.status === 'fail' || f.status === 'warn')}<span class="fixmark accent" title="есть плейбук"><Wrench size={13} /></span>{/if}
+            {#if f.check.fix && (f.status === 'fail' || f.status === 'warn')}<span class="fixmark accent" title="можно исправить плейбуком"><Wrench size={13} /></span>{/if}
           </button>
         {/each}
       </div>
@@ -151,6 +151,26 @@
   }
   .layout:has(.detail) {
     grid-template-columns: 300px 1fr 340px;
+  }
+  .layout > * {
+    min-width: 0;
+  }
+  @media (max-width: 1280px) {
+    .layout:has(.detail) {
+      grid-template-columns: 260px 1fr;
+    }
+    .layout:has(.detail) .detail {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 1000px) {
+    .layout,
+    .layout:has(.detail) {
+      grid-template-columns: 1fr;
+    }
+    .side {
+      position: static;
+    }
   }
   .side {
     position: sticky;

@@ -4,20 +4,20 @@
 </script>
 
 {#if route !== undefined}
-  <span class="pill {routeClass(route)}">
+  <span class="pill {routeClass(route)}" title={routeLabel(route)}>
     {#if route === 'tor' || route === 'chain'}◉{:else if route === 'jump'}↷{:else if route === 'proxy'}⇄{:else}→{/if}
-    {routeLabel(route)}
+    <span class="lbl">{routeLabel(route)}</span>
   </span>
 {/if}
 {#if state !== undefined}
   {#if state === 'online'}
-    <span class="pill mint"><span class="dot"></span>online</span>
+    <span class="pill mint"><span class="dot"></span>в сети</span>
   {:else if state === 'connecting'}
-    <span class="pill amber"><span class="dot pulse"></span>подключение</span>
+    <span class="pill amber"><span class="dot pulse"></span>подключаюсь</span>
   {:else if state === 'error'}
     <span class="pill rose"><span class="dot"></span>ошибка</span>
   {:else if state === 'offline'}
-    <span class="pill rose"><span class="dot"></span>offline</span>
+    <span class="pill rose"><span class="dot"></span>связь потеряна</span>
   {:else}
     <span class="pill dim"><span class="dot"></span>не подключён</span>
   {/if}

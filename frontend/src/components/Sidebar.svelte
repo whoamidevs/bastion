@@ -196,6 +196,13 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    flex: none;
+  }
+  @media (max-width: 1180px) {
+    .right :global(.pill .lbl),
+    .ver {
+      display: none;
+    }
   }
   .score {
     font-size: 11px;

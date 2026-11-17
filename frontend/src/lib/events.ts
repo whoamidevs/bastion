@@ -1,7 +1,8 @@
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import * as api from '../../wailsjs/go/desktop/App';
 import type { desktop } from '../../wailsjs/go/models';
-import { app, toast, setTheme, type Prompt } from './state.svelte';
+import { app, toast, setTheme, type Prompt, type StageEvent } from './state.svelte';
+import { errLines } from './format';
 
 type StateEvent = { id: string; state: string; error?: string };
 type SnapshotEvent = { id: string; snapshot: any; history: any; error?: string };
@@ -35,7 +36,12 @@ export function bootstrap() {
       s.state = ev.state;
       s.error = ev.error ?? '';
     }
-    if (ev.state === 'error' && ev.error) toast('error', ev.error, 8000);
+    if (ev.state === 'connecting') {
+      app.stages[ev.id] = [];
+      delete app.routes[ev.id];
+    }
+    if (ev.state === 'idle' || ev.state === 'error') delete app.routes[ev.id];
+    if (ev.state === 'error' && ev.error) toast('error', errLines(ev.error)?.msg ?? ev.error, 8000);
     if (ev.state === 'online') {
       void refreshServers();
     }
@@ -60,6 +66,13 @@ export function bootstrap() {
   });
   EventsOn('info', (msg: string) => {
     app.infoLine = msg;
+  });
+  EventsOn('server:stage', (ev: StageEvent) => {
+    const list = app.stages[ev.id] ?? (app.stages[ev.id] = []);
+    list.push(ev);
+  });
+  EventsOn('server:route', (info: any) => {
+    app.routes[info.server_id] = info;
   });
   Promise.all([refreshInfo(), refreshServers()])
     .catch((e) => toast('error', String(e)))

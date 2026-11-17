@@ -54,6 +54,8 @@ export function PlaybookSource(arg1:string):Promise<string>;
 
 export function Playbooks(arg1:string):Promise<Array<desktop.PlaybookView>>;
 
+export function RefreshRoute(arg1:string):Promise<void>;
+
 export function ResolvePending(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function RollbackRun(arg1:string):Promise<desktop.RunView>;

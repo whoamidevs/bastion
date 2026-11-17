@@ -22,7 +22,7 @@ func Diagnose(ctx context.Context, sv inventory.Server, cfg Config) []transport.
 	}
 	t0 := time.Now()
 	c, err := Connect(ctx, sv, cfg)
-	st := transport.Step{Name: "SSH handshake + аутентификация", Took: time.Since(t0)}
+	st := transport.Step{Name: "SSH-соединение и вход", Took: time.Since(t0)}
 	if err != nil {
 		st.Err = err
 		var hk *HostKeyChangedError
@@ -36,12 +36,12 @@ func Diagnose(ctx context.Context, sv inventory.Server, cfg Config) []transport.
 	}
 	defer c.Close()
 	st.OK = true
-	st.Detail = fmt.Sprintf("метод: %s, отпечаток %s", c.AuthMethod, c.Fingerprint)
+	st.Detail = fmt.Sprintf("вход: %s · ключ сервера %s", authLabel(c.AuthMethod), c.Fingerprint)
 	steps = append(steps, st)
 
 	t0 = time.Now()
 	r, err := c.Run(ctx, "uname -sr && id -un")
-	st = transport.Step{Name: "выполнение команды", Took: time.Since(t0)}
+	st = transport.Step{Name: "Пробная команда на сервере", Took: time.Since(t0)}
 	if err != nil || r.Code != 0 {
 		st.Err = fmt.Errorf("uname: %v %s", err, r.Stderr)
 	} else {
@@ -49,6 +49,21 @@ func Diagnose(ctx context.Context, sv inventory.Server, cfg Config) []transport.
 		st.Detail = oneLine(r.Stdout)
 	}
 	return append(steps, st)
+}
+
+// authLabel is the human name of an auth method.
+func authLabel(m string) string {
+	switch m {
+	case "key":
+		return "по ключу"
+	case "agent":
+		return "по ключу из ssh-agent"
+	case "password":
+		return "по паролю"
+	case "keyboard-interactive":
+		return "по паролю/коду"
+	}
+	return m
 }
 
 func oneLine(s string) string {

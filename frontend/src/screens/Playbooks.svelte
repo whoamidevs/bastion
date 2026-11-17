@@ -184,7 +184,7 @@
       {/each}
     {/each}
     {#if pending.length}
-      <div class="group warn">Незавершённые прогоны</div>
+      <div class="group warn">Незавершённые применения</div>
       {#each pending as pr}
         <div class="pending">
           <div><b class="mono">{pr.ID}</b><div class="muted small">{pr.Playbook} · {pr.Status}</div></div>
@@ -204,7 +204,7 @@
       <div class="head">
         <div class="grow">
           <h2>{current.title} <span class="muted small">v{current.version}</span></h2>
-          {#if current.danger}<span class="pill rose"><ShieldAlert size={12} /> опасное изменение — со сторожевым таймером</span>{/if}
+          {#if current.danger}<span class="pill rose" title="Если после изменений сервер станет недоступен, он сам вернёт старые настройки через несколько минут"><ShieldAlert size={12} /> влияет на доступ · с автооткатом</span>{/if}
           {#if !current.applicable}<span class="pill amber">не для {server.Env?.Distro}</span>{/if}
         </div>
         <button class="btn ghost sm" onclick={showSource}><FileCode2 size={13} /> YAML</button>
@@ -227,7 +227,7 @@
           <div class="card">
             <h3>Шаги</h3>
             <ol class="steps">
-              {#each current.steps as s}<li class:bad={s.danger}>{s.name}{#if s.stage}<span class="muted small"> · diff в dry-run</span>{/if}</li>{/each}
+              {#each current.steps as s}<li class:bad={s.danger}>{s.name}{#if s.stage}<span class="muted small"> · покажу, что изменится в файле</span>{/if}</li>{/each}
             </ol>
             {#if current.requires?.length}<p class="muted small" style="margin-top:8px">требует: {current.requires.join(', ')}</p>{/if}
             {#if current.files?.length}<p class="muted small mono">{current.files.join(' · ')}</p>{/if}
@@ -238,8 +238,8 @@
           {#if server.state !== 'online'}
             <Waiting {server} text="Плейбуки применяются на подключённом сервере." />
           {:else}
-            <button class="btn primary" onclick={doPlan} disabled={stage === 'planning'}><Play size={14} /> {stage === 'planning' ? 'Строю план…' : 'План (dry-run)'}</button>
-            <span class="muted small">Dry-run исполняется на копиях файлов и ничего не меняет на сервере.</span>
+            <button class="btn primary" onclick={doPlan} disabled={stage === 'planning'}><Play size={14} /> {stage === 'planning' ? 'Проверяю…' : 'Показать план'}</button>
+            <span class="muted small">План строится на копиях файлов: на сервере ничего не изменится.</span>
           {/if}
         </div>
       {/if}
@@ -253,7 +253,7 @@
             </div>
           {/if}
           {#each plan.warnings as w}<div class="block warn">▲ {w}</div>{/each}
-          <p class="muted small">сторожевой таймер: <b>{plan.watchdog}</b> · откат через {minutes(app.info?.settings.WatchdogTimeout ?? 300e9)} мин без подтверждения</p>
+          <p class="muted small">Страховка: если через {minutes(app.info?.settings.WatchdogTimeout ?? 300e9)} мин вы не подтвердите, что доступ сохранился, сервер сам вернёт старые настройки (механизм: <b>{plan.watchdog}</b>).</p>
           <div class="card">
             <h3>Шаги</h3>
             <ol class="plansteps">
@@ -276,7 +276,7 @@
           <div class="actions">
             <button class="btn" onclick={() => (stage = 'list')}>Назад</button>
             <button class="btn {current.danger ? 'danger' : 'primary'}" disabled={plan.blockers.length > 0 || plan.no_changes} onclick={() => (confirmApply = true)}>
-              <Play size={14} /> Применить{current.danger ? ' с откатом по таймеру' : ''}
+              <Play size={14} /> Применить{current.danger ? ' со страховкой' : ''}
             </button>
           </div>
         </div>
@@ -310,8 +310,8 @@
             <div class="track"><div class="bar" style="width:{(1 - deadlineLeft / watchdogTotal) * 100}%"></div></div>
             <p>Bastion откроет <b>новую</b> SSH-сессию тем же маршрутом. Если она работает, таймер снимается и изменения закрепляются. Если нет, сервер сам откатит конфиги по таймеру.</p>
             <div class="row">
-              <button class="btn primary" onclick={doConfirm}><CheckCircle2 size={14} /> Всё ок — подтвердить новой сессией</button>
-              <button class="btn" onclick={() => (confirmRollback = true)}><RotateCcw size={14} /> Откатить сейчас</button>
+              <button class="btn primary" onclick={doConfirm}><CheckCircle2 size={14} /> Доступ есть — закрепить изменения</button>
+              <button class="btn" onclick={() => (confirmRollback = true)}><RotateCcw size={14} /> Вернуть как было</button>
             </div>
           </div>
         {/if}
@@ -325,9 +325,9 @@
 
 {#if confirmApply && current}
   <Modal title="Применить плейбук?" danger={current.danger} onclose={() => (confirmApply = false)}>
-    <p>Будет применён «<b>{current.title}</b>» на <b>{server.Name}</b>.</p>
+    <p>Плейбук «<b>{current.title}</b>» изменит настройки на <b>{server.Name}</b>.</p>
     {#if current.danger}
-      <p style="margin-top:10px">Это <b>опасное изменение</b>: оно может затронуть доступ по SSH. Сначала на сервере будет поставлен сторожевой таймер ({plan?.watchdog}). Если за {minutes(app.info?.settings.WatchdogTimeout ?? 300e9)} минут вы не подтвердите «всё ок» новой сессией, конфиги откатятся автоматически.</p>
+      <p style="margin-top:10px">Это изменение <b>может повлиять на вход по SSH</b>. Поэтому сначала на сервере включится страховка ({plan?.watchdog ?? 'таймер'}): если после изменений вы не подтвердите, что доступ сохранился, сервер сам вернёт старые настройки через {minutes(app.info?.settings.WatchdogTimeout ?? 300e9)} мин.</p>
     {/if}
     {#snippet footer()}
       <button class="btn" onclick={() => (confirmApply = false)}>Отмена</button>
@@ -354,6 +354,14 @@
   }
   .layout > * {
     min-width: 0;
+  }
+  @media (max-width: 1000px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+    .list {
+      position: static;
+    }
   }
   .list {
     display: flex;

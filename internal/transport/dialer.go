@@ -70,9 +70,6 @@ func (s *socks5Dialer) DialContext(ctx context.Context, network, addr string) (n
 	c, err := cd.DialContext(ctx, network, addr)
 	if err != nil {
 		if s.tor {
-			if h := hint(inventory.HopTor, err); h != "" {
-				return nil, fmt.Errorf("tor %s → %s: %w (%s)", s.addr, addr, err, h)
-			}
 			return nil, fmt.Errorf("tor %s → %s: %w", s.addr, addr, err)
 		}
 		return nil, fmt.Errorf("socks5 %s → %s: %w", s.addr, addr, err)
@@ -253,8 +250,9 @@ func Probe(ctx context.Context, hops []inventory.Hop, target string, opt Options
 		if h.Kind == inventory.HopTor && addr == "" {
 			addr = opt.TorSocks
 		}
-		name := fmt.Sprintf("%s %s", kindLabel(h.Kind), addr)
+		name := fmt.Sprintf("%s %s отвечает", kindLabel(h.Kind), addr)
 		if h.Kind == inventory.HopJump {
+			name = "Промежуточный сервер " + addr
 			steps = append(steps, Step{Name: name, Skipped: true, Detail: "проверяется на этапе SSH"})
 			break
 		}
@@ -277,13 +275,13 @@ func Probe(ctx context.Context, hops []inventory.Hop, target string, opt Options
 	// 2. through the chain to target
 	d, stop, err := Build(hops, opt)
 	if err != nil {
-		steps = append(steps, Step{Name: "построение цепочки", Err: err})
+		steps = append(steps, Step{Name: "Сборка маршрута", Err: err})
 		return steps
 	}
 	if stop < len(hops) {
 		return steps // jump hop next; SSH layer continues
 	}
-	st := Step{Name: "TCP до " + target + " через цепочку"}
+	st := Step{Name: "Соединение с " + target + " " + chainLabel(hops)}
 	t0 := time.Now()
 	dctx, cancel := context.WithTimeout(ctx, timeout*2)
 	c, err := d.DialContext(dctx, "tcp", target)
@@ -303,15 +301,49 @@ func Probe(ctx context.Context, hops []inventory.Hop, target string, opt Options
 func kindLabel(k inventory.HopKind) string {
 	switch k {
 	case inventory.HopTor:
-		return "Tor SOCKS"
+		return "Tor на"
 	case inventory.HopSocks5:
 		return "SOCKS5-прокси"
 	case inventory.HopHTTP:
 		return "HTTP-прокси"
 	case inventory.HopJump:
-		return "jump-host"
+		return "промежуточный сервер"
 	}
 	return string(k)
+}
+
+// chainLabel describes how the target is reached: "через Tor", "через прокси", "напрямую".
+func chainLabel(hops []inventory.Hop) string {
+	var parts []string
+	for _, h := range hops {
+		switch h.Kind {
+		case inventory.HopTor:
+			parts = append(parts, "Tor")
+		case inventory.HopSocks5, inventory.HopHTTP:
+			parts = append(parts, "прокси "+h.Addr)
+		case inventory.HopJump:
+			parts = append(parts, "сервер "+h.Addr)
+		}
+	}
+	if len(parts) == 0 {
+		return "напрямую"
+	}
+	return "через " + strings.Join(parts, " → ")
+}
+
+// HTTPClient returns an http.Client whose connections go through the given
+// hops (proxies and Tor only; a jump hop is not supported here). It is used to
+// ask check.torproject.org which exit address the chain presents.
+func HTTPClient(hops []inventory.Hop, opt Options) (*http.Client, error) {
+	d, stop, err := Build(hops, opt)
+	if err != nil {
+		return nil, err
+	}
+	if stop < len(hops) {
+		return nil, errors.New("маршрут с промежуточным сервером: проверка выходного адреса недоступна")
+	}
+	tr := &http.Transport{DialContext: d.DialContext, DisableKeepAlives: true, ForceAttemptHTTP2: false}
+	return &http.Client{Transport: tr, Timeout: 45 * time.Second}, nil
 }
 
 func hint(k inventory.HopKind, err error) string {

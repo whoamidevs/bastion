@@ -103,23 +103,23 @@
     </div>
     <div class="two">
       <label>
-        <span>Аутентификация</span>
+        <span>Как входить</span>
         <select bind:value={auth}>
-          <option value="agent">ssh-agent</option>
-          <option value="key">файл ключа</option>
-          <option value="password">пароль / 2FA (спрашивать каждый раз)</option>
-          <option value="key+password">ключ + пароль</option>
+          <option value="agent">ключом из ssh-agent</option>
+          <option value="key">файлом ключа</option>
+          <option value="password">по паролю или коду (спрашивать каждый раз)</option>
+          <option value="key+password">ключом, а если не подойдёт — по паролю</option>
         </select>
       </label>
       <label>
         <span>Маршрут <Badge route={routeKind} /></span>
         <select bind:value={route}>
-          {#each routes as r}<option value={r.Name}>{r.Name} — {(r.Hops ?? []).map((h) => h.Kind).join(' → ')}</option>{/each}
+          {#each routes as r}<option value={r.Name}>{r.Name === 'direct' ? 'напрямую' : r.Name === 'tor' ? 'через Tor' : r.Name + ' — ' + (r.Hops ?? []).map((h) => h.Kind).join(' → ')}</option>{/each}
         </select>
       </label>
     </div>
     {#if auth === 'key' || auth === 'key+password'}
-      <label><span>Файл ключа</span><input class="mono" bind:value={keyFile} placeholder="~/.ssh/id_ed25519" /></label>
+      <label><span>Файл ключа (приватный)</span><input class="mono" bind:value={keyFile} placeholder="~/.ssh/id_ed25519" /></label>
     {/if}
     <div class="two">
       <label><span>Теги</span><input bind:value={tags} placeholder="web, ubuntu" /></label>
@@ -144,7 +144,7 @@
     {/if}
   </div>
   {#snippet footer()}
-    <button class="btn" onclick={test} disabled={testing}>Проверить соединение</button>
+    <button class="btn" onclick={test} disabled={testing}>{testing ? 'Проверяю…' : 'Проверить соединение'}</button>
     <button class="btn primary" onclick={save}>Сохранить</button>
   {/snippet}
 </Modal>

@@ -2,6 +2,7 @@
   import type { desktop } from '../../wailsjs/go/models';
   import { app, toast, type Tab, errText } from '../lib/state.svelte';
   import { api, refreshServers } from '../lib/events';
+  import { errLines } from '../lib/format';
   import Badge from './Badge.svelte';
   import { Plug, Unplug, Pencil, Star, Trash2, FileText } from 'lucide-svelte';
 
@@ -43,7 +44,7 @@
   async function report() {
     try {
       const r = await api.SaveReport(server.ID);
-      toast('ok', `Отчёт сохранён: ${r.markdown}`, 8000);
+      toast('ok', `Отчёт сохранён в файл ${r.markdown}`, 8000);
     } catch (e) {
       toast('error', errText(e));
     }
@@ -56,7 +57,7 @@
     <span class="addr mono muted">{server.User}@{server.Host}:{server.Port}</span>
     <Badge route={server.route_kind} />
     <Badge state={server.state} />
-    {#if server.uses_tor}<span class="pill violet" title="GR-3: exit-IP не попадёт в whitelist fail2ban">Tor-safe guard rails</span>{/if}
+    {#if server.uses_tor && app.routes[server.ID]?.seen_ip}<span class="pill violet" title="Адрес, под которым вас видит сервер: это выходной узел Tor, а не ваш адрес">сервер видит {app.routes[server.ID].seen_ip}</span>{/if}
   </div>
   <div class="actions" style="--wails-draggable: no-drag">
     {#if server.state === 'online'}
@@ -64,8 +65,8 @@
     {:else}
       <button class="btn sm primary" onclick={connect} disabled={server.state === 'connecting'}><Plug size={14} /> Подключить</button>
     {/if}
-    <button class="btn sm ghost" title="Отчёт" onclick={report}><FileText size={14} /></button>
-    <button class="btn sm ghost" title="Избранное" onclick={() => api.ToggleFavorite(server.ID)}><Star size={14} fill={server.Fav ? 'currentColor' : 'none'} /></button>
+    <button class="btn sm ghost" title="Сохранить отчёт о безопасности" onclick={report}><FileText size={14} /></button>
+    <button class="btn sm ghost" title="В избранное" onclick={() => api.ToggleFavorite(server.ID)}><Star size={14} fill={server.Fav ? 'currentColor' : 'none'} /></button>
     <button class="btn sm ghost" title="Изменить" onclick={() => (app.wizard = { edit: server })}><Pencil size={14} /></button>
     <button class="btn sm ghost" title="Удалить" onclick={() => (confirmDelete = true)}><Trash2 size={14} /></button>
   </div>
@@ -75,13 +76,13 @@
     <button class="tab" class:active={app.tab === t.id} onclick={() => (app.tab = t.id)}>{t.label}</button>
   {/each}
   {#if server.error && server.state !== 'online'}
-    <span class="err bad" title={server.error}>✖ {server.error}</span>
+    <span class="err bad" title={server.error}>✖ {errLines(server.error)?.msg}</span>
   {/if}
 </nav>
 
 {#if confirmDelete}
   <div class="confirm fade-in">
-    <span>Удалить <b>{server.Name}</b> из инвентаря? Ключи и журнал не трогаем.</span>
+    <span>Удалить <b>{server.Name}</b> из списка? Файлы ключей и журнал останутся.</span>
     <button class="btn sm" onclick={() => (confirmDelete = false)}>Отмена</button>
     <button class="btn sm danger" onclick={del}>Удалить</button>
   </div>
@@ -93,15 +94,16 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 0 22px;
-    height: var(--topbar-h);
+    padding: 8px 22px;
+    min-height: var(--topbar-h);
     border-bottom: 1px solid var(--border);
     background: var(--bg-1);
   }
   .ident {
     display: flex;
     align-items: center;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 6px 10px;
     min-width: 0;
   }
   .ident h1 {
@@ -112,7 +114,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 320px;
+    max-width: min(320px, 40vw);
   }
   .actions {
     display: flex;

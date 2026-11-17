@@ -43,7 +43,7 @@
     const id = shellID;
     offData = EventsOn(`shell:data:${id}`, (b64: string) => term?.write(b64decode(b64)));
     offExit = EventsOn(`shell:exit:${id}`, (msg: string) => {
-      exited = msg || 'сессия завершена';
+      exited = msg || 'сеанс завершён';
       term?.write(`\r\n\x1b[2m[${exited}]\x1b[0m\r\n`);
     });
     term.onData((d) => void api.ShellInput(id, b64encode(d)));
@@ -80,11 +80,11 @@
 </script>
 
 {#if server.state !== 'online'}
-  <div style="padding:18px 22px"><Waiting {server} text="Терминал открывается на подключённом сервере через выбранный маршрут." /></div>
+  <div style="padding:18px 22px"><Waiting {server} text="Терминал откроется, когда сервер будет подключён." /></div>
 {:else}
   <div class="termwrap">
     <div class="bar">
-      <span class="muted small">PTY через {server.route_string} · {server.User}@{server.Host}</span>
+      <span class="muted small">Терминал {server.uses_tor ? 'через Tor' : server.route_kind === 'direct' ? 'напрямую' : 'через ' + server.route_string} · {server.User}@{server.Host}</span>
       {#if exited}<button class="btn sm" onclick={reopen}>Открыть заново</button>{/if}
     </div>
     <div class="term" bind:this={host}></div>

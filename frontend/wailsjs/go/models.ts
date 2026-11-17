@@ -128,6 +128,24 @@ export namespace desktop {
 	        this.took_ms = source["took_ms"];
 	    }
 	}
+	export class HopView {
+	    kind: string;
+	    label: string;
+	    addr?: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HopView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.label = source["label"];
+	        this.addr = source["addr"];
+	        this.note = source["note"];
+	    }
+	}
 	export class PlanStepView {
 	    id: string;
 	    name: string;
@@ -284,6 +302,59 @@ export namespace desktop {
 	        this.preview = source["preview"];
 	    }
 	}
+	export class RouteInfo {
+	    server_id: string;
+	    kind: string;
+	    hops: HopView[];
+	    local_ip?: string;
+	    local_err?: string;
+	    exit_ip?: string;
+	    is_tor?: boolean;
+	    exit_err?: string;
+	    seen_ip?: string;
+	    seen_err?: string;
+	    leak: boolean;
+	    // Go type: time
+	    checked_at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new RouteInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.server_id = source["server_id"];
+	        this.kind = source["kind"];
+	        this.hops = this.convertValues(source["hops"], HopView);
+	        this.local_ip = source["local_ip"];
+	        this.local_err = source["local_err"];
+	        this.exit_ip = source["exit_ip"];
+	        this.is_tor = source["is_tor"];
+	        this.exit_err = source["exit_err"];
+	        this.seen_ip = source["seen_ip"];
+	        this.seen_err = source["seen_err"];
+	        this.leak = source["leak"];
+	        this.checked_at = this.convertValues(source["checked_at"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class RunView {
 	    id: string;
 	    server_id: string;
@@ -365,6 +436,7 @@ export namespace desktop {
 	    fingerprint?: string;
 	    // Go type: time
 	    connected_at?: any;
+	    route_info?: RouteInfo;
 	
 	    static createFrom(source: any = {}) {
 	        return new ServerView(source);
@@ -400,6 +472,7 @@ export namespace desktop {
 	        this.auth_method = source["auth_method"];
 	        this.fingerprint = source["fingerprint"];
 	        this.connected_at = this.convertValues(source["connected_at"], null);
+	        this.route_info = this.convertValues(source["route_info"], RouteInfo);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

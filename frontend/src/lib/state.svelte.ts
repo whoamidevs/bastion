@@ -10,6 +10,7 @@ export type Prompt = {
 };
 
 export type Toast = { id: number; kind: 'info' | 'ok' | 'warn' | 'error'; text: string };
+export type StageEvent = { id: string; stage: string; detail?: string; at: number };
 
 export type View = 'welcome' | 'server' | 'settings';
 export type Tab = 'overview' | 'stats' | 'security' | 'services' | 'logs' | 'playbooks' | 'terminal' | 'journal';
@@ -24,6 +25,8 @@ export const app = $state({
   history: {} as Record<string, stats.History>,
   snapshots: {} as Record<string, stats.Snapshot>,
   snapErrors: {} as Record<string, string>,
+  stages: {} as Record<string, StageEvent[]>,
+  routes: {} as Record<string, any>,
   prompts: [] as Prompt[],
   toasts: [] as Toast[],
   theme: (localStorage.getItem('bastion.theme') as 'dark' | 'light') || 'dark',

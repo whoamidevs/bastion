@@ -80,16 +80,98 @@ export function scoreClass(score: number): 'mint' | 'amber' | 'rose' {
 export function routeLabel(kind: string): string {
   switch (kind) {
     case 'tor':
-      return 'via Tor';
+      return 'через Tor';
     case 'chain':
-      return 'chain';
+      return 'цепочка';
     case 'proxy':
-      return 'proxy';
+      return 'через прокси';
     case 'jump':
-      return 'jump';
+      return 'через jump-host';
     default:
-      return 'direct';
+      return 'напрямую';
   }
+}
+
+/** Human name of an SSH auth method. */
+export function authLabel(m?: string): string {
+  switch (m) {
+    case 'key':
+      return 'по ключу';
+    case 'agent':
+      return 'по ключу из ssh-agent';
+    case 'password':
+      return 'по паролю';
+    case 'keyboard-interactive':
+      return 'по паролю/коду';
+    default:
+      return m ?? '';
+  }
+}
+
+/** Splits a backend error into the human message and the technical detail. */
+export function errLines(err?: string): { msg: string; raw: string } | null {
+  if (!err) return null;
+  const i = err.indexOf('\nТехнически: ');
+  if (i < 0) return { msg: err, raw: '' };
+  return { msg: err.slice(0, i), raw: err.slice(i + '\nТехнически: '.length) };
+}
+
+/** Human title of a connection stage. */
+export function stageTitle(stage: string, server?: { uses_tor?: boolean; route_kind?: string; route_string?: string }): string {
+  const via = server?.uses_tor ? 'через Tor' : server?.route_kind === 'direct' || !server?.route_kind ? 'напрямую' : 'через ' + (server?.route_string ?? 'прокси');
+  switch (stage) {
+    case 'tor':
+      return 'Проверяю, что Tor запущен на этом компьютере';
+    case 'tcp':
+      return `Соединяюсь с сервером ${via}`;
+    case 'handshake':
+      return 'Устанавливаю защищённое SSH-соединение';
+    case 'hostkey':
+      return 'Проверяю ключ сервера';
+    case 'auth':
+      return 'Вхожу на сервер';
+    case 'ready':
+      return 'Подключено';
+    case 'probe':
+      return 'Узнаю, какой адрес видит сервер';
+    default:
+      return stage;
+  }
+}
+
+/** Human name of a journal event. */
+export function eventLabel(ev: string): string {
+  switch (ev) {
+    case 'connect':
+      return 'подключение';
+    case 'hostkey':
+      return 'ключ сервера запомнен';
+    case 'save':
+      return 'сервер сохранён';
+    case 'delete':
+      return 'сервер удалён';
+    case 'plan':
+      return 'план проверен';
+    case 'apply':
+      return 'применение';
+    case 'confirm':
+      return 'подтверждено';
+    case 'rollback':
+      return 'откат';
+    case 'fail':
+      return 'ошибка';
+    default:
+      return ev;
+  }
+}
+
+/** Collector notes come from the probe script in English; translate the common ones. */
+export function noteLabel(n: string): string {
+  const m = n.match(/^(\w+): not available$/);
+  if (m) return `${m[1]}: не установлен`;
+  if (n.includes('package manager not recognised')) return 'не удалось определить менеджер пакетов, обновления не проверены';
+  if (n.includes('probe output truncated')) return 'сервер ответил не полностью, часть данных может отсутствовать';
+  return n;
 }
 
 export function routeClass(kind: string): string {

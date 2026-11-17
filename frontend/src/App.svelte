@@ -29,6 +29,7 @@
     {:else if app.view === 'server' && server}
       <TopBar {server} />
       <section class="content" class:flush={app.tab === 'terminal'}>
+        <div class="inner">
         {#key server.ID}
           {#if app.tab === 'overview'}<Overview {server} />
           {:else if app.tab === 'stats'}<Stats {server} />
@@ -40,6 +41,7 @@
           {:else if app.tab === 'journal'}<JournalView {server} />
           {/if}
         {/key}
+        </div>
       </section>
     {:else}
       <Welcome />
@@ -76,5 +78,14 @@
   .content.flush {
     padding: 0;
     overflow: hidden;
+  }
+  .inner {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    min-width: 0;
+  }
+  .content.flush .inner {
+    max-width: none;
+    height: 100%;
   }
 </style>

@@ -18,15 +18,15 @@
   <div class="hero fade-in">
     <div class="icon"><Shield size={44} strokeWidth={1.6} /></div>
     <h1>Bastion</h1>
-    <p class="lead">SSH через Tor и прокси. Харденинг серверов без риска потерять доступ: dry-run с diff, бэкап, сторожевой таймер на сервере и подтверждение новой сессией.</p>
+    <p class="lead">Подключение к серверам через Tor и прокси, статистика и защита сервера без риска потерять к нему доступ: каждое изменение сначала показывается как план, делается с резервной копией и само отменяется, если вы не подтвердите, что всё работает.</p>
     <div class="actions" style="--wails-draggable: no-drag">
       <button class="btn primary" onclick={() => (app.wizard = {})}><Plus size={16} /> Добавить сервер</button>
       <button class="btn" onclick={importCfg}><Import size={16} /> Импорт из ~/.ssh/config</button>
     </div>
     <div class="features">
-      <div><b>Маршруты</b><span>direct · SOCKS5 · HTTP · Tor · jump-host · цепочки, без утечек DNS</span></div>
-      <div><b>Guard rails</b><span>ключ проверяется до отключения паролей, порт открывается до фаервола, откат по таймеру с сервера</span></div>
-      <div><b>Security score</b><span>28 проверок, приоритеты, отчёты Markdown и JSON</span></div>
+      <div><b>Маршруты</b><span>напрямую, через Tor, SOCKS5- или HTTP-прокси, промежуточный сервер или их цепочку; имена серверов не утекают в ваш DNS</span></div>
+      <div><b>Защита от самоблокировки</b><span>ключ проверяется до отключения паролей, порт SSH открывается до включения фаервола, сервер сам откатывает изменения по таймеру</span></div>
+      <div><b>Оценка безопасности</b><span>28 проверок, что исправить первым, отчёты Markdown и JSON</span></div>
     </div>
   </div>
 </div>

@@ -87,11 +87,11 @@
     <div class="card">
       <h3>Подключение</h3>
       <div class="form">
-        <label><span>Опрос статистики, с</span><input type="number" min="2" max="60" bind:value={poll} /></label>
-        <label><span>Сторожевой таймер, мин</span><input type="number" min="1" max="60" bind:value={watchdog} /></label>
+        <label><span>Обновлять статистику каждые, с</span><input type="number" min="2" max="60" bind:value={poll} /></label>
+        <label><span>Автооткат, если не подтвердить, мин</span><input type="number" min="1" max="60" bind:value={watchdog} /></label>
         <label><span>Таймаут подключения, с</span><input type="number" min="5" max="300" bind:value={connect} /></label>
-        <label><span>Tor SOCKS</span><input class="mono" bind:value={torSocks} placeholder="127.0.0.1:9050" /></label>
-        <label><span>Tor control port</span><input class="mono" bind:value={torControl} placeholder="127.0.0.1:9051" /></label>
+        <label><span>Адрес Tor (SOCKS)</span><input class="mono" bind:value={torSocks} placeholder="127.0.0.1:9050" /></label>
+        <label><span>Порт управления Tor</span><input class="mono" bind:value={torControl} placeholder="127.0.0.1:9051" /></label>
         <div class="row" style="justify-content:flex-end"><button class="btn primary" onclick={save}>Сохранить</button></div>
       </div>
       <p class="muted small">Файлы: <span class="mono selectable">{app.info?.config_dir}</span></p>
@@ -116,7 +116,7 @@
       </table>
       <div class="form" style="margin-top:14px">
         <label><span>Имя</span><input bind:value={routeName} placeholder="office-tor" /></label>
-        <label><span>Цепочка</span><input class="mono" bind:value={routeSpec} placeholder="socks5://user@10.0.0.5:1080,tor,jump://admin@bastion.example:22" /></label>
+        <label><span>Цепочка узлов</span><input class="mono" bind:value={routeSpec} placeholder="socks5://user@10.0.0.5:1080,tor,jump://admin@bastion.example:22" /></label>
         <label><span>Переменная с паролем прокси</span><input class="mono" bind:value={routePassEnv} placeholder="PROXY_PASS" /></label>
         <label><span>Ключ для jump-host</span><input class="mono" bind:value={routeJumpKey} placeholder="~/.ssh/id_ed25519" /></label>
         <div class="row" style="justify-content:flex-end"><button class="btn" onclick={addRoute} disabled={!routeName || !routeSpec}>Добавить маршрут</button></div>

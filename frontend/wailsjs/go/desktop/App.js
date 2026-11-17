@@ -94,6 +94,10 @@ export function Playbooks(arg1) {
   return window['go']['desktop']['App']['Playbooks'](arg1);
 }
 
+export function RefreshRoute(arg1) {
+  return window['go']['desktop']['App']['RefreshRoute'](arg1);
+}
+
 export function ResolvePending(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['ResolvePending'](arg1, arg2, arg3);
 }

@@ -18,7 +18,7 @@
   <div class="grid-2 fade-in">
     <div class="col">
       <div class="card">
-        <h3>Слушающие порты</h3>
+        <h3>Открытые порты</h3>
         <table class="table compact">
           <thead><tr><th>Proto</th><th>Порт</th><th>Адрес</th><th>Видимость</th><th>Процесс</th></tr></thead>
           <tbody>
@@ -45,40 +45,40 @@
             </tbody>
           </table>
         {:else}
-          <p class="muted">Нет контейнеров или docker недоступен.</p>
+          <p class="muted">Docker не установлен или контейнеров нет.</p>
         {/if}
       </div>
     </div>
     <div class="col">
       <div class="card">
-        <h3>Сервисы в состоянии failed</h3>
+        <h3>Упавшие сервисы</h3>
         {#if snap.FailedUnits?.length}
           {#each snap.FailedUnits as u}
             <div class="unit"><span class="bad">✖</span><div><b class="mono">{u.Name}</b><div class="muted small">{u.Desc} · {u.Load}/{u.Active}/{u.Sub}</div></div></div>
           {/each}
         {:else}
-          <p class="ok">✔ Все юниты в порядке</p>
+          <p class="ok">✔ Все сервисы работают</p>
         {/if}
       </div>
       <div class="card">
-        <h3>fail2ban</h3>
+        <h3>Защита от подбора пароля (fail2ban)</h3>
         {#if f2b?.Available}
           <p>Забанено сейчас <b>{f2b.Banned}</b> · всего <b>{f2b.TotalBanned}</b> · неудачных попыток {f2b.Failed}</p>
           {#if f2b.IPs?.length}
             <div class="ips mono muted">{#each f2b.IPs.slice(0, 30) as ip}<span>{ip}</span>{/each}</div>
           {/if}
         {:else}
-          <p class="muted">Нет данных: fail2ban не установлен или нужен root.</p>
+          <p class="muted">fail2ban не установлен (или для его просмотра нужны права root).</p>
         {/if}
       </div>
       <div class="card">
-        <h3>Сессии</h3>
+        <h3>Кто сейчас на сервере</h3>
         <table class="table compact">
           <tbody>
             {#each snap.Sessions ?? [] as s}
               <tr><td><b>{s.User}</b></td><td class="mono muted">{s.TTY}</td><td class="mono">{s.From}</td><td class="muted">{s.Since}</td></tr>
             {:else}
-              <tr><td class="muted">никого</td></tr>
+              <tr><td class="muted">никого, кроме этого подключения</td></tr>
             {/each}
           </tbody>
         </table>

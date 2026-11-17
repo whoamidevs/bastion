@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -47,6 +48,7 @@ type App struct {
 	runs     map[string]*runState
 	shells   map[string]*shell
 	seq      int
+	ipc      ipCache
 }
 
 type session struct {
@@ -62,7 +64,9 @@ type session struct {
 	score     *security.Score
 	assessed  time.Time
 	cancel    context.CancelFunc
+	ctx       context.Context
 	connected time.Time
+	routeInfo *RouteInfo
 }
 
 type runState struct {
@@ -145,6 +149,7 @@ type ServerView struct {
 	AuthMethod  string          `json:"auth_method,omitempty"`
 	Fingerprint string          `json:"fingerprint,omitempty"`
 	ConnectedAt *time.Time      `json:"connected_at,omitempty"`
+	RouteInfo   *RouteInfo      `json:"route_info,omitempty"`
 }
 
 // AppInfo is static data for the shell of the UI.
@@ -199,6 +204,7 @@ func (a *App) view(s *session) ServerView {
 		v.AuthMethod, v.Fingerprint = s.client.AuthMethod, s.client.Fingerprint
 		t := s.connected
 		v.ConnectedAt = &t
+		v.RouteInfo = s.routeInfo
 	}
 	if v.Env == nil {
 		v.Env = s.env
@@ -385,6 +391,7 @@ func (a *App) emitServers() { a.emit("servers:changed", nil) }
 func (a *App) sshConfig(sv inventory.Server, rt inventory.Route, keyOnly bool) sshx.Config {
 	return sshx.Config{Route: rt, TorSocks: a.settings.TorSocks, Timeout: a.settings.ConnectTimeout, KnownHosts: a.hostKeys,
 		Prompter: &prompter{app: a}, KeyOnly: keyOnly,
+		OnStage: a.stageEmitter(sv.ID),
 		OnHostKeyPinned: func(fp string) {
 			sv.HostKey = fp
 			// Persist only for servers that exist in the inventory: a wizard probe
@@ -420,10 +427,22 @@ func (a *App) Connect(id string) error {
 	s.state, s.err = "connecting", ""
 	sv, rt := s.server, s.route
 	ctx, cancel := context.WithCancel(context.Background())
-	s.cancel = cancel
+	s.cancel, s.ctx, s.routeInfo = cancel, ctx, nil
+	torSocks := a.settings.TorSocks
 	a.mu.Unlock()
 	a.emitState(s)
 	go func() {
+		if rt.UsesTor() {
+			// Fail fast with a clear message when the local Tor is not running.
+			if err := checkTorSocks(torSocks); err != nil {
+				a.mu.Lock()
+				s.state, s.err = "error", err.Error()
+				a.mu.Unlock()
+				a.emitState(s)
+				return
+			}
+			a.emit("server:stage", StageEvent{ID: sv.ID, Stage: "tor", Detail: torSocks, At: time.Now().UnixMilli()})
+		}
 		c, err := sshx.Connect(ctx, sv, a.sshConfig(sv, rt, false))
 		a.mu.Lock()
 		if err != nil {
@@ -437,9 +456,20 @@ func (a *App) Connect(id string) error {
 		a.mu.Unlock()
 		_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Event: "connect", Detail: "auth=" + c.AuthMethod, Route: rt.String()})
 		a.emitState(s)
+		go a.collectRoute(ctx, s, c)
 		go a.pollLoop(ctx, s, c)
 		go a.refreshEnv(ctx, s, c)
 	}()
+	return nil
+}
+
+// checkTorSocks makes sure something listens on the Tor SOCKS port.
+func checkTorSocks(addr string) error {
+	c, err := net.DialTimeout("tcp", addr, 3*time.Second)
+	if err != nil {
+		return &sshx.UserError{Msg: "Tor не запущен на " + addr + ".", Hint: "Запустите Tor (например, brew services start tor) или укажите другой адрес Tor SOCKS в настройках.", Raw: err.Error()}
+	}
+	c.Close()
 	return nil
 }
 
@@ -463,7 +493,7 @@ func (a *App) disconnectLocked(s *session) {
 	if s.client != nil {
 		s.client.Close()
 	}
-	s.client, s.state = nil, "idle"
+	s.client, s.state, s.routeInfo = nil, "idle", nil
 }
 
 // StateEvent is the payload of "server:state".
@@ -601,10 +631,18 @@ func (a *App) DiagnoseView(sv inventory.Server) ([]DiagnoseStep, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	var out []DiagnoseStep
+	viaTor := rt.UsesTor()
 	for _, st := range sshx.Diagnose(ctx, sv, a.sshConfig(sv, rt, false)) {
 		d := DiagnoseStep{Name: st.Name, OK: st.OK, Skipped: st.Skipped, Detail: st.Detail, TookMs: st.Took.Milliseconds()}
 		if st.Err != nil {
-			d.Error = st.Err.Error()
+			// Human explanation first; the raw text goes to Detail for the curious.
+			var ue *sshx.UserError
+			if errors.As(sshx.Humanize(st.Err, viaTor), &ue) {
+				d.Error = strings.TrimSpace(ue.Msg + " " + ue.Hint)
+				d.Detail = ue.Raw
+			} else {
+				d.Error = st.Err.Error()
+			}
 		}
 		out = append(out, d)
 	}

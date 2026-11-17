@@ -47,9 +47,9 @@
 {:else}
   <div class="wrap fade-in">
     <div class="bar">
-      <input class="mono" placeholder="unit: ssh, nginx, docker… (пусто = всё)" bind:value={unit} onkeydown={(e) => e.key === 'Enter' && load()} />
+      <input class="mono" placeholder="какой сервис: ssh, nginx, docker… (пусто — все)" bind:value={unit} onkeydown={(e) => e.key === 'Enter' && load()} />
       <select bind:value={lines} onchange={load}><option value={100}>100</option><option value={300}>300</option><option value={1000}>1000</option></select>
-      <input placeholder="фильтр по подстроке" bind:value={search} />
+      <input placeholder="искать в строках" bind:value={search} />
       <button class="btn sm" onclick={load} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /> Обновить</button>
       <span class="muted small">{rows.length} строк</span>
     </div>
@@ -72,6 +72,8 @@
   }
   .bar input:first-child {
     width: 320px;
+    max-width: 100%;
+    flex: 1 1 200px;
   }
   .log {
     flex: 1;

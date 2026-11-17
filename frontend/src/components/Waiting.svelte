@@ -2,6 +2,8 @@
   import type { desktop } from '../../wailsjs/go/models';
   import { app, toast, errText } from '../lib/state.svelte';
   import { api } from '../lib/events';
+  import { errLines } from '../lib/format';
+  import Stages from './Stages.svelte';
   import { Plug } from 'lucide-svelte';
   let { server, text = 'Данные появятся после подключения.' }: { server: desktop.ServerView; text?: string } = $props();
   async function connect() {
@@ -11,23 +13,30 @@
       toast('error', errText(e));
     }
   }
+  const err = $derived(errLines(server.error));
 </script>
 
 <div class="empty fade-in">
   {#if server.state === 'connecting'}
     <div class="spinner"></div>
-    <p>Подключаюсь через <b>{server.route_string}</b>…</p>
+    <p>Подключаюсь к <b>{server.Name}</b> {server.uses_tor ? 'через Tor' : server.route_kind === 'direct' ? 'напрямую' : 'через ' + server.route_string}…</p>
+    <Stages {server} />
     {#if app.infoLine}<p class="muted small">{app.infoLine}</p>{/if}
   {:else if server.state === 'online' && app.snapErrors[server.ID]}
     <p>Соединение есть, но собрать статистику не удалось.</p>
     <p class="bad small selectable" style="max-width:560px">{app.snapErrors[server.ID]}</p>
-    <p class="muted small">Сбор требует POSIX-shell на сервере (sh, /proc). Терминал и журнал работают без него; следующая попытка через {Math.round((app.info?.settings?.PollInterval ?? 5e9) / 1e9)} с.</p>
+    <p class="muted small">Для сбора данных на сервере нужен обычный Linux с командной оболочкой sh. Терминал и журнал работают и без этого; следующая попытка через {Math.round((app.info?.settings?.PollInterval ?? 5e9) / 1e9)} с.</p>
   {:else if server.state === 'online'}
     <div class="spinner"></div>
-    <p>Первый опрос сервера…</p>
+    <p>Подключено. Собираю первые данные о сервере…</p>
   {:else}
     <p>{text}</p>
-    {#if server.error}<p class="bad small selectable" style="max-width:560px">{server.error}</p>{/if}
+    {#if err}
+      <div class="errbox selectable">
+        <p class="bad">{err.msg}</p>
+        {#if err.raw}<p class="dim mono raw">{err.raw}</p>{/if}
+      </div>
+    {/if}
     <button class="btn primary" onclick={connect}><Plug size={15} /> Подключить</button>
   {/if}
 </div>
@@ -47,6 +56,19 @@
     }
   }
   .small {
-    font-size: 12.5px;
+    font-size: 12px;
+  }
+  .errbox {
+    max-width: 620px;
+    text-align: left;
+    padding: 10px 14px;
+    border: 1px solid var(--rose);
+    border-radius: var(--radius);
+    background: var(--rose-bg);
+  }
+  .raw {
+    margin-top: 6px;
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
   }
 </style>

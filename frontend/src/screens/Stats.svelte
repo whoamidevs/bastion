@@ -2,6 +2,7 @@
   import type { desktop } from '../../wailsjs/go/models';
   import { app } from '../lib/state.svelte';
   import { bytes, rate, pct } from '../lib/format';
+  import { noteLabel } from '../lib/format';
   import Waiting from '../components/Waiting.svelte';
   import Sparkline from '../components/Sparkline.svelte';
 
@@ -32,9 +33,9 @@
       <div class="card">
         <h3>Память</h3>
         <div class="memline">
-          <span style="width:{snap.Mem.UsedPct}%;background:var(--violet)" title="used"></span>
-          <span style="width:{(snap.Mem.Cached / snap.Mem.Total) * 100}%;background:var(--sky)" title="cached"></span>
-          <span style="width:{(snap.Mem.Buffers / snap.Mem.Total) * 100}%;background:var(--accent)" title="buffers"></span>
+          <span style="width:{snap.Mem.UsedPct}%;background:var(--violet)" title="занято"></span>
+          <span style="width:{(snap.Mem.Cached / snap.Mem.Total) * 100}%;background:var(--sky)" title="кэш"></span>
+          <span style="width:{(snap.Mem.Buffers / snap.Mem.Total) * 100}%;background:var(--accent)" title="буферы"></span>
         </div>
         <div class="legend muted">
           <span><i style="background:var(--violet)"></i>used {bytes(snap.Mem.Used)}</span>
@@ -88,7 +89,7 @@
 
     <div class="col">
       <div class="card">
-        <h3>Процессы по CPU</h3>
+        <h3>Самые прожорливые по процессору</h3>
         <table class="table compact">
           <thead><tr><th>PID</th><th>User</th><th>CPU%</th><th>MEM%</th><th>Команда</th></tr></thead>
           <tbody>
@@ -99,7 +100,7 @@
         </table>
       </div>
       <div class="card">
-        <h3>Процессы по памяти</h3>
+        <h3>Самые прожорливые по памяти</h3>
         <table class="table compact">
           <thead><tr><th>PID</th><th>User</th><th>CPU%</th><th>MEM%</th><th>Команда</th></tr></thead>
           <tbody>
@@ -110,14 +111,14 @@
         </table>
       </div>
       <div class="card">
-        <h3>Load average</h3>
+        <h3>Нагрузка (load average)</h3>
         <Sparkline values={hist?.Load1 ?? []} color="var(--amber)" height={60} />
-        <p class="muted mono">{snap.Load?.map((l) => l.toFixed(2)).join(' · ')} на {snap.NCPU} CPU</p>
+        <p class="muted mono">{snap.Load?.map((l) => l.toFixed(2)).join(' · ')} при {snap.NCPU} CPU (норма — не выше числа CPU)</p>
       </div>
       {#if snap.Warnings?.length}
         <div class="card">
-          <h3>Примечания сборщика</h3>
-          <ul class="muted small">{#each snap.Warnings as w}<li>{w}</li>{/each}</ul>
+          <h3>Что не удалось собрать</h3>
+          <ul class="muted small">{#each snap.Warnings as w}<li>{noteLabel(w)}</li>{/each}</ul>
         </div>
       {/if}
     </div>

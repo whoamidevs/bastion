@@ -39,6 +39,14 @@ type Config struct {
 	KeyOnly bool
 	// OnHostKeyPinned is called when a TOFU key is accepted so the caller can persist it.
 	OnHostKeyPinned func(fingerprint string)
+	// OnStage reports progress: tcp | handshake | hostkey | auth | ready (detail is free text).
+	OnStage func(stage, detail string)
+}
+
+func (c Config) stage(stage, detail string) {
+	if c.OnStage != nil {
+		c.OnStage(stage, detail)
+	}
 }
 
 // Client is an authenticated SSH connection plus metadata about how it was made.
@@ -91,7 +99,7 @@ func Connect(ctx context.Context, sv inventory.Server, cfg Config) (*Client, err
 		jc, _, err := dialSSH(ctx, dialer, jh.Addr, jh.User, authForJump(jh, cfg), cfg)
 		if err != nil {
 			closeAll(jumps)
-			return nil, fmt.Errorf("jump %s: %w", jh.Addr, err)
+			return nil, Humanize(fmt.Errorf("jump %s: %w", jh.Addr, err), cfg.Route.UsesTor())
 		}
 		jumps = append(jumps, jc)
 		dialer = sshDialer{jc}
@@ -113,8 +121,9 @@ func Connect(ctx context.Context, sv inventory.Server, cfg Config) (*Client, err
 	c, fp, err := dialSSH(ctx, dialer, sv.Address(), sv.User, auths, cfg)
 	if err != nil {
 		closeAll(jumps)
-		return nil, err
+		return nil, Humanize(err, cfg.Route.UsesTor())
 	}
+	cfg.stage("ready", "")
 	if *used != "" {
 		method = *used // the method the server actually accepted, not the first configured one
 	}
@@ -147,10 +156,12 @@ func (s sshDialer) DialContext(ctx context.Context, network, addr string) (net.C
 func dialSSH(ctx context.Context, d transport.ContextDialer, addr, user string, auths []ssh.AuthMethod, cfg Config) (*ssh.Client, string, error) {
 	dctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
 	defer cancel()
+	cfg.stage("tcp", addr)
 	raw, err := d.DialContext(dctx, "tcp", addr)
 	if err != nil {
 		return nil, "", fmt.Errorf("tcp %s: %w", addr, err)
 	}
+	cfg.stage("handshake", addr)
 	// Enforce handshake deadline; cleared after.
 	_ = raw.SetDeadline(time.Now().Add(cfg.Timeout))
 	if pp, ok := cfg.Prompter.(*pausingPrompter); ok {
@@ -199,6 +210,7 @@ func hostKeyPolicy(ctx context.Context, host, addr string, cfg Config, seen *str
 	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 		fp := Fingerprint(key)
 		*seen = fp
+		cfg.stage("hostkey", fp)
 		pinned := ""
 		if cfg.KnownHosts != nil {
 			if k, err := cfg.KnownHosts.Lookup(addr); err == nil && k != nil {
@@ -216,8 +228,8 @@ func hostKeyPolicy(ctx context.Context, host, addr string, cfg Config, seen *str
 			return fmt.Errorf("unknown host key %s for %s (non-interactive)", fp, host)
 		}
 		ok, err := cfg.Prompter.Confirm(ctx,
-			"Новый сервер: "+host,
-			fmt.Sprintf("Отпечаток ключа хоста (%s):\n\n  %s\n\nСверьте его с тем, что показывает панель хостера или `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub` на сервере. Доверять и запомнить?", key.Type(), fp))
+			"Первое подключение к "+host,
+			fmt.Sprintf("Этот сервер ещё не знаком. Его ключ (%s):\n\n  %s\n\nЕсли у хостера или на самом сервере (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub) показан такой же отпечаток — нажмите «Доверять». Если другой — не подключайтесь: соединение может перехватывать кто-то посередине.", key.Type(), fp))
 		if err != nil {
 			return err
 		}
@@ -260,13 +272,13 @@ func authForServer(sv inventory.Server, cfg Config) ([]ssh.AuthMethod, string, *
 	method := ""
 	used := new(string)
 	if sv.KeyFile != "" {
-		if a := keyFileAuth(sv.KeyFile, cfg, func() { *used = "key" }); a != nil {
+		if a := keyFileAuth(sv.KeyFile, cfg, func() { *used = "key"; cfg.stage("auth", "key") }); a != nil {
 			auths = append(auths, a)
 			method = "key"
 		}
 	}
 	if sv.UseAgent || (sv.KeyFile == "" && !sv.AskPassword) {
-		if a := agentAuth(func() { *used = "agent" }); a != nil {
+		if a := agentAuth(func() { *used = "agent"; cfg.stage("auth", "agent") }); a != nil {
 			auths = append(auths, a)
 			if method == "" {
 				method = "agent"
@@ -280,10 +292,12 @@ func authForServer(sv inventory.Server, cfg Config) ([]ssh.AuthMethod, string, *
 		auths = append(auths,
 			ssh.RetryableAuthMethod(ssh.PasswordCallback(func() (string, error) {
 				*used = "password"
+				cfg.stage("auth", "password")
 				return cfg.Prompter.Secret(context.Background(), fmt.Sprintf("Пароль %s@%s", sv.User, sv.Host))
 			}), 3),
 			ssh.KeyboardInteractive(func(name, instr string, qs []string, echos []bool) ([]string, error) {
 				*used = "keyboard-interactive"
+				cfg.stage("auth", "keyboard-interactive")
 				return cfg.Prompter.Challenge(context.Background(), name, instr, qs, echos)
 			}),
 		)

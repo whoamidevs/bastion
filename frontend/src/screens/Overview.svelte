@@ -7,6 +7,8 @@
   import Sparkline from '../components/Sparkline.svelte';
   import ScoreRing from '../components/ScoreRing.svelte';
   import Waiting from '../components/Waiting.svelte';
+  import RouteCard from '../components/RouteCard.svelte';
+  import { authLabel } from '../lib/format';
 
   let { server }: { server: desktop.ServerView } = $props();
   const snap = $derived(app.snapshots[server.ID]);
@@ -21,7 +23,8 @@
 {#if !snap}
   <Waiting {server} />
 {:else}
-  <div class="grid fade-in">
+  <RouteCard {server} />
+  <div class="grid fade-in" style="margin-top:14px">
     <div class="card host">
       <div class="row">
         <div class="grow">
@@ -29,15 +32,15 @@
           <p class="muted">{env?.PrettyName ?? ''} {env?.Arch ? `· ${env.Arch}` : ''} · {snap.Kernel}</p>
         </div>
         <div class="facts">
-          <div><span class="muted">uptime</span><b>{durNs(snap.Uptime)}</b></div>
-          <div><span class="muted">load</span><b class="mono">{snap.Load?.map((l) => l.toFixed(2)).join(' ')}</b></div>
-          <div><span class="muted">CPU</span><b>{snap.NCPU}</b></div>
-          <div><span class="muted">TZ</span><b>{snap.TZ || '—'}</b></div>
+          <div><span class="muted">работает</span><b>{durNs(snap.Uptime)}</b></div>
+          <div><span class="muted">нагрузка 1/5/15 мин</span><b class="mono">{snap.Load?.map((l) => l.toFixed(2)).join(' ')}</b></div>
+          <div><span class="muted">процессоров</span><b>{snap.NCPU}</b></div>
+          <div><span class="muted">часовой пояс</span><b>{snap.TZ || '—'}</b></div>
         </div>
       </div>
       <div class="meters">
-        <Meter label="CPU" value={snap.CPU?.Pct} detail={`${snap.NCPU} ядер`} />
-        <Meter label="RAM" value={snap.Mem?.UsedPct} detail={`${bytes(snap.Mem?.Used)} / ${bytes(snap.Mem?.Total)}`} color="var(--violet)" />
+        <Meter label="Процессор" value={snap.CPU?.Pct} detail={`${snap.NCPU} CPU`} />
+        <Meter label="Память" value={snap.Mem?.UsedPct} detail={`${bytes(snap.Mem?.Used)} / ${bytes(snap.Mem?.Total)}`} color="var(--violet)" />
         {#if snap.Mem?.SwapTotal}
           <Meter label="Swap" value={snap.Mem.SwapPct} detail={`${bytes(snap.Mem.SwapUsed)} / ${bytes(snap.Mem.SwapTotal)}`} color="var(--sky)" />
         {/if}
@@ -48,54 +51,54 @@
     </div>
 
     <div class="card charts">
-      <h3>Последние {Math.round(((hist?.CPU?.length ?? 0) * ((app.info?.settings.PollInterval ?? 5e9) / 1e9)) / 60)} мин</h3>
+      <h3>Последние {Math.max(1, Math.round(((hist?.CPU?.length ?? 0) * ((app.info?.settings.PollInterval ?? 5e9) / 1e9)) / 60))} мин</h3>
       <div class="chart"><span class="lbl">CPU</span><Sparkline values={hist?.CPU ?? []} max={100} /><span class="val mono">{pct(snap.CPU?.Pct)}</span></div>
       <div class="chart"><span class="lbl">RAM</span><Sparkline values={hist?.Mem ?? []} max={100} color="var(--violet)" /><span class="val mono">{pct(snap.Mem?.UsedPct)}</span></div>
       <div class="chart"><span class="lbl">↓</span><Sparkline values={hist?.RxRate ?? []} color="var(--sky)" /><span class="val mono">{rate(rx)}</span></div>
       <div class="chart"><span class="lbl">↑</span><Sparkline values={hist?.TxRate ?? []} color="var(--mint)" /><span class="val mono">{rate(tx)}</span></div>
-      <div class="chart"><span class="lbl">load</span><Sparkline values={hist?.Load1 ?? []} color="var(--amber)" /><span class="val mono">{snap.Load?.[0]?.toFixed(2)}</span></div>
-      <p class="muted small">{snap.Conns} TCP-соединений · обновлено {time(snap.Time)}</p>
+      <div class="chart"><span class="lbl">нагр.</span><Sparkline values={hist?.Load1 ?? []} color="var(--amber)" /><span class="val mono">{snap.Load?.[0]?.toFixed(2)}</span></div>
+      <p class="muted small">открытых соединений: {snap.Conns} · обновлено {time(snap.Time)}</p>
     </div>
 
     <div class="card state">
       <h3>Состояние</h3>
       <dl class="kv">
-        <dt>Security score</dt>
+        <dt>Оценка безопасности</dt>
         <dd>
           {#if server.score}
             <span class="score {scoreClass(server.score.total)}">{server.score.total}</span>
-            <span class="muted">{server.score.passed} ✔ · {server.score.failed} ✖ · {server.score.warned} ▲</span>
+            <span class="muted">пройдено {server.score.passed} · провалено {server.score.failed} · предупреждений {server.score.warned}</span>
             <button class="btn ghost sm" onclick={() => (app.tab = 'security')}>подробнее</button>
           {:else}
             <button class="btn sm" onclick={() => (app.tab = 'security')}>Проверить</button>
           {/if}
         </dd>
-        <dt>Соединение</dt>
-        <dd><span class="mono">{server.auth_method ?? ''}</span> <span class="muted mono small">{server.fingerprint ?? ''}</span></dd>
+        <dt>Вход</dt>
+        <dd>{authLabel(server.auth_method)} <span class="muted mono small" title="отпечаток ключа сервера">{server.fingerprint ?? ''}</span></dd>
         <dt>Обновления</dt>
         <dd>
-          {#if snap.Updates?.Security > 0}<span class="warn">{snap.Updates.Security} security</span> / {/if}{snap.Updates?.Total ?? 0} всего
-          {#if snap.RebootRequired}<span class="pill amber">требуется перезагрузка</span>{/if}
+          {#if snap.Updates?.Total}{snap.Updates.Total} ожидают{#if snap.Updates?.Security > 0}, <span class="warn">из них {snap.Updates.Security} по безопасности</span>{/if}{:else}<span class="ok">всё установлено</span>{/if}
+          {#if snap.RebootRequired} <span class="pill amber">нужна перезагрузка</span>{/if}
         </dd>
         <dt>Сервисы</dt>
         <dd>
-          {#if snap.FailedUnits?.length}<span class="bad">{snap.FailedUnits.length} failed</span>{:else}<span class="ok">все в порядке</span>{/if}
-          <span class="muted">· {snap.Listening?.length ?? 0} портов{#if snap.Containers?.length} · {snap.Containers.length} контейнеров{/if}</span>
+          {#if snap.FailedUnits?.length}<span class="bad">упало: {snap.FailedUnits.length}</span>{:else}<span class="ok">все работают</span>{/if}
+          <span class="muted">· открытых портов: {snap.Listening?.length ?? 0}{#if snap.Containers?.length} · контейнеров: {snap.Containers.length}{/if}</span>
         </dd>
-        <dt>fail2ban</dt>
-        <dd>{#if f2b?.Available}{f2b.Banned} в бане · {f2b.TotalBanned} всего{:else}<span class="muted">нет данных</span>{/if}</dd>
-        <dt>Неудачные SSH</dt>
-        <dd class:warn={sshFailed > 50}>{sshFailed} за 24 ч</dd>
+        <dt>Защита от подбора</dt>
+        <dd>{#if f2b?.Available}fail2ban работает: забанено сейчас {f2b.Banned}, всего {f2b.TotalBanned}{:else}<span class="muted">fail2ban не установлен</span>{/if}</dd>
+        <dt>Попытки взлома</dt>
+        <dd class:warn={sshFailed > 50}>{sshFailed} неудачных входов по SSH за сутки</dd>
         {#if snap.TempC != null}<dt>Температура</dt><dd>{snap.TempC.toFixed(0)} °C</dd>{/if}
         {#if env}
-          <dt>Инструменты</dt>
+          <dt>На сервере есть</dt>
           <dd class="muted">{[env.PkgManager, env.Init, env.Firewall !== 'none' ? env.Firewall : null, env.Fail2ban ? 'fail2ban' : null, env.Docker ? 'docker' : null, env.IsRoot ? 'root' : env.Sudo ? 'sudo ✓' : 'sudo ✗'].filter(Boolean).join(' · ')}</dd>
         {/if}
       </dl>
     </div>
 
     <div class="card">
-      <h3>Последние входы</h3>
+      <h3>Кто входил на сервер</h3>
       <table class="table compact">
         <tbody>
           {#each (snap.Logins ?? []).slice(0, 8) as l}
@@ -106,7 +109,7 @@
               <td>{#if l.Still}<span class="pill mint">в системе</span>{/if}</td>
             </tr>
           {:else}
-            <tr><td class="muted">нет данных</td></tr>
+            <tr><td class="muted">данных о входах нет</td></tr>
           {/each}
         </tbody>
       </table>
@@ -116,7 +119,7 @@
     </div>
   </div>
   {#if app.snapErrors[server.ID]}
-    <p class="warn small" style="margin-top:12px">▲ {app.snapErrors[server.ID]}</p>
+    <p class="warn small" style="margin-top:12px">▲ Последний сбор данных не удался: {app.snapErrors[server.ID]}</p>
   {/if}
 {/if}
 
@@ -131,6 +134,7 @@
   }
   .host h2 {
     font-size: 18px;
+    overflow-wrap: anywhere;
   }
   .facts {
     display: flex;
