@@ -333,3 +333,63 @@ func TestBuiltinPlaybooksRender(t *testing.T) {
 		}
 	}
 }
+
+func TestProxyPlugin(t *testing.T) {
+	cat, err := NewCatalog(playbooks.FS, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := cat.Get("proxy")
+	if !ok {
+		t.Fatal("proxy plugin missing")
+	}
+	if _, ok := cat.Get("proxy-remove"); !ok {
+		t.Fatal("proxy-remove missing")
+	}
+	for _, tc := range []struct {
+		vars map[string]string
+		bad  int
+	}{
+		{map[string]string{}, 0},
+		{map[string]string{"protocol": "http", "port": "8080", "login": "alice", "password": "Secret-pass.1"}, 0},
+		{map[string]string{"protocol": "ftp"}, 1},
+		{map[string]string{"port": "80;rm"}, 1},
+		{map[string]string{"login": "Root!"}, 1},
+		{map[string]string{"login": ""}, 1},
+		{map[string]string{"password": "short"}, 1},
+		{map[string]string{"password": "it's'quoted'pw"}, 1},
+	} {
+		if got := p.CheckVars(tc.vars); len(got) != tc.bad {
+			t.Errorf("CheckVars(%v) = %v, want %d problems", tc.vars, got, tc.bad)
+		}
+	}
+	if got := p.Secrets(map[string]string{"password": "Secret-pass.1"}); len(got) != 1 || got[0] != "Secret-pass.1" {
+		t.Errorf("Secrets = %v", got)
+	}
+
+	e, _ := newEngine(t.TempDir(), inventory.Direct)
+	for _, proto := range []string{"socks5", "http"} {
+		out, err := e.RenderAll(p, map[string]string{"protocol": proto})
+		if err != nil {
+			t.Fatalf("%s: %v", proto, err)
+		}
+		want := map[string]string{"socks5": "P=1080", "http": "P=3128"}[proto]
+		if !strings.Contains(out["preflight.apply"], want) {
+			t.Errorf("%s: default port not %s:\n%s", proto, want, out["preflight.apply"])
+		}
+		for k, script := range out {
+			if !strings.HasSuffix(k, ".apply") && !strings.HasSuffix(k, ".check") && !strings.HasSuffix(k, ".verify") {
+				continue
+			}
+			cmd := exec.Command("sh", "-n")
+			cmd.Stdin = strings.NewReader(script)
+			if b, err := cmd.CombinedOutput(); err != nil {
+				t.Errorf("%s %s: shell syntax: %v %s\n%s", proto, k, err, b, script)
+			}
+		}
+	}
+	out, _ := e.RenderAll(p, map[string]string{"protocol": "socks5"})
+	if !strings.Contains(out["socks-conf.apply"], "Bastion: proxy") || !strings.Contains(out["socks-conf.apply"], "P=1080") || !strings.Contains(out["socks-conf.apply"], "port = $P") {
+		t.Errorf("dante config:\n%s", out["socks-conf.apply"])
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -38,6 +39,9 @@ type Playbook struct {
 	Rollback []string `yaml:"rollback,omitempty"`
 	// Vars are defaults the user may override.
 	Vars map[string]string `yaml:"vars,omitempty"`
+	// Form describes how vars appear in the settings form: order, labels,
+	// choices, secrets and validation. Vars without a field stay plain inputs.
+	Form []FormField `yaml:"form,omitempty"`
 	// When is a template condition; the playbook is skipped unless it renders "true".
 	When string `yaml:"when,omitempty"`
 	// Status (plugins): a command that exits 0 when the plugin is installed.
@@ -49,6 +53,92 @@ type Playbook struct {
 	// Builtin is set for embedded playbooks.
 	Builtin bool   `yaml:"-"`
 	Source  string `yaml:"-"`
+}
+
+// FormField is one setting in a playbook's settings form.
+type FormField struct {
+	Var   string `yaml:"var" json:"var"`
+	Label string `yaml:"label" json:"label"`
+	Hint  string `yaml:"hint,omitempty" json:"hint,omitempty"`
+	// Placeholder is shown in an empty input (e.g. "авто").
+	Placeholder string `yaml:"placeholder,omitempty" json:"placeholder,omitempty"`
+	// Options turns the field into a choice; the value must be one of them.
+	Options []FormOption `yaml:"options,omitempty" json:"options,omitempty"`
+	// Secret hides the value in the form and masks it in shown commands.
+	Secret bool `yaml:"secret,omitempty" json:"secret,omitempty"`
+	// Pattern is a regexp the whole value must match (empty values are allowed
+	// unless Required). Error is the message shown when it does not.
+	Pattern  string `yaml:"pattern,omitempty" json:"pattern,omitempty"`
+	Error    string `yaml:"error,omitempty" json:"error,omitempty"`
+	Required bool   `yaml:"required,omitempty" json:"required,omitempty"`
+}
+
+// FormOption is one choice of a FormField.
+type FormOption struct {
+	Value string `yaml:"value" json:"value"`
+	Label string `yaml:"label" json:"label"`
+}
+
+// CheckVars validates vars (merged over defaults) against the form. It returns
+// one human-readable message per bad field.
+func (p *Playbook) CheckVars(vars map[string]string) []string {
+	var bad []string
+	for _, f := range p.Form {
+		v, ok := vars[f.Var]
+		if !ok {
+			v = p.Vars[f.Var]
+		}
+		v = strings.TrimSpace(v)
+		name := f.Label
+		if name == "" {
+			name = f.Var
+		}
+		if v == "" {
+			if f.Required {
+				bad = append(bad, fmt.Sprintf("«%s»: заполните поле.", name))
+			}
+			continue
+		}
+		if len(f.Options) > 0 {
+			found := false
+			for _, o := range f.Options {
+				found = found || o.Value == v
+			}
+			if !found {
+				bad = append(bad, fmt.Sprintf("«%s»: выберите один из вариантов.", name))
+				continue
+			}
+		}
+		if f.Pattern != "" {
+			re, err := regexp.Compile("^(?:" + f.Pattern + ")$")
+			if err == nil && !re.MatchString(v) {
+				msg := f.Error
+				if msg == "" {
+					msg = "недопустимое значение."
+				}
+				bad = append(bad, fmt.Sprintf("«%s»: %s", name, msg))
+			}
+		}
+	}
+	return bad
+}
+
+// Secrets returns the non-empty values of secret form fields, for masking.
+func (p *Playbook) Secrets(vars map[string]string) []string {
+	var out []string
+	for _, f := range p.Form {
+		if !f.Secret {
+			continue
+		}
+		v, ok := vars[f.Var]
+		if !ok {
+			v = p.Vars[f.Var]
+		}
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // Step is one idempotent action.
@@ -94,6 +184,19 @@ func (p *Playbook) Validate() error {
 		seen[s.ID] = true
 		if s.Apply == "" && s.Restart == "" {
 			return fmt.Errorf("playbook %s: step %s has neither apply nor restart", p.ID, s.ID)
+		}
+	}
+	for _, f := range p.Form {
+		if f.Var == "" {
+			return fmt.Errorf("playbook %s: form field without var", p.ID)
+		}
+		if _, ok := p.Vars[f.Var]; !ok {
+			return fmt.Errorf("playbook %s: form field %s has no default in vars", p.ID, f.Var)
+		}
+		if f.Pattern != "" {
+			if _, err := regexp.Compile(f.Pattern); err != nil {
+				return fmt.Errorf("playbook %s: form field %s: bad pattern: %w", p.ID, f.Var, err)
+			}
 		}
 	}
 	for _, r := range p.Requires {

@@ -1,0 +1,48 @@
+id: proxy-remove
+title: Удалить прокси-сервер
+description: >
+  Останавливает и удаляет прокси, поставленный через Bastion (Dante или Squid),
+  пользователя прокси, правило фаервола и сохранённые логин с паролем.
+  Программы, настроенные не через Bastion, не трогает.
+version: "1.0"
+category: plugin-remove
+plugin: proxy
+danger: false
+requires: [root]
+distros: [ubuntu, debian]
+steps:
+  - id: firewall
+    name: Закрыть порт прокси в фаерволе
+    when: '{{if and .fw_active (eq .firewall "ufw")}}true{{end}}'
+    check: '! ufw status 2>/dev/null | grep -q "Bastion proxy"'
+    apply: |
+      ufw status numbered | grep 'Bastion proxy' | sed -n 's/^\[ *\([0-9]*\)\].*/\1/p' | sort -rn | while read n; do
+        ufw --force delete "$n" >/dev/null
+      done
+
+  - id: dante
+    name: Остановить и удалить Dante
+    check: '! grep -qs "Bastion: proxy" /etc/danted.conf'
+    apply: |
+      systemctl disable --now danted 2>/dev/null
+      DEBIAN_FRONTEND=noninteractive apt-get purge -y -q dante-server
+      rm -f /etc/danted.conf
+
+  - id: squid
+    name: Остановить и удалить Squid
+    check: '! grep -qs "Bastion: proxy" /etc/squid/squid.conf'
+    apply: |
+      systemctl disable --now squid 2>/dev/null
+      DEBIAN_FRONTEND=noninteractive apt-get purge -y -q squid
+      rm -f /etc/squid/squid.conf /etc/squid/bastion.passwd
+
+  - id: users
+    name: Удалить пользователей прокси
+    check: '! getent passwd | grep -q ":/usr/sbin/bastion-proxy-nologin$"'
+    apply: |
+      for u in $(getent passwd | awk -F: '$7=="/usr/sbin/bastion-proxy-nologin"{print $1}'); do userdel "$u"; done
+
+  - id: secret
+    name: Удалить сохранённые логин и пароль
+    check: '[ ! -e /etc/bastion/proxy.env ]'
+    apply: rm -f /etc/bastion/proxy.env

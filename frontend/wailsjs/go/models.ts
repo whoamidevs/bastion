@@ -343,6 +343,7 @@ export namespace desktop {
 	    requires: string[];
 	    files: string[];
 	    vars: Record<string, string>;
+	    form: playbook.FormField[];
 	    steps: StepView[];
 	    builtin: boolean;
 	    source: string;
@@ -364,6 +365,7 @@ export namespace desktop {
 	        this.requires = source["requires"];
 	        this.files = source["files"];
 	        this.vars = source["vars"];
+	        this.form = this.convertValues(source["form"], playbook.FormField);
 	        this.steps = this.convertValues(source["steps"], StepView);
 	        this.builtin = source["builtin"];
 	        this.source = source["source"];
@@ -874,6 +876,67 @@ export namespace playbook {
 	        this.Changed = source["Changed"];
 	    }
 	}
+	export class FormOption {
+	    value: string;
+	    label: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FormOption(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.value = source["value"];
+	        this.label = source["label"];
+	    }
+	}
+	export class FormField {
+	    var: string;
+	    label: string;
+	    hint?: string;
+	    placeholder?: string;
+	    options?: FormOption[];
+	    secret?: boolean;
+	    pattern?: string;
+	    error?: string;
+	    required?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FormField(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.var = source["var"];
+	        this.label = source["label"];
+	        this.hint = source["hint"];
+	        this.placeholder = source["placeholder"];
+	        this.options = this.convertValues(source["options"], FormOption);
+	        this.secret = source["secret"];
+	        this.pattern = source["pattern"];
+	        this.error = source["error"];
+	        this.required = source["required"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class PendingRun {
 	    ID: string;
 	    Dir: string;

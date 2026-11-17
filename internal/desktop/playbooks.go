@@ -18,20 +18,21 @@ import (
 
 // PlaybookView is a catalogue entry for the UI.
 type PlaybookView struct {
-	ID          string            `json:"id"`
-	Title       string            `json:"title"`
-	Description string            `json:"description"`
-	Version     string            `json:"version"`
-	Category    string            `json:"category"`
-	Distros     []string          `json:"distros"`
-	Danger      bool              `json:"danger"`
-	Requires    []string          `json:"requires"`
-	Files       []string          `json:"files"`
-	Vars        map[string]string `json:"vars"`
-	Steps       []StepView        `json:"steps"`
-	Builtin     bool              `json:"builtin"`
-	Source      string            `json:"source"`
-	Applicable  bool              `json:"applicable"`
+	ID          string               `json:"id"`
+	Title       string               `json:"title"`
+	Description string               `json:"description"`
+	Version     string               `json:"version"`
+	Category    string               `json:"category"`
+	Distros     []string             `json:"distros"`
+	Danger      bool                 `json:"danger"`
+	Requires    []string             `json:"requires"`
+	Files       []string             `json:"files"`
+	Vars        map[string]string    `json:"vars"`
+	Form        []playbook.FormField `json:"form"`
+	Steps       []StepView           `json:"steps"`
+	Builtin     bool                 `json:"builtin"`
+	Source      string               `json:"source"`
+	Applicable  bool                 `json:"applicable"`
 }
 
 // StepView is a step summary.
@@ -60,7 +61,7 @@ func (a *App) Playbooks(serverID string) []PlaybookView {
 		f := facts
 		f.Vars = p.Vars // default variables, so {{.vars.x}} in names renders
 		v := PlaybookView{ID: p.ID, Title: p.Title, Description: playbook.RenderText(f, p.Description), Version: p.Version, Category: p.Category, Distros: p.Distros,
-			Danger: p.Danger, Requires: p.Requires, Files: p.Files, Vars: p.Vars, Builtin: p.Builtin, Source: p.Source,
+			Danger: p.Danger, Requires: p.Requires, Files: p.Files, Vars: p.Vars, Form: p.Form, Builtin: p.Builtin, Source: p.Source,
 			Applicable: distro == "" || p.AppliesTo(distro)}
 		for _, s := range p.Steps {
 			v.Steps = append(v.Steps, StepView{ID: s.ID, Name: playbook.RenderText(f, s.Name), Danger: s.Danger, Stage: s.Stage})
@@ -196,7 +197,15 @@ type PlanStepView struct {
 	Danger  bool   `json:"danger"`
 }
 
-func planView(p *playbook.Plan) PlanView {
+// maskSecrets hides secret settings (passwords) in commands shown in the UI.
+func maskSecrets(cmd string, secrets []string) string {
+	for _, v := range secrets {
+		cmd = strings.ReplaceAll(cmd, v, "••••••")
+	}
+	return cmd
+}
+
+func planView(p *playbook.Plan, secrets []string) PlanView {
 	v := PlanView{PlaybookID: p.Playbook.ID, Diffs: p.Diffs, Warnings: p.Warnings, Blockers: p.Blockers, Watchdog: p.Watchdog, NoChanges: p.NoChanges}
 	if v.Warnings == nil {
 		v.Warnings = []string{}
@@ -208,7 +217,7 @@ func planView(p *playbook.Plan) PlanView {
 		v.Diffs = []playbook.FileDiff{}
 	}
 	for _, s := range p.Steps {
-		sv := PlanStepView{ID: s.Step.ID, Name: s.Step.Name, Status: string(s.Status), Command: s.Command, Reason: s.Reason, Danger: s.Step.Danger}
+		sv := PlanStepView{ID: s.Step.ID, Name: s.Step.Name, Status: string(s.Status), Command: maskSecrets(s.Command, secrets), Reason: s.Reason, Danger: s.Step.Danger}
 		if s.Err != nil {
 			sv.Error = s.Err.Error()
 		}
@@ -234,7 +243,7 @@ func (a *App) Plan(serverID, playbookID string, vars map[string]string) (PlanVie
 		return PlanView{}, err
 	}
 	_ = a.journal.Append(journal.Entry{Server: s.server.Name, ServerID: s.server.ID, Playbook: p.ID, Event: "plan", Detail: fmt.Sprintf("%d шагов, %d diff, blockers=%d", len(plan.Steps), len(plan.Diffs), len(plan.Blockers))})
-	return planView(plan), nil
+	return planView(plan, p.Secrets(vars)), nil
 }
 
 // RunView is the state of an applied run.
@@ -265,8 +274,9 @@ func (a *App) runView(rs *runState, err error) RunView {
 		d := r.Deadline
 		v.Deadline = &d
 	}
+	secrets := rs.playbook.Secrets(r.Vars)
 	for _, s := range r.Steps {
-		sv := PlanStepView{ID: s.Step.ID, Name: s.Step.Name, Status: string(s.Status), Command: s.Command, Reason: s.Reason, Danger: s.Step.Danger}
+		sv := PlanStepView{ID: s.Step.ID, Name: s.Step.Name, Status: string(s.Status), Command: maskSecrets(s.Command, secrets), Reason: s.Reason, Danger: s.Step.Danger}
 		if s.Err != nil {
 			sv.Error = s.Err.Error()
 		}

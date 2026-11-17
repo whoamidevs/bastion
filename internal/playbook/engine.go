@@ -198,6 +198,11 @@ func (e *Engine) DryRun(ctx context.Context, p *Playbook, vars map[string]string
 	facts := e.withVars(p, vars)
 	plan := &Plan{Playbook: p, RenderedAt: e.now()}
 	plan.Blockers = e.checkRequirements(ctx, p)
+	if bad := p.CheckVars(vars); len(bad) > 0 {
+		// Wrong settings: say so before touching the server at all.
+		plan.Blockers = append(plan.Blockers, bad...)
+		return plan, nil
+	}
 	if !p.AppliesTo(facts.Env.Distro) && facts.Env.Distro != "" {
 		plan.Blockers = append(plan.Blockers, fmt.Sprintf("Плейбук не рассчитан на дистрибутив %s (поддерживаются: %s).", facts.Env.Distro, strings.Join(p.Distros, ", ")))
 	}
@@ -484,6 +489,9 @@ func cancelWatchdogScript(run *Run) string {
 // Confirm() from a NEW session, or rollback happens automatically.
 func (e *Engine) Apply(ctx context.Context, p *Playbook, vars map[string]string) (*Run, error) {
 	facts := e.withVars(p, vars)
+	if bad := p.CheckVars(vars); len(bad) > 0 {
+		return nil, errors.New(strings.Join(bad, " "))
+	}
 	if b := e.checkRequirements(ctx, p); len(b) > 0 {
 		return nil, fmt.Errorf("требования не выполнены: %s", strings.Join(b, " "))
 	}

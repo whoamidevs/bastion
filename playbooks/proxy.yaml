@@ -1,0 +1,270 @@
+id: proxy
+title: Прокси-сервер
+description: >
+  Свой прокси на сервере: SOCKS5 (Dante) или HTTP (Squid). Пускает только по
+  логину и паролю; пароль создаётся сам, если его не задать. Прокси не ходит
+  к адресам самого сервера и локальной сети, не отправляет почту (порты 25,
+  465, 587) и не ведёт журнал посещённых адресов. В конце установки
+  показываются данные для подключения.
+version: "1.0"
+category: plugin
+danger: false
+requires: [root]
+distros: [ubuntu, debian]
+# Status runs without root: the configs are world-readable, the marker line
+# says the file was written by this plugin.
+status: >-
+  { grep -qs 'Bastion: proxy' /etc/danted.conf && systemctl is-active --quiet danted; } ||
+  { grep -qs 'Bastion: proxy' /etc/squid/squid.conf && systemctl is-active --quiet squid; }
+files:
+  - /etc/danted.conf
+  - /etc/squid/squid.conf
+rollback:
+  # After the configs are restored: bring back the previous proxy, or stop a half-installed one.
+  - 'if grep -qs "Bastion: proxy" /etc/danted.conf; then systemctl enable --now danted && systemctl restart danted; elif [ ! -f /etc/danted.conf ]; then systemctl disable --now danted; fi 2>/dev/null; true'
+  - 'if grep -qs "Bastion: proxy" /etc/squid/squid.conf; then systemctl enable --now squid && systemctl restart squid; elif [ ! -f /etc/squid/squid.conf ]; then systemctl disable --now squid; fi 2>/dev/null; true'
+vars:
+  protocol: socks5
+  port: ""
+  login: proxy
+  password: ""
+form:
+  - var: protocol
+    label: Тип прокси
+    required: true
+    options:
+      - { value: socks5, label: "SOCKS5 · Dante" }
+      - { value: http, label: "HTTP · Squid" }
+    hint: SOCKS5 понимают браузеры, Telegram и большинство программ. HTTP — браузеры и программы с настройкой «HTTP-прокси».
+  - var: port
+    label: Порт
+    placeholder: "авто: 1080 для SOCKS5, 3128 для HTTP"
+    pattern: "[0-9]{4,5}"
+    error: число от 1024 до 65535.
+  - var: login
+    label: Логин
+    required: true
+    pattern: "[a-z][a-z0-9_-]{2,31}"
+    error: 3–32 символа, латинские строчные буквы, цифры, «-» и «_», первая — буква.
+  - var: password
+    label: Пароль
+    secret: true
+    placeholder: "пусто — создам сам"
+    pattern: "[A-Za-z0-9._~-]{8,64}"
+    error: 8–64 символа, латинские буквы, цифры и . _ ~ -
+    hint: Если оставить пустым, при первой установке создастся случайный пароль, при повторной останется прежний.
+
+# Values shared between steps live in /etc/bastion/proxy.env (root only).
+# Proxy users get a shell that does not exist, so SSH refuses them outright:
+# the password opens the proxy and nothing else.
+steps:
+  - id: preflight
+    name: Проверить порт и логин
+    apply: |
+      P={{if .vars.port}}{{.vars.port | quote}}{{else if eq .vars.protocol "http"}}3128{{else}}1080{{end}}; L={{.vars.login | quote}}
+      [ "$P" -ge 1024 ] && [ "$P" -le 65535 ] || { echo "Порт $P: нужен номер от 1024 до 65535." >&2; exit 1; }
+      [ "$P" != {{.ssh_port}} ] || { echo "Порт $P занят SSH, выберите другой." >&2; exit 1; }
+      busy=$(ss -ltnpH "sport = :$P" 2>/dev/null | grep -v -e '"danted"' -e '"squid"' | head -n1)
+      [ -z "$busy" ] || { echo "Порт $P уже занят другой программой: $busy" >&2; exit 1; }
+      {{if eq .vars.protocol "socks5"}}if dpkg -s dante-server >/dev/null 2>&1 && [ -f /etc/danted.conf ] && ! grep -q 'Bastion: proxy' /etc/danted.conf; then
+        echo 'Dante уже установлен и настроен не через Bastion — не трогаю его. Удалите пакет dante-server или выберите HTTP.' >&2; exit 1; fi{{end}}
+      {{if eq .vars.protocol "http"}}if dpkg -s squid >/dev/null 2>&1 && [ -f /etc/squid/squid.conf ] && ! grep -q 'Bastion: proxy' /etc/squid/squid.conf; then
+        echo 'Squid уже установлен и настроен не через Bastion — не трогаю его. Удалите пакет squid или выберите SOCKS5.' >&2; exit 1; fi{{end}}
+      if getent passwd "$L" >/dev/null && [ "$(getent passwd "$L" | cut -d: -f7)" != /usr/sbin/bastion-proxy-nologin ]; then
+        echo "Пользователь $L уже есть на сервере — выберите другой логин." >&2; exit 1; fi
+      true
+
+  - id: secret
+    name: Сохранить логин и пароль
+    apply: |
+      P={{if .vars.port}}{{.vars.port | quote}}{{else if eq .vars.protocol "http"}}3128{{else}}1080{{end}}
+      umask 077; mkdir -p /etc/bastion
+      PASSWORD=; PORT=; LOGIN=
+      [ -f /etc/bastion/proxy.env ] && . /etc/bastion/proxy.env
+      PW={{.vars.password | quote}}
+      [ -n "$PW" ] || PW=$PASSWORD
+      [ -n "$PW" ] || PW=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)
+      printf "PROTOCOL='%s'\nPORT='%s'\nLOGIN='%s'\nPASSWORD='%s'\nPREV_PORT='%s'\n" \
+        {{.vars.protocol | quote}} "$P" {{.vars.login | quote}} "$PW" "$PORT" > /etc/bastion/proxy.env
+      chmod 600 /etc/bastion/proxy.env
+
+  # ---------- SOCKS5 (Dante) ----------
+  - id: socks-user
+    name: Создать пользователя прокси (без входа по SSH)
+    when: '{{if eq .vars.protocol "socks5"}}true{{end}}'
+    apply: |
+      . /etc/bastion/proxy.env
+      getent passwd "$LOGIN" >/dev/null || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/bastion-proxy-nologin "$LOGIN" 2>/dev/null
+      getent passwd "$LOGIN" >/dev/null || { echo "не удалось создать пользователя $LOGIN" >&2; exit 1; }
+      printf '%s:%s\n' "$LOGIN" "$PASSWORD" | chpasswd
+
+  - id: socks-conf
+    name: Записать /etc/danted.conf
+    when: '{{if eq .vars.protocol "socks5"}}true{{end}}'
+    stage: true
+    apply: |
+      P={{if .vars.port}}{{.vars.port | quote}}{{else}}1080{{end}}
+      EXT=$(ip -o route show to default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
+      [ -n "$EXT" ] || { echo 'Не нашёл сетевой интерфейс с выходом в интернет.' >&2; exit 1; }
+      mkdir -p "$(dirname {{file "/etc/danted.conf"}})"
+      cat > {{file "/etc/danted.conf"}} <<EOF
+      # Bastion: proxy — файл создан Bastion (плагин «Прокси-сервер»), ручные правки перезапишутся.
+      logoutput: syslog
+      internal: 0.0.0.0 port = $P
+      external: $EXT
+      clientmethod: none
+      socksmethod: username
+      user.privileged: root
+      user.unprivileged: nobody
+
+      client pass { from: 0.0.0.0/0 to: 0.0.0.0/0 log: error }
+
+      # Не пускать к самому серверу и в локальные сети.
+      socks block { from: 0.0.0.0/0 to: 0.0.0.0/8 log: error }
+      socks block { from: 0.0.0.0/0 to: 10.0.0.0/8 log: error }
+      socks block { from: 0.0.0.0/0 to: 100.64.0.0/10 log: error }
+      socks block { from: 0.0.0.0/0 to: 127.0.0.0/8 log: error }
+      socks block { from: 0.0.0.0/0 to: 169.254.0.0/16 log: error }
+      socks block { from: 0.0.0.0/0 to: 172.16.0.0/12 log: error }
+      socks block { from: 0.0.0.0/0 to: 192.168.0.0/16 log: error }
+      socks block { from: 0.0.0.0/0 to: ::1/128 log: error }
+      socks block { from: 0.0.0.0/0 to: fc00::/7 log: error }
+      socks block { from: 0.0.0.0/0 to: fe80::/10 log: error }
+      # Не отправлять почту, чтобы прокси не стал источником спама.
+      socks block { from: 0.0.0.0/0 to: 0.0.0.0/0 port = 25 log: error }
+      socks block { from: 0.0.0.0/0 to: 0.0.0.0/0 port = 465 log: error }
+      socks block { from: 0.0.0.0/0 to: 0.0.0.0/0 port = 587 log: error }
+      socks block { from: 0.0.0.0/0 to: ::/0 port = 25 log: error }
+      socks block { from: 0.0.0.0/0 to: ::/0 port = 465 log: error }
+      socks block { from: 0.0.0.0/0 to: ::/0 port = 587 log: error }
+
+      socks pass { from: 0.0.0.0/0 to: 0.0.0.0/0 command: connect socksmethod: username log: error }
+      socks pass { from: 0.0.0.0/0 to: ::/0 command: connect socksmethod: username log: error }
+      EOF
+
+  - id: socks-install
+    name: Установить Dante
+    when: '{{if eq .vars.protocol "socks5"}}true{{end}}'
+    check: "dpkg -s dante-server 2>/dev/null | grep -q '^Status: install ok installed'"
+    apply: |
+      export DEBIAN_FRONTEND=noninteractive
+      # Our config is already in place: keep it instead of the package default.
+      set -- -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
+      apt-get install "$@" dante-server || { apt-get update -q >/dev/null && apt-get install "$@" dante-server; }
+
+  - id: socks-start
+    name: Запустить Dante
+    when: '{{if eq .vars.protocol "socks5"}}true{{end}}'
+    apply: systemctl enable danted >/dev/null 2>&1; systemctl restart danted
+    verify: sleep 1; systemctl is-active --quiet danted
+
+  # ---------- HTTP (Squid) ----------
+  - id: http-install
+    name: Установить Squid
+    when: '{{if eq .vars.protocol "http"}}true{{end}}'
+    check: "dpkg -s squid 2>/dev/null | grep -q '^Status: install ok installed'"
+    apply: |
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get install -y -q squid || { apt-get update -q >/dev/null && apt-get install -y -q squid; }
+
+  - id: http-pass
+    name: Записать пароль прокси (в виде хеша)
+    when: '{{if eq .vars.protocol "http"}}true{{end}}'
+    apply: |
+      . /etc/bastion/proxy.env
+      H=$(printf '%s\n' "$PASSWORD" | openssl passwd -apr1 -stdin) && [ -n "$H" ] || { echo 'openssl не смог посчитать хеш пароля' >&2; exit 1; }
+      umask 027
+      printf '%s:%s\n' "$LOGIN" "$H" > /etc/squid/bastion.passwd
+      chown root:proxy /etc/squid/bastion.passwd && chmod 640 /etc/squid/bastion.passwd
+
+  - id: http-conf
+    name: Записать /etc/squid/squid.conf
+    when: '{{if eq .vars.protocol "http"}}true{{end}}'
+    stage: true
+    apply: |
+      P={{if .vars.port}}{{.vars.port | quote}}{{else}}3128{{end}}
+      mkdir -p "$(dirname {{file "/etc/squid/squid.conf"}})"
+      cat > {{file "/etc/squid/squid.conf"}} <<EOF
+      # Bastion: proxy — файл создан Bastion (плагин «Прокси-сервер»), ручные правки перезапишутся.
+      http_port $P
+      visible_hostname bastion-proxy
+      httpd_suppress_version_string on
+
+      auth_param basic program /usr/lib/squid/basic_ncsa_auth /etc/squid/bastion.passwd
+      auth_param basic realm proxy
+      auth_param basic children 5
+      auth_param basic credentialsttl 2 hours
+      acl authed proxy_auth REQUIRED
+
+      # Не пускать к самому серверу и в локальные сети, не отправлять почту.
+      acl to_private dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 ::1 fc00::/7 fe80::/10
+      acl mail_ports port 25 465 587
+      http_access deny to_private
+      http_access deny mail_ports
+      http_access allow authed
+      http_access deny all
+
+      # Без кеша, без журнала посещений и без заголовков, выдающих прокси.
+      cache deny all
+      access_log none
+      via off
+      forwarded_for delete
+      shutdown_lifetime 3 seconds
+      coredump_dir /var/spool/squid
+      EOF
+
+  - id: http-start
+    name: Проверить настройки Squid и перезапустить
+    when: '{{if eq .vars.protocol "http"}}true{{end}}'
+    apply: squid -k parse >/dev/null 2>&1 || { squid -k parse 2>&1 | grep -E 'FATAL|ERROR' >&2; exit 1; }; systemctl enable squid >/dev/null 2>&1; systemctl restart squid
+    verify: sleep 1; systemctl is-active --quiet squid
+
+  # ---------- common ----------
+  - id: switch-off
+    name: Выключить прокси другого типа, если он был поставлен раньше
+    check: |
+      {{if eq .vars.protocol "socks5"}}! { grep -qs 'Bastion: proxy' /etc/squid/squid.conf && systemctl is-enabled --quiet squid 2>/dev/null; }{{else}}! { grep -qs 'Bastion: proxy' /etc/danted.conf && systemctl is-enabled --quiet danted 2>/dev/null; }{{end}}
+    apply: |
+      {{if eq .vars.protocol "socks5"}}systemctl disable --now squid{{else}}systemctl disable --now danted{{end}} 2>/dev/null; true
+
+  - id: old-users
+    name: Удалить старых пользователей прокси
+    apply: |
+      . /etc/bastion/proxy.env
+      keep={{if eq .vars.protocol "socks5"}}"$LOGIN"{{else}}''{{end}}
+      for u in $(getent passwd | awk -F: '$7=="/usr/sbin/bastion-proxy-nologin"{print $1}'); do
+        [ "$u" = "$keep" ] || userdel "$u"
+      done
+
+  - id: firewall
+    name: Открыть порт прокси в фаерволе
+    when: '{{if and .fw_active (eq .firewall "ufw")}}true{{end}}'
+    apply: |
+      . /etc/bastion/proxy.env
+      if [ -n "$PREV_PORT" ] && [ "$PREV_PORT" != "$PORT" ]; then ufw delete allow "$PREV_PORT/tcp" >/dev/null 2>&1; fi
+      ufw allow "$PORT/tcp" comment 'Bastion proxy' >/dev/null
+
+  - id: info
+    name: Данные для подключения
+    show: true
+    apply: |
+      . /etc/bastion/proxy.env
+      IP=$(ip -o -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
+      NAT=
+      case "$IP" in
+        ''|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) NAT=1 ;;
+      esac
+      [ -n "$IP" ] || IP='АДРЕС_СЕРВЕРА'
+      if [ "$PROTOCOL" = http ]; then T=HTTP; S=http; else T=SOCKS5; S=socks5; fi
+      echo "Прокси работает."
+      echo
+      echo "Тип:     $T"
+      echo "Сервер:  $IP"
+      echo "Порт:    $PORT"
+      echo "Логин:   $LOGIN"
+      echo "Пароль:  $PASSWORD"
+      echo
+      echo "Одной строкой: $S://$LOGIN:$PASSWORD@$IP:$PORT"
+      [ -z "$NAT" ] || echo "Адрес $IP внутренний: сервер за NAT. Подставьте внешний адрес сервера и пробросьте к нему порт $PORT."
+      {{if and .fw_active (ne .firewall "ufw")}}echo "Фаервол {{.firewall}} не настраиваю сам: откройте в нём порт $PORT/tcp."{{end}}
+      echo "Если у хостинга есть свой фаервол в панели управления, откройте порт $PORT/tcp и там."

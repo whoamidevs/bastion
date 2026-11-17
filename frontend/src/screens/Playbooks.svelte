@@ -8,7 +8,7 @@
   import Modal from '../components/Modal.svelte';
   import Waiting from '../components/Waiting.svelte';
   import { onDestroy } from 'svelte';
-  import { Play, ShieldAlert, RotateCcw, CheckCircle2, FileCode2 } from 'lucide-svelte';
+  import { Play, ShieldAlert, RotateCcw, CheckCircle2, FileCode2, Eye, EyeOff } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
 
@@ -26,8 +26,29 @@
   let source = $state('');
   let now = $state(Date.now());
   let pending = $state<any[]>([]);
+  let reveal = $state<Record<string, boolean>>({});
 
-  const catTitle: Record<string, string> = { ssh: 'SSH', firewall: 'Фаервол', bruteforce: 'Защита от брутфорса', updates: 'Обновления', users: 'Пользователи', system: 'Система' };
+  // Settings form: fields described by the playbook first, then any other vars
+  // as plain inputs. Validation mirrors the server's (playbook.CheckVars).
+  type Field = { var: string; label: string; hint?: string; placeholder?: string; options?: { value: string; label: string }[]; secret?: boolean; pattern?: string; error?: string; required?: boolean };
+  const fields = $derived(((current as any)?.form ?? []) as Field[]);
+  const extraVars = $derived(Object.keys(current?.vars ?? {}).filter((k) => !fields.some((f) => f.var === k)));
+  function fieldError(f: Field): string {
+    const v = (vars[f.var] ?? '').trim();
+    if (!v) return f.required ? 'заполните поле' : '';
+    if (f.options?.length && !f.options.some((o) => o.value === v)) return 'выберите один из вариантов';
+    if (f.pattern) {
+      try {
+        if (!new RegExp('^(?:' + f.pattern + ')$').test(v)) return f.error || 'недопустимое значение';
+      } catch {
+        return '';
+      }
+    }
+    return '';
+  }
+  const formInvalid = $derived(fields.some((f) => fieldError(f) !== ''));
+
+  const catTitle: Record<string, string> = { ssh: 'SSH', firewall: 'Фаервол', bruteforce: 'Защита от брутфорса', updates: 'Обновления', users: 'Пользователи', system: 'Система', plugin: 'Плагины' };
   const grouped = $derived.by(() => {
     const g = new Map<string, desktop.PlaybookView[]>();
     for (const p of items) {
@@ -58,7 +79,8 @@
         const p = items.find((x) => x.id === want);
         if (p) {
           select(p);
-          if (server.state === 'online') await doPlan();
+          // A playbook with a settings form opens on the form; others go straight to the plan.
+          if (server.state === 'online' && !((p as any).form?.length)) await doPlan();
         }
       } else if (!current && items.length) {
         select(items[0]);
@@ -76,6 +98,7 @@
   function select(p: desktop.PlaybookView) {
     current = p;
     vars = { ...(p.vars ?? {}) };
+    reveal = {};
     stage = 'list';
     plan = null;
     run = null;
@@ -220,9 +243,32 @@
       {#if stage === 'list' || stage === 'planning'}
         <div class="grid-2" style="margin-top:14px">
           <div class="card">
-            <h3>Переменные</h3>
-            {#if Object.keys(current.vars ?? {}).length === 0}<p class="muted">нет</p>{/if}
-            {#each Object.keys(current.vars ?? {}) as k}
+            <h3>Настройки</h3>
+            {#if fields.length === 0 && extraVars.length === 0}<p class="muted">нет</p>{/if}
+            {#each fields as f (f.var)}
+              {@const err = fieldError(f)}
+              <div class="field">
+                <span class="flabel">{f.label || f.var}</span>
+                {#if f.options?.length}
+                  <div class="seg" role="radiogroup" aria-label={f.label}>
+                    {#each f.options as o}
+                      <button type="button" role="radio" aria-checked={vars[f.var] === o.value} class:on={vars[f.var] === o.value} onclick={() => (vars[f.var] = o.value)}>{o.label}</button>
+                    {/each}
+                  </div>
+                {:else if f.secret}
+                  <div class="pw">
+                    <input class="mono" class:invalid={err} type={reveal[f.var] ? 'text' : 'password'} autocomplete="off" spellcheck="false" bind:value={vars[f.var]} placeholder={f.placeholder ?? ''} aria-label={f.label} />
+                    <button type="button" class="btn ghost sm" title={reveal[f.var] ? 'Скрыть' : 'Показать'} onclick={() => (reveal[f.var] = !reveal[f.var])}>
+                      {#if reveal[f.var]}<EyeOff size={13} />{:else}<Eye size={13} />{/if}
+                    </button>
+                  </div>
+                {:else}
+                  <input class="mono" class:invalid={err} spellcheck="false" bind:value={vars[f.var]} placeholder={f.placeholder ?? ''} aria-label={f.label} />
+                {/if}
+                {#if err}<span class="ferr">{err}</span>{:else if f.hint}<span class="muted small">{f.hint}</span>{/if}
+              </div>
+            {/each}
+            {#each extraVars as k}
               <label class="var"><span class="mono">{k}</span><input class="mono" bind:value={vars[k]} placeholder="пусто" /></label>
             {/each}
           </div>
@@ -240,7 +286,7 @@
           {#if server.state !== 'online'}
             <Waiting {server} text="Плейбуки применяются на подключённом сервере." />
           {:else}
-            <button class="btn primary" onclick={doPlan} disabled={stage === 'planning'}><Play size={14} /> {stage === 'planning' ? 'Проверяю…' : 'Показать план'}</button>
+            <button class="btn primary" onclick={doPlan} disabled={stage === 'planning' || formInvalid}><Play size={14} /> {stage === 'planning' ? 'Проверяю…' : 'Показать план'}</button>
             <span class="muted small">План строится на копиях файлов: на сервере ничего не изменится.</span>
           {/if}
         </div>
@@ -362,7 +408,7 @@
     .layout {
       grid-template-columns: 1fr;
     }
-    .list {
+    .layout > .list {
       position: static;
     }
   }
@@ -440,6 +486,58 @@
     max-height: 360px;
     overflow: auto;
     font-size: 12px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 12px;
+    font-size: 12.5px;
+  }
+  .flabel {
+    font-weight: 500;
+    color: var(--text-2);
+  }
+  .field input {
+    width: 100%;
+    min-width: 0;
+  }
+  .field input.invalid {
+    border-color: var(--rose);
+  }
+  .ferr {
+    color: var(--rose);
+    font-size: 11.5px;
+  }
+  .pw {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-s);
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    align-self: flex-start;
+    max-width: 100%;
+  }
+  .seg button {
+    padding: 5px 12px;
+    border-radius: calc(var(--radius-s) - 2px);
+    color: var(--text-3);
+    font-weight: 500;
+  }
+  .seg button:hover {
+    color: var(--text);
+  }
+  .seg button.on {
+    background: var(--bg-3);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .var {
     display: grid;
