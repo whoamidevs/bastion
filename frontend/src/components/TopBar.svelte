@@ -126,9 +126,14 @@
     padding: 0 16px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-1);
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-width: 0;
   }
   .tab {
     padding: 10px 12px;
+    flex: none;
+    white-space: nowrap;
     color: var(--text-3);
     font-weight: 500;
     border-bottom: 2px solid transparent;

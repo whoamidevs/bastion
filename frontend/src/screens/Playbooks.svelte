@@ -352,6 +352,9 @@
     gap: 16px;
     align-items: start;
   }
+  .layout > * {
+    min-width: 0;
+  }
   .list {
     display: flex;
     flex-direction: column;
@@ -447,6 +450,7 @@
     display: flex;
     gap: 10px;
     align-items: center;
+    flex-wrap: wrap;
     margin-top: 16px;
   }
   .small {

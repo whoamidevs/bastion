@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -67,6 +68,9 @@ func Connect(ctx context.Context, sv inventory.Server, cfg Config) (*Client, err
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 30 * time.Second
 	}
+	// Prompts (TOFU fingerprint, password, TOTP) must not count against the
+	// handshake deadline: over Tor the handshake alone takes seconds.
+	cfg.Prompter = &pausingPrompter{Prompter: cfg.Prompter, timeout: cfg.Timeout}
 	opt := transport.Options{TorSocks: cfg.TorSocks, ConnectTimeout: cfg.Timeout, IsolationKey: sv.ID}
 
 	hops := cfg.Route.Hops
@@ -146,6 +150,10 @@ func dialSSH(ctx context.Context, d transport.ContextDialer, addr, user string, 
 	}
 	// Enforce handshake deadline; cleared after.
 	_ = raw.SetDeadline(time.Now().Add(cfg.Timeout))
+	if pp, ok := cfg.Prompter.(*pausingPrompter); ok {
+		pp.attach(raw)
+		defer pp.attach(nil)
+	}
 
 	host, _, _ := net.SplitHostPort(addr)
 	if host == "" {
@@ -466,4 +474,56 @@ func ParsePort(addr string) int {
 	}
 	n, _ := strconv.Atoi(p)
 	return n
+}
+
+// pausingPrompter wraps a Prompter and suspends the handshake deadline of the
+// connection being negotiated while the user answers a prompt. Without it a
+// slow route (Tor) plus a human reading a host-key fingerprint or typing a
+// TOTP code would exceed cfg.Timeout and the handshake would fail with
+// "i/o timeout" right after the user confirmed.
+type pausingPrompter struct {
+	Prompter
+	timeout time.Duration
+	mu      sync.Mutex
+	conn    net.Conn
+}
+
+func (p *pausingPrompter) attach(c net.Conn) {
+	p.mu.Lock()
+	p.conn = c
+	p.mu.Unlock()
+}
+
+func (p *pausingPrompter) pause() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.conn != nil {
+		_ = p.conn.SetDeadline(time.Time{})
+	}
+}
+
+func (p *pausingPrompter) resume() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.conn != nil {
+		_ = p.conn.SetDeadline(time.Now().Add(p.timeout))
+	}
+}
+
+func (p *pausingPrompter) Secret(ctx context.Context, prompt string) (string, error) {
+	p.pause()
+	defer p.resume()
+	return p.Prompter.Secret(ctx, prompt)
+}
+
+func (p *pausingPrompter) Confirm(ctx context.Context, title, body string) (bool, error) {
+	p.pause()
+	defer p.resume()
+	return p.Prompter.Confirm(ctx, title, body)
+}
+
+func (p *pausingPrompter) Challenge(ctx context.Context, name, instruction string, questions []string, echos []bool) ([]string, error) {
+	p.pause()
+	defer p.resume()
+	return p.Prompter.Challenge(ctx, name, instruction, questions, echos)
 }

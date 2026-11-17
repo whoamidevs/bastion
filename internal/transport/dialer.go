@@ -53,6 +53,7 @@ type socks5Dialer struct {
 	addr string
 	auth *proxy.Auth
 	next ContextDialer
+	tor  bool // the proxy is a Tor SOCKS port: errors get Tor-specific hints
 }
 
 func (s *socks5Dialer) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -68,6 +69,12 @@ func (s *socks5Dialer) DialContext(ctx context.Context, network, addr string) (n
 	}
 	c, err := cd.DialContext(ctx, network, addr)
 	if err != nil {
+		if s.tor {
+			if h := hint(inventory.HopTor, err); h != "" {
+				return nil, fmt.Errorf("tor %s → %s: %w (%s)", s.addr, addr, err, h)
+			}
+			return nil, fmt.Errorf("tor %s → %s: %w", s.addr, addr, err)
+		}
 		return nil, fmt.Errorf("socks5 %s → %s: %w", s.addr, addr, err)
 	}
 	return c, nil
@@ -171,7 +178,7 @@ func Build(hops []inventory.Hop, opt Options) (ContextDialer, int, error) {
 			if h.Isolate {
 				auth = isolationAuth(opt.IsolationKey)
 			}
-			d = &socks5Dialer{addr: addr, auth: auth, next: d}
+			d = &socks5Dialer{addr: addr, auth: auth, next: d, tor: true}
 		case inventory.HopJump:
 			return d, i, nil
 		default:
@@ -312,6 +319,10 @@ func hint(k inventory.HopKind, err error) string {
 	switch {
 	case k == inventory.HopTor && strings.Contains(msg, "connection refused"):
 		return "Tor не запущен. Запустите `tor` или укажите другой SOCKS-адрес."
+	case k == inventory.HopTor && strings.Contains(msg, "general SOCKS server failure"):
+		return "Tor не смог открыть соединение: для .onion — адрес неверный, сервис выключен или дескриптор ещё не опубликован; иначе цепочка не построилась — подождите и повторите или смените маршрут."
+	case k == inventory.HopTor && (strings.Contains(msg, "host unreachable") || strings.Contains(msg, "TTL expired")):
+		return "Tor не смог достучаться до хоста: сервер или сеть блокирует exit-ноды, попробуйте NEWNYM или другой маршрут."
 	case strings.Contains(msg, "connection refused"):
 		return "Порт закрыт или сервис не слушает."
 	case strings.Contains(msg, "i/o timeout") || strings.Contains(msg, "deadline exceeded"):

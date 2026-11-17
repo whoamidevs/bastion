@@ -387,7 +387,11 @@ func (a *App) sshConfig(sv inventory.Server, rt inventory.Route, keyOnly bool) s
 		Prompter: &prompter{app: a}, KeyOnly: keyOnly,
 		OnHostKeyPinned: func(fp string) {
 			sv.HostKey = fp
-			_, _ = a.store.Upsert(sv)
+			// Persist only for servers that exist in the inventory: a wizard probe
+			// (ID "probe") must not be saved as a half-filled server.
+			if a.hasServer(sv.ID) {
+				_, _ = a.store.Upsert(sv)
+			}
 			a.mu.Lock()
 			if s, ok := a.sessions[sv.ID]; ok {
 				s.server.HostKey = fp
@@ -738,4 +742,17 @@ func (a *App) OpenPath(path string) {
 	if a.ctx != nil {
 		runtime.BrowserOpenURL(a.ctx, "file://"+path)
 	}
+}
+
+// hasServer reports whether a server with exactly this ID is stored.
+func (a *App) hasServer(id string) bool {
+	if id == "" || id == "probe" {
+		return false
+	}
+	for _, s := range a.store.Servers() {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
 }

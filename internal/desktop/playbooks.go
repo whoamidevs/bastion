@@ -347,6 +347,11 @@ func (a *App) ResolvePending(serverID, runID string, rollback bool) error {
 	if r.Code != 0 {
 		return fmt.Errorf("exit %d: %s", r.Code, r.Stderr)
 	}
+	ev := "confirm"
+	if rollback {
+		ev = "rollback"
+	}
+	_ = a.journal.Append(journal.Entry{Server: c.Server.Name, ServerID: serverID, RunID: runID, Event: ev, Detail: "незавершённый прогон, вручную", Route: c.Route.String()})
 	return nil
 }
 

@@ -393,14 +393,17 @@ func rollbackScript(p *Playbook, runDir string, facts Facts) string {
 	var b strings.Builder
 	q := sshx.ShellQuote
 	b.WriteString("#!/bin/sh\n# Bastion rollback for " + p.ID + " — generated, idempotent.\n")
-	b.WriteString("RUN=" + q(runDir) + "\n")
+	// Resolve the run directory from the script location so the script stays valid
+	// if the backup root is relocated (bind mounts, test harnesses).
+	b.WriteString("RUN=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\n")
+	b.WriteString("[ -d \"$RUN\" ] || RUN=" + q(runDir) + "\n")
 	b.WriteString("LOG=\"$RUN/rollback.log\"\n")
 	b.WriteString("echo \"[$(date -u +%FT%TZ)] rollback start\" >> \"$LOG\"\n")
 	b.WriteString("if [ -f \"$RUN/status\" ] && grep -q confirmed \"$RUN/status\"; then echo 'already confirmed, nothing to do' >> \"$LOG\"; exit 0; fi\n")
 	for _, f := range p.Files {
-		bk := path.Join(runDir, "backup", f)
+		bk := "\"$RUN\"/backup" + q(f)
 		b.WriteString(fmt.Sprintf("if [ -e %s ]; then cp -p %s %s && echo 'restored %s' >> \"$LOG\"; elif [ -e %s.ABSENT ]; then rm -f %s && echo 'removed %s' >> \"$LOG\"; fi\n",
-			q(bk), q(bk), q(f), f, q(bk), q(f), f))
+			bk, bk, q(f), f, bk, q(f), f))
 	}
 	r := newRenderer(facts, nil)
 	for _, cmd := range p.Rollback {
