@@ -4,7 +4,7 @@
   import { api } from '../lib/events';
   import { errLines } from '../lib/format';
   import Stages from './Stages.svelte';
-  import { Plug } from 'lucide-svelte';
+  import { Plug, KeyRound } from 'lucide-svelte';
   let { server, text = 'Данные появятся после подключения.' }: { server: desktop.ServerView; text?: string } = $props();
   async function connect() {
     try {
@@ -14,6 +14,21 @@
     }
   }
   const err = $derived(errLines(server.error));
+
+  let forgetting = $state(false);
+  // The server was reinstalled on purpose: drop the old key, then connect as on
+  // first contact (the new fingerprint is shown for confirmation).
+  async function forgetAndConnect() {
+    forgetting = true;
+    try {
+      await api.ForgetHostKey(server.ID);
+      await api.Connect(server.ID);
+    } catch (e) {
+      toast('error', errText(e));
+    } finally {
+      forgetting = false;
+    }
+  }
 </script>
 
 <div class="empty fade-in">
@@ -37,7 +52,15 @@
         {#if err.raw}<p class="dim mono raw">{err.raw}</p>{/if}
       </div>
     {/if}
-    <button class="btn primary" onclick={connect}><Plug size={15} /> Подключить</button>
+    {#if server.key_changed}
+      <div class="row">
+        <button class="btn" onclick={forgetAndConnect} disabled={forgetting}><KeyRound size={15} /> {forgetting ? 'Убираю старый ключ…' : 'Я переустанавливал сервер: забыть старый ключ и подключиться'}</button>
+        <button class="btn ghost" onclick={connect}><Plug size={15} /> Подключить</button>
+      </div>
+      <p class="muted small" style="max-width:620px">После этого при подключении покажется отпечаток нового ключа. Сверьте его с тем, что показывает хостер, и только тогда подтверждайте.</p>
+    {:else}
+      <button class="btn primary" onclick={connect}><Plug size={15} /> Подключить</button>
+    {/if}
   {/if}
 </div>
 

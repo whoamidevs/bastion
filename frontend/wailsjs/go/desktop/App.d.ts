@@ -8,11 +8,13 @@ import {journal} from '../models';
 import {playbook} from '../models';
 import {config} from '../models';
 
-export function AnswerPrompt(arg1:string,arg2:boolean,arg3:string,arg4:Array<string>):Promise<void>;
+export function AnswerPrompt(arg1:string,arg2:boolean,arg3:string,arg4:Array<string>,arg5:boolean):Promise<void>;
 
 export function Apply(arg1:string,arg2:string,arg3:Record<string, string>):Promise<desktop.RunView>;
 
 export function Assess(arg1:string):Promise<desktop.Assessment>;
+
+export function ClearCache():Promise<desktop.CacheReport>;
 
 export function CloseShell(arg1:string):Promise<void>;
 
@@ -32,7 +34,17 @@ export function DiagnoseView(arg1:inventory.Server):Promise<Array<desktop.Diagno
 
 export function Disconnect(arg1:string):Promise<void>;
 
+export function Docker(arg1:string):Promise<desktop.DockerView>;
+
+export function DockerAction(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function DockerLogs(arg1:string,arg2:string,arg3:number):Promise<string>;
+
 export function DownloadFile(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function ForgetHostKey(arg1:string):Promise<void>;
+
+export function ForgetPasswords(arg1:string):Promise<void>;
 
 export function History(arg1:string):Promise<stats.History>;
 

@@ -28,6 +28,7 @@ import (
 	"bastion/internal/sshx"
 	"bastion/internal/stats"
 	"bastion/internal/transport"
+	"bastion/internal/vault"
 	"bastion/playbooks"
 )
 
@@ -53,23 +54,24 @@ type App struct {
 }
 
 type session struct {
-	server    inventory.Server
-	route     inventory.Route
-	state     string // idle | connecting | online | offline | error
-	err       string
-	client    *sshx.Client
-	collector *stats.Collector
-	snap      *stats.Snapshot
-	env       *inventory.Environment
-	findings  []security.Finding
-	score     *security.Score
-	assessed  time.Time
-	cancel    context.CancelFunc
-	ctx       context.Context
-	connected time.Time
-	routeInfo *RouteInfo
-	sftp      *sftp.Client
-	home      string // remote $HOME, cached for the Files tab
+	server     inventory.Server
+	route      inventory.Route
+	state      string // idle | connecting | online | offline | error
+	err        string
+	client     *sshx.Client
+	collector  *stats.Collector
+	snap       *stats.Snapshot
+	env        *inventory.Environment
+	findings   []security.Finding
+	score      *security.Score
+	assessed   time.Time
+	cancel     context.CancelFunc
+	ctx        context.Context
+	connected  time.Time
+	routeInfo  *RouteInfo
+	sftp       *sftp.Client
+	home       string // remote $HOME, cached for the Files tab
+	keyChanged bool   // last connect failed because the host key differs from the pinned one
 }
 
 type runState struct {
@@ -153,6 +155,7 @@ type ServerView struct {
 	Fingerprint string          `json:"fingerprint,omitempty"`
 	ConnectedAt *time.Time      `json:"connected_at,omitempty"`
 	RouteInfo   *RouteInfo      `json:"route_info,omitempty"`
+	KeyChanged  bool            `json:"key_changed,omitempty"` // the error is a changed host key; ForgetHostKey applies
 }
 
 // AppInfo is static data for the shell of the UI.
@@ -187,6 +190,48 @@ func (a *App) SaveSettings(s config.Settings) error {
 	return config.Save(a.paths, s)
 }
 
+// CacheReport says what ClearCache dropped.
+type CacheReport struct {
+	Servers int `json:"servers"` // profiles that had cached facts
+}
+
+// ClearCache forgets what Bastion remembered about servers between connects:
+// the environment profile (distro, firewall, what is installed), the last
+// security assessment, the remote home for the Files tab and the user's public
+// address. Profiles, routes, pinned host keys and the journal stay. Servers
+// that are online are probed again right away.
+func (a *App) ClearCache() (CacheReport, error) {
+	var rep CacheReport
+	var firstErr error
+	var online []string
+	a.mu.Lock()
+	for _, sv := range a.store.Servers() {
+		if sv.Env != nil || sv.LastScore != 0 {
+			rep.Servers++
+		}
+		sv.Env, sv.LastScore = nil, 0
+		if _, err := a.store.Upsert(sv); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		if s, ok := a.sessions[sv.ID]; ok {
+			s.server.Env, s.server.LastScore = nil, 0
+			s.env, s.findings, s.score, s.assessed, s.home = nil, nil, nil, time.Time{}, ""
+			if s.client != nil {
+				online = append(online, sv.ID)
+			}
+		}
+	}
+	a.mu.Unlock()
+	a.ipc.mu.Lock()
+	a.ipc.ip, a.ipc.err, a.ipc.at = "", "", time.Time{}
+	a.ipc.mu.Unlock()
+	a.emitServers()
+	for _, id := range online {
+		go a.refreshEnvForce(id)
+	}
+	return rep, firstErr
+}
+
 func (a *App) sess(id string) *session {
 	s, ok := a.sessions[id]
 	if !ok {
@@ -202,7 +247,7 @@ func (a *App) sess(id string) *session {
 }
 
 func (a *App) view(s *session) ServerView {
-	v := ServerView{Server: s.server, RouteKind: s.route.Kind(), RouteString: s.route.String(), UsesTor: s.route.UsesTor(), State: s.state, Error: s.err, Snapshot: s.snap, Score: s.score}
+	v := ServerView{Server: s.server, RouteKind: s.route.Kind(), RouteString: s.route.String(), UsesTor: s.route.UsesTor(), State: s.state, Error: s.err, Snapshot: s.snap, Score: s.score, KeyChanged: s.keyChanged}
 	if s.client != nil {
 		v.AuthMethod, v.Fingerprint = s.client.AuthMethod, s.client.Fingerprint
 		t := s.connected
@@ -272,6 +317,7 @@ func (a *App) SaveServer(sv inventory.Server) (inventory.Server, error) {
 			sv.Env = old.server.Env
 		}
 		sv.HostKey = old.server.HostKey
+		sv.SavedSecrets = old.server.SavedSecrets
 		sv.LastScore = old.server.LastScore
 		sv.LastSeen = old.server.LastSeen
 		sv.CreatedAt = old.server.CreatedAt
@@ -303,6 +349,9 @@ func (a *App) DeleteServer(id string) error {
 	}
 	if err := a.store.Delete(id); err != nil {
 		return err
+	}
+	for _, p := range sv.SavedSecrets {
+		_ = vault.Delete(secretKey(sv.ID, p))
 	}
 	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "delete"})
 	a.emitServers()
@@ -393,7 +442,7 @@ func (a *App) emitServers() { a.emit("servers:changed", nil) }
 
 func (a *App) sshConfig(sv inventory.Server, rt inventory.Route, keyOnly bool) sshx.Config {
 	return sshx.Config{Route: rt, TorSocks: a.settings.TorSocks, Timeout: a.settings.ConnectTimeout, KnownHosts: a.hostKeys,
-		Prompter: &prompter{app: a}, KeyOnly: keyOnly,
+		Prompter: &prompter{app: a, serverID: sv.ID}, KeyOnly: keyOnly,
 		OnStage: a.stageEmitter(sv.ID),
 		OnHostKeyPinned: func(fp string) {
 			sv.HostKey = fp
@@ -432,7 +481,7 @@ func (a *App) Connect(id string) error {
 	if s.client != nil {
 		a.disconnectLocked(s)
 	}
-	s.state, s.err = "connecting", ""
+	s.state, s.err, s.keyChanged = "connecting", "", false
 	sv, rt := s.server, s.route
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel, s.ctx, s.routeInfo = cancel, ctx, nil
@@ -454,7 +503,8 @@ func (a *App) Connect(id string) error {
 		c, err := sshx.Connect(ctx, sv, a.sshConfig(sv, rt, false))
 		a.mu.Lock()
 		if err != nil {
-			s.state, s.err = "error", err.Error()
+			var hk *sshx.HostKeyChangedError
+			s.state, s.err, s.keyChanged = "error", err.Error(), errors.As(err, &hk)
 			a.mu.Unlock()
 			a.emitState(s)
 			return
@@ -472,7 +522,42 @@ func (a *App) Connect(id string) error {
 	return nil
 }
 
-// checkTorSocks makes sure something listens on the Tor SOCKS port.
+// ForgetHostKey drops the stored key of a server (every port) and the pinned
+// fingerprint on its profile, so the next connect asks to trust the new key as
+// on first contact. For a server that was reinstalled on purpose.
+func (a *App) ForgetHostKey(id string) error {
+	a.mu.Lock()
+	s := a.sess(id)
+	if s == nil {
+		a.mu.Unlock()
+		return inventory.ErrNotFound
+	}
+	if s.client != nil {
+		a.disconnectLocked(s)
+	}
+	sv := s.server
+	a.mu.Unlock()
+	n, err := a.hostKeys.Forget(sv.Host)
+	if err != nil {
+		return &sshx.UserError{Msg: "Не удалось убрать старый ключ из " + a.paths.KnownHosts + ".", Raw: err.Error(), Err: err}
+	}
+	a.mu.Lock()
+	old := sv.HostKey
+	s.server.HostKey = ""
+	if st, err := a.store.Server(id); err == nil {
+		st.HostKey = ""
+		_, _ = a.store.Upsert(st)
+	}
+	if s.keyChanged {
+		s.state, s.err, s.keyChanged = "idle", "", false
+	}
+	a.mu.Unlock()
+	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Event: "hostkey-forget", Detail: fmt.Sprintf("старый ключ забыт (%s, записей: %d)", old, n)})
+	a.emitState(s)
+	a.emitServers()
+	return nil
+}
+
 func checkTorSocks(addr string) error {
 	c, err := net.DialTimeout("tcp", addr, 3*time.Second)
 	if err != nil {

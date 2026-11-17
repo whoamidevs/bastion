@@ -6,10 +6,12 @@
   const prompt = $derived(app.prompts[0]);
   let text = $state('');
   let answers = $state<string[]>([]);
+  let remember = $state(false);
 
   $effect(() => {
     if (prompt) {
       text = '';
+      remember = false;
       answers = (prompt.questions ?? []).map(() => '');
     }
   });
@@ -18,7 +20,7 @@
     if (!prompt) return;
     const p = prompt;
     app.prompts.shift();
-    await api.AnswerPrompt(p.id, ok, text, answers);
+    await api.AnswerPrompt(p.id, ok, text, answers, ok && remember);
   }
 
   function submit(e: Event) {
@@ -43,6 +45,10 @@
         {#if prompt.kind === 'secret'}
           <!-- svelte-ignore a11y_autofocus -->
           <input type="password" bind:value={text} autofocus autocomplete="off" placeholder="••••••••" />
+          {#if prompt.can_remember}
+            <label class="check"><input type="checkbox" bind:checked={remember} /> <span>Запомнить на этом компьютере</span></label>
+            <p class="muted hint">Пароль ляжет в системную связку ключей, а не в файлы Bastion, и подставится при следующем подключении. Забыть его можно на обзоре сервера.</p>
+          {/if}
         {:else}
           {#each prompt.questions ?? [] as q, i}
             <label>
@@ -83,6 +89,19 @@
   input {
     width: 100%;
     font-family: var(--font-mono);
+  }
+  .check {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .check input {
+    width: auto;
+  }
+  .hint {
+    font-size: 11.5px;
+    margin: -6px 0 0;
   }
   .actions {
     display: flex;

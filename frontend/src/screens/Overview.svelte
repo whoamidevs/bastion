@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { desktop } from '../../wailsjs/go/models';
-  import { app } from '../lib/state.svelte';
+  import { app, toast, errText } from '../lib/state.svelte';
   import { api } from '../lib/events';
   import { bytes, rate, durNs, pct, scoreClass, time, ago } from '../lib/format';
   import Meter from '../components/Meter.svelte';
@@ -18,6 +18,15 @@
   const tx = $derived((snap?.Ifaces ?? []).reduce((a, i) => a + (i.TxRate ?? 0), 0));
   const f2b = $derived((snap as any)?.Fail2ban);
   const sshFailed = $derived((snap as any)?.SSHFailed24h ?? 0);
+
+  async function forgetPasswords() {
+    try {
+      await api.ForgetPasswords(server.ID);
+      toast('ok', 'Сохранённый пароль удалён из связки ключей');
+    } catch (e) {
+      toast('error', errText(e));
+    }
+  }
 </script>
 
 {#if !snap}
@@ -74,7 +83,13 @@
           {/if}
         </dd>
         <dt>Вход</dt>
-        <dd>{authLabel(server.auth_method)} <span class="muted mono small" title="отпечаток ключа сервера">{server.fingerprint ?? ''}</span></dd>
+        <dd>
+          {authLabel(server.auth_method)} <span class="muted mono small" title="отпечаток ключа сервера">{server.fingerprint ?? ''}</span>
+          {#if server.SavedSecrets?.length}
+            <span class="muted">· пароль сохранён на этом компьютере</span>
+            <button class="btn ghost sm" onclick={forgetPasswords}>забыть</button>
+          {/if}
+        </dd>
         <dt>Обновления</dt>
         <dd>
           {#if snap.Updates?.Total}{snap.Updates.Total} ожидают{#if snap.Updates?.Security > 0}, <span class="warn">из них {snap.Updates.Security} по безопасности</span>{/if}{:else}<span class="ok">всё установлено</span>{/if}

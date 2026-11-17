@@ -107,7 +107,7 @@
         <select bind:value={auth}>
           <option value="agent">ключом из ssh-agent</option>
           <option value="key">файлом ключа</option>
-          <option value="password">по паролю или коду (спрашивать каждый раз)</option>
+          <option value="password">по паролю или коду (при входе можно запомнить)</option>
           <option value="key+password">ключом, а если не подойдёт — по паролю</option>
         </select>
       </label>

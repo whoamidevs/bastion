@@ -35,9 +35,12 @@
         </table>
       </div>
       <div class="card">
-        <h3>Docker</h3>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <h3 style="margin:0">Docker</h3>
+          {#if server.Env?.Docker}<button class="btn sm" onclick={() => (app.tab = 'docker')}>Управлять</button>{/if}
+        </div>
         {#if snap.Containers?.length}
-          <table class="table compact">
+          <table class="table compact" style="margin-top:8px">
             <tbody>
               {#each snap.Containers as c}
                 <tr><td><span class="ok">▪</span> <b>{c.Name}</b></td><td class="mono muted">{c.Image}</td><td class="muted">{c.Status}</td></tr>
@@ -45,9 +48,9 @@
             </tbody>
           </table>
         {:else if server.Env?.Docker}
-          <p class="muted">Docker установлен и работает, контейнеров пока нет.</p>
+          <p class="muted" style="margin-top:8px">Docker установлен и работает, запущенных контейнеров нет. Остановленные контейнеры, образы и управление — во вкладке «Docker».</p>
         {:else}
-          <p class="muted">Docker не установлен. Поставить его можно во вкладке «Плагины».</p>
+          <p class="muted" style="margin-top:8px">Docker не установлен. Поставить его можно во вкладке «Плагины».</p>
         {/if}
       </div>
     </div>

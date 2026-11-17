@@ -153,6 +153,10 @@ type Server struct {
 	// HostKey is the pinned SHA256 fingerprint ("SHA256:...") after TOFU.
 	HostKey string `yaml:"host_key,omitempty"`
 
+	// SavedSecrets lists the prompts ("Пароль root@host") whose answers are kept
+	// in the OS keychain; the secrets themselves never touch this file.
+	SavedSecrets []string `yaml:"saved_secrets,omitempty"`
+
 	Env       *Environment `yaml:"env,omitempty"`
 	CreatedAt time.Time    `yaml:"created_at"`
 	LastSeen  time.Time    `yaml:"last_seen,omitempty"`

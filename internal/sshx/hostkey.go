@@ -135,6 +135,53 @@ func (s *HostKeyStore) Replace(addr string, key ssh.PublicKey) error {
 	return s.Add(addr, key)
 }
 
+// Forget drops every stored key for host on any port, e.g. after the server
+// was reinstalled and legitimately has a new key. It returns how many lines
+// were removed.
+func (s *HostKeyStore) Forget(host string) (int, error) {
+	host = strings.ToLower(strings.TrimSpace(host))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, err := os.ReadFile(s.path)
+	if err != nil {
+		return 0, err
+	}
+	var keep []string
+	removed := 0
+	for _, ln := range strings.Split(string(b), "\n") {
+		if ln == "" {
+			continue
+		}
+		fields := strings.Fields(ln)
+		if len(fields) >= 1 && hostsMatch(fields[0], host) {
+			removed++
+			continue
+		}
+		keep = append(keep, ln)
+	}
+	if removed == 0 {
+		return 0, nil
+	}
+	out := strings.Join(keep, "\n")
+	if out != "" {
+		out += "\n"
+	}
+	return removed, os.WriteFile(s.path, []byte(out), 0o600)
+}
+
+// hostsMatch reports whether a known_hosts host field ("a,b,[c]:2222") names host.
+func hostsMatch(field, host string) bool {
+	for _, h := range strings.Split(strings.ToLower(field), ",") {
+		if i := strings.LastIndex(h, "]:"); strings.HasPrefix(h, "[") && i > 0 {
+			h = h[1:i]
+		}
+		if h == host {
+			return true
+		}
+	}
+	return false
+}
+
 // withPort appends :22 when addr has no port.
 func withPort(addr string) string {
 	if _, _, err := net.SplitHostPort(addr); err != nil {

@@ -2,7 +2,7 @@
   import { app, toast, errText } from '../lib/state.svelte';
   import { api, refreshInfo, refreshServers } from '../lib/events';
   import { config } from '../../wailsjs/go/models';
-  import { ArrowLeft, Trash2 } from 'lucide-svelte';
+  import { ArrowLeft, Trash2, Eraser } from 'lucide-svelte';
 
   let poll = $state(5);
   let watchdog = $state(5);
@@ -72,6 +72,19 @@
       toast('error', errText(e));
     }
   }
+  let clearing = $state(false);
+  async function clearCache() {
+    clearing = true;
+    try {
+      const r = await api.ClearCache();
+      await refreshServers();
+      toast('ok', r.servers ? `Кеш очищен: забыты данные ${r.servers} ${r.servers === 1 ? 'сервера' : 'серверов'}` : 'Кеш очищен');
+    } catch (e) {
+      toast('error', errText(e));
+    } finally {
+      clearing = false;
+    }
+  }
   function back() {
     app.view = app.servers.length ? 'server' : 'welcome';
     if (!app.selected && app.servers.length) app.selected = app.servers[0].ID;
@@ -122,6 +135,12 @@
         <div class="row" style="justify-content:flex-end"><button class="btn" onclick={addRoute} disabled={!routeName || !routeSpec}>Добавить маршрут</button></div>
       </div>
       <p class="muted small">Звенья по порядку от вас к серверу: <span class="mono">direct · tor · tor://host:port · socks5://[user@]host:port · http://[user@]host:port · jump://user@host[:port]</span>. Имена хостов резолвит прокси, локальных DNS-запросов нет.</p>
+    </div>
+
+    <div class="card">
+      <h3>Кеш</h3>
+      <p class="muted">Bastion запоминает о каждом сервере профиль окружения (дистрибутив, файрвол, что установлено), последнюю оценку безопасности и адреса подключения, чтобы не проверять это при каждом входе. Если сервер изменился и данные устарели — очистите кеш: подключённые серверы будут проверены заново сразу. Профили серверов, маршруты, ключи и журнал не затрагиваются.</p>
+      <div class="row" style="margin-top:12px"><button class="btn" onclick={clearCache} disabled={clearing}><Eraser size={14} /> {clearing ? 'Очищаю…' : 'Очистить кеш'}</button></div>
     </div>
 
     <div class="card">

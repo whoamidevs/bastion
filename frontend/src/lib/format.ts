@@ -146,6 +146,12 @@ export function eventLabel(ev: string): string {
       return 'подключение';
     case 'hostkey':
       return 'ключ сервера запомнен';
+    case 'hostkey-forget':
+      return 'старый ключ сервера забыт';
+    case 'password-forget':
+      return 'сохранённый пароль удалён';
+    case 'docker':
+      return 'docker';
     case 'save':
       return 'сервер сохранён';
     case 'delete':
