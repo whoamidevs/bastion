@@ -106,6 +106,18 @@ export namespace desktop {
 		    return a;
 		}
 	}
+	export class CacheReport {
+	    servers: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CacheReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.servers = source["servers"];
+	    }
+	}
 	export class DiagnoseStep {
 	    name: string;
 	    ok: boolean;
@@ -187,6 +199,99 @@ export namespace desktop {
 	        this.parent = source["parent"];
 	        this.home = source["home"];
 	        this.entries = this.convertValues(source["entries"], FileEntry);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DockerContainer {
+	    id: string;
+	    name: string;
+	    image: string;
+	    state: string;
+	    status: string;
+	    ports?: string;
+	    created?: string;
+	    cpu?: string;
+	    mem?: string;
+	    mem_pct?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DockerContainer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.image = source["image"];
+	        this.state = source["state"];
+	        this.status = source["status"];
+	        this.ports = source["ports"];
+	        this.created = source["created"];
+	        this.cpu = source["cpu"];
+	        this.mem = source["mem"];
+	        this.mem_pct = source["mem_pct"];
+	    }
+	}
+	export class DockerImage {
+	    repo: string;
+	    tag: string;
+	    id: string;
+	    size: string;
+	    created: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DockerImage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repo = source["repo"];
+	        this.tag = source["tag"];
+	        this.id = source["id"];
+	        this.size = source["size"];
+	        this.created = source["created"];
+	    }
+	}
+	export class DockerView {
+	    available: boolean;
+	    version?: string;
+	    error?: string;
+	    running: number;
+	    containers: DockerContainer[];
+	    images: DockerImage[];
+	    // Go type: time
+	    at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new DockerView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.available = source["available"];
+	        this.version = source["version"];
+	        this.error = source["error"];
+	        this.running = source["running"];
+	        this.containers = this.convertValues(source["containers"], DockerContainer);
+	        this.images = this.convertValues(source["images"], DockerImage);
+	        this.at = this.convertValues(source["at"], null);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -545,6 +650,7 @@ export namespace desktop {
 	    UseAgent: boolean;
 	    AskPassword: boolean;
 	    HostKey: string;
+	    SavedSecrets: string[];
 	    Env?: inventory.Environment;
 	    // Go type: time
 	    CreatedAt: any;
@@ -563,6 +669,7 @@ export namespace desktop {
 	    // Go type: time
 	    connected_at?: any;
 	    route_info?: RouteInfo;
+	    key_changed?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ServerView(source);
@@ -584,6 +691,7 @@ export namespace desktop {
 	        this.UseAgent = source["UseAgent"];
 	        this.AskPassword = source["AskPassword"];
 	        this.HostKey = source["HostKey"];
+	        this.SavedSecrets = source["SavedSecrets"];
 	        this.Env = this.convertValues(source["Env"], inventory.Environment);
 	        this.CreatedAt = this.convertValues(source["CreatedAt"], null);
 	        this.LastSeen = this.convertValues(source["LastSeen"], null);
@@ -599,6 +707,7 @@ export namespace desktop {
 	        this.fingerprint = source["fingerprint"];
 	        this.connected_at = this.convertValues(source["connected_at"], null);
 	        this.route_info = this.convertValues(source["route_info"], RouteInfo);
+	        this.key_changed = source["key_changed"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -752,6 +861,7 @@ export namespace inventory {
 	    UseAgent: boolean;
 	    AskPassword: boolean;
 	    HostKey: string;
+	    SavedSecrets: string[];
 	    Env?: Environment;
 	    // Go type: time
 	    CreatedAt: any;
@@ -779,6 +889,7 @@ export namespace inventory {
 	        this.UseAgent = source["UseAgent"];
 	        this.AskPassword = source["AskPassword"];
 	        this.HostKey = source["HostKey"];
+	        this.SavedSecrets = source["SavedSecrets"];
 	        this.Env = this.convertValues(source["Env"], Environment);
 	        this.CreatedAt = this.convertValues(source["CreatedAt"], null);
 	        this.LastSeen = this.convertValues(source["LastSeen"], null);

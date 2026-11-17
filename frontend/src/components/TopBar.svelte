@@ -8,18 +8,20 @@
 
   let { server }: { server: desktop.ServerView } = $props();
 
-  const tabs: { id: Tab; label: string }[] = [
+  // The Docker tab appears once Docker is detected on the server (or was just installed).
+  const tabs = $derived<{ id: Tab; label: string }[]>([
     { id: 'overview', label: 'Обзор' },
     { id: 'stats', label: 'Статистика' },
     { id: 'security', label: 'Безопасность' },
     { id: 'services', label: 'Сервисы' },
+    ...(server.Env?.Docker ? [{ id: 'docker' as Tab, label: 'Docker' }] : []),
     { id: 'logs', label: 'Логи' },
     { id: 'playbooks', label: 'Плейбуки' },
     { id: 'plugins', label: 'Плагины' },
     { id: 'files', label: 'Файлы' },
     { id: 'terminal', label: 'Терминал' },
     { id: 'journal', label: 'Журнал' },
-  ];
+  ]);
 
   let confirmDelete = $state(false);
 

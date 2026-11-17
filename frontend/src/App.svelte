@@ -10,6 +10,7 @@
   import Stats from './screens/Stats.svelte';
   import Security from './screens/Security.svelte';
   import Services from './screens/Services.svelte';
+  import Docker from './screens/Docker.svelte';
   import Logs from './screens/Logs.svelte';
   import Playbooks from './screens/Playbooks.svelte';
   import Terminal from './screens/Terminal.svelte';
@@ -37,6 +38,7 @@
           {:else if app.tab === 'stats'}<Stats {server} />
           {:else if app.tab === 'security'}<Security {server} />
           {:else if app.tab === 'services'}<Services {server} />
+          {:else if app.tab === 'docker'}<Docker {server} />
           {:else if app.tab === 'logs'}<Logs {server} />
           {:else if app.tab === 'playbooks'}<Playbooks {server} />
           {:else if app.tab === 'plugins'}<Plugins {server} />

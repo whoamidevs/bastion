@@ -232,6 +232,29 @@ func TestConnect_TOFU_Pin_Run(t *testing.T) {
 	if hk.Pinned != ts.hostFP || hk.Offered != ts2.hostFP {
 		t.Fatalf("bad fingerprints in error: %+v", hk)
 	}
+
+	// The server was reinstalled on purpose: forget the old key (every port of
+	// the host goes), then the next connect is a first contact again.
+	if err := kh.Add("127.0.0.1:9", ts.pubKey); err != nil {
+		t.Fatal(err)
+	}
+	n, err := kh.Forget("127.0.0.1")
+	if err != nil || n != 3 { // both test servers plus the extra port
+		t.Fatalf("forget: n=%d err=%v", n, err)
+	}
+	if k, _ := kh.Lookup(ts2.addr); k != nil {
+		t.Fatal("key still stored after Forget")
+	}
+	pr3 := &scriptedPrompter{confirm: true}
+	cfg.Prompter = pr3
+	c3, err := Connect(ctx, sv2, cfg)
+	if err != nil {
+		t.Fatalf("connect after forget: %v", err)
+	}
+	c3.Close()
+	if c3.Fingerprint != ts2.hostFP || len(pr3.asked) != 1 {
+		t.Fatalf("expected TOFU prompt for the new key, got %v (fp %s)", pr3.asked, c3.Fingerprint)
+	}
 }
 
 func TestConnect_PasswordFallback_And_KeyOnly(t *testing.T) {
