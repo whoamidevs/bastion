@@ -163,12 +163,12 @@ var errFindUnavailable = errors.New("find -printf unavailable")
 // listViaFind returns the entries of dir in one round trip.
 func listViaFind(ctx context.Context, c *sshx.Client, dir string) ([]FileEntry, error) {
 	// %y type, %Y type after following links, %s size, %T@ mtime, %m perms octal, %f name
-	cmd := "find " + sshx.ShellQuote(dir) + " -mindepth 1 -maxdepth 1 -printf '%y\\t%Y\\t%s\\t%T@\\t%m\\t%f\\0' 2>&1"
+	cmd := "find -H " + sshx.ShellQuote(dir) + " -mindepth 1 -maxdepth 1 -printf '%y\\t%Y\\t%s\\t%T@\\t%m\\t%f\\0' 2>&1"
 	r, err := c.Run(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
-	if r.Code != 0 {
+	if r.Code != 0 && !strings.Contains(r.Stdout, "\x00") {
 		msg := strings.TrimSpace(r.Stdout + r.Stderr)
 		switch {
 		case strings.Contains(msg, "Permission denied"):
@@ -180,7 +180,7 @@ func listViaFind(ctx context.Context, c *sshx.Client, dir string) ([]FileEntry, 
 		}
 		return nil, errFindUnavailable
 	}
-	var out []FileEntry
+	out := []FileEntry{} // never nil: the UI expects an array even for an empty folder
 	for _, rec := range strings.Split(r.Stdout, "\x00") {
 		f := strings.SplitN(rec, "\t", 6)
 		if len(f) != 6 {
@@ -210,7 +210,7 @@ func (a *App) listViaSFTP(id, dir string) ([]FileEntry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("не удалось открыть %s: %w", dir, humanFS(err))
 	}
-	var out []FileEntry
+	out := []FileEntry{}
 	for _, fi := range infos {
 		e := FileEntry{Name: fi.Name(), Path: path.Join(dir, fi.Name()), Size: fi.Size(), IsDir: fi.IsDir(), Perms: fi.Mode().String(), ModTime: fi.ModTime()}
 		e.IsLink = fi.Mode()&os.ModeSymlink != 0

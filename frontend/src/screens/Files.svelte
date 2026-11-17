@@ -49,6 +49,7 @@
     try {
       const l = (await api.ListDir(server.ID, dir)) as any;
       if (seq !== loadSeq) return; // a newer navigation won
+      if (l && !l.entries) l.entries = [];
       listing = l;
       pathInput = listing?.path ?? dir;
       selected = null;
@@ -206,7 +207,7 @@
           {#if i > 0}<span class="dim">/</span>{/if}
           <button class="crumb" class:current={c.path === listing?.path} onclick={() => load(c.path)}>{c.name}</button>
         {/each}
-        {#if busy}<span class="muted small count">открываю…</span>{:else if listing}<span class="muted small count">{visible.length} из {listing.entries.length}</span>{/if}
+        {#if busy}<span class="muted small count">открываю…</span>{:else if listing}<span class="muted small count">{visible.length} из {listing.entries?.length ?? 0}</span>{/if}
       </div>
       {#if newDir !== null}
         <form class="inline" onsubmit={(e) => { e.preventDefault(); void mkdir(); }}>
@@ -269,7 +270,7 @@
                   </td></tr>
                 {/if}
               {:else}
-                <tr><td colspan="5" class="muted">Папка пуста{#if !showHidden && listing.entries.length} (скрытые файлы спрятаны){/if}</td></tr>
+                <tr><td colspan="5" class="muted">Папка пуста{#if !showHidden && (listing.entries?.length ?? 0)} (скрытые файлы спрятаны){/if}</td></tr>
               {/each}
             </tbody>
           </table>
