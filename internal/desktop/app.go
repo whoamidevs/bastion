@@ -69,6 +69,7 @@ type session struct {
 	connected time.Time
 	routeInfo *RouteInfo
 	sftp      *sftp.Client
+	home      string // remote $HOME, cached for the Files tab
 }
 
 type runState struct {

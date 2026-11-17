@@ -41,23 +41,28 @@
     return out;
   });
 
+  let loadSeq = 0;
   async function load(dir: string) {
+    const seq = ++loadSeq;
     busy = true;
     error = '';
     try {
-      listing = (await api.ListDir(server.ID, dir)) as any;
+      const l = (await api.ListDir(server.ID, dir)) as any;
+      if (seq !== loadSeq) return; // a newer navigation won
+      listing = l;
       pathInput = listing?.path ?? dir;
       selected = null;
       content = null;
     } catch (e) {
-      error = errText(e);
+      if (seq === loadSeq) error = errText(e);
     } finally {
-      busy = false;
+      if (seq === loadSeq) busy = false;
     }
   }
 
   async function open(e: Entry) {
     if (e.is_dir) {
+      if (busy) return;
       await load(e.path);
       return;
     }
@@ -191,7 +196,7 @@
         <form class="pathform" onsubmit={go}>
           <input class="mono" bind:value={pathInput} placeholder="/путь/к/папке" spellcheck="false" />
         </form>
-        <button class="btn sm ghost" title="Обновить" onclick={() => load(listing?.path ?? '')}><RefreshCw size={14} /></button>
+        <button class="btn sm ghost" title="Обновить" onclick={() => load(listing?.path ?? '')}><RefreshCw size={14} class={busy ? 'spin' : ''} /></button>
         <button class="btn sm ghost" title={showHidden ? 'Скрыть скрытые файлы' : 'Показать скрытые файлы'} onclick={() => (showHidden = !showHidden)}>{#if showHidden}<EyeOff size={14} />{:else}<Eye size={14} />{/if}</button>
         <button class="btn sm" onclick={() => (newDir = newDir === null ? '' : null)}><FolderPlus size={14} /> Папка</button>
         <button class="btn sm primary" onclick={upload}><Upload size={14} /> Загрузить файл</button>
@@ -201,7 +206,7 @@
           {#if i > 0}<span class="dim">/</span>{/if}
           <button class="crumb" class:current={c.path === listing?.path} onclick={() => load(c.path)}>{c.name}</button>
         {/each}
-        {#if listing}<span class="muted small count">{visible.length} из {listing.entries.length}</span>{/if}
+        {#if busy}<span class="muted small count">открываю…</span>{:else if listing}<span class="muted small count">{visible.length} из {listing.entries.length}</span>{/if}
       </div>
       {#if newDir !== null}
         <form class="inline" onsubmit={(e) => { e.preventDefault(); void mkdir(); }}>
@@ -222,7 +227,7 @@
       {:else if !listing}
         <div class="empty"><p class="muted">Открываю папку…</p></div>
       {:else}
-        <div class="table-wrap">
+        <div class="table-wrap" class:dimmed={busy}>
           <table class="table compact ftable">
             <colgroup><col /><col style="width:90px" /><col style="width:128px" /><col style="width:104px" /><col style="width:110px" /></colgroup>
             <thead><tr><th>Имя</th><th class="num">Размер</th><th>Изменён</th><th>Права</th><th></th></tr></thead>
@@ -300,6 +305,19 @@
 {/if}
 
 <style>
+  .dimmed {
+    opacity: 0.5;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  :global(.spin) {
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   .files {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

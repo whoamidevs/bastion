@@ -1,6 +1,9 @@
 package desktop
 
 import (
+	"strconv"
+
+	"bastion/internal/sshx"
 	"bytes"
 	"context"
 	"errors"
@@ -107,42 +110,133 @@ func cleanRemote(p string) string {
 }
 
 // ListDir lists a directory; an empty path means the login user's home.
+// Over Tor every round trip costs up to a second, so the listing is fetched
+// with ONE exec command (GNU find -printf, NUL-separated) and only falls back
+// to SFTP ReadDir where find is missing. Symlink targets come from the same
+// command (%Y), never from per-entry Stat calls.
 func (a *App) ListDir(id, dir string) (DirListing, error) {
-	c, _, err := a.sftpFor(id)
-	if err != nil {
-		return DirListing{}, err
+	a.mu.Lock()
+	s := a.sess(id)
+	if s == nil || s.client == nil {
+		a.mu.Unlock()
+		return DirListing{}, errors.New("сервер не подключён")
 	}
-	home, _ := c.Getwd()
+	c, home := s.client, s.home
+	a.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 	if home == "" {
-		home = "/"
+		if r, err := c.Run(ctx, "printf %s \"$HOME\""); err == nil && strings.HasPrefix(strings.TrimSpace(r.Stdout), "/") {
+			home = strings.TrimSpace(r.Stdout)
+		} else {
+			home = "/"
+		}
+		a.mu.Lock()
+		s.home = home
+		a.mu.Unlock()
 	}
 	dir = cleanRemote(dir)
 	if dir == "" {
 		dir = home
 	}
+	out := DirListing{Path: dir, Parent: path.Dir(dir), Home: home}
+	entries, err := listViaFind(ctx, c, dir)
+	if err != nil {
+		entries, err = a.listViaSFTP(id, dir)
+		if err != nil {
+			return DirListing{}, err
+		}
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		if entries[i].IsDir != entries[j].IsDir {
+			return entries[i].IsDir
+		}
+		return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
+	})
+	out.Entries = entries
+	return out, nil
+}
+
+// errFindUnavailable means the exec path cannot be used on this server.
+var errFindUnavailable = errors.New("find -printf unavailable")
+
+// listViaFind returns the entries of dir in one round trip.
+func listViaFind(ctx context.Context, c *sshx.Client, dir string) ([]FileEntry, error) {
+	// %y type, %Y type after following links, %s size, %T@ mtime, %m perms octal, %f name
+	cmd := "find " + sshx.ShellQuote(dir) + " -mindepth 1 -maxdepth 1 -printf '%y\\t%Y\\t%s\\t%T@\\t%m\\t%f\\0' 2>&1"
+	r, err := c.Run(ctx, cmd)
+	if err != nil {
+		return nil, err
+	}
+	if r.Code != 0 {
+		msg := strings.TrimSpace(r.Stdout + r.Stderr)
+		switch {
+		case strings.Contains(msg, "Permission denied"):
+			return nil, errors.New("нет прав: сервер не разрешает читать эту папку")
+		case strings.Contains(msg, "No such file"):
+			return nil, errors.New("такой папки нет")
+		case strings.Contains(msg, "Not a directory"):
+			return nil, errors.New("это файл, а не папка")
+		}
+		return nil, errFindUnavailable
+	}
+	var out []FileEntry
+	for _, rec := range strings.Split(r.Stdout, "\x00") {
+		f := strings.SplitN(rec, "\t", 6)
+		if len(f) != 6 {
+			continue
+		}
+		e := FileEntry{Name: f[5], Path: path.Join(dir, f[5])}
+		e.Size, _ = strconv.ParseInt(f[2], 10, 64)
+		if sec, err := strconv.ParseFloat(f[3], 64); err == nil {
+			e.ModTime = time.Unix(int64(sec), 0)
+		}
+		perm, _ := strconv.ParseUint(f[4], 8, 32)
+		e.IsLink = f[0] == "l"
+		e.IsDir = f[0] == "d" || (e.IsLink && f[1] == "d")
+		e.Perms = permString(f[0], os.FileMode(perm))
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// listViaSFTP is the portable fallback (several round trips, no symlink resolution).
+func (a *App) listViaSFTP(id, dir string) ([]FileEntry, error) {
+	c, _, err := a.sftpFor(id)
+	if err != nil {
+		return nil, err
+	}
 	infos, err := c.ReadDir(dir)
 	if err != nil {
-		return DirListing{}, fmt.Errorf("не удалось открыть %s: %w", dir, humanFS(err))
+		return nil, fmt.Errorf("не удалось открыть %s: %w", dir, humanFS(err))
 	}
-	out := DirListing{Path: dir, Parent: path.Dir(dir), Home: home}
+	var out []FileEntry
 	for _, fi := range infos {
-		e := FileEntry{Name: fi.Name(), Path: path.Join(dir, fi.Name()), Size: fi.Size(), IsDir: fi.IsDir(), Perms: fi.Mode().Perm().String(), ModTime: fi.ModTime()}
-		if fi.Mode()&os.ModeSymlink != 0 {
-			e.IsLink = true
-			if st, err := c.Stat(e.Path); err == nil {
-				e.IsDir = st.IsDir()
-				e.Size = st.Size()
-			}
-		}
-		out.Entries = append(out.Entries, e)
+		e := FileEntry{Name: fi.Name(), Path: path.Join(dir, fi.Name()), Size: fi.Size(), IsDir: fi.IsDir(), Perms: fi.Mode().String(), ModTime: fi.ModTime()}
+		e.IsLink = fi.Mode()&os.ModeSymlink != 0
+		out = append(out, e)
 	}
-	sort.SliceStable(out.Entries, func(i, j int) bool {
-		if out.Entries[i].IsDir != out.Entries[j].IsDir {
-			return out.Entries[i].IsDir
-		}
-		return strings.ToLower(out.Entries[i].Name) < strings.ToLower(out.Entries[j].Name)
-	})
 	return out, nil
+}
+
+// permString renders "drwxr-xr-x" from a find type letter and octal mode bits.
+func permString(kind string, perm os.FileMode) string {
+	t := "-"
+	switch kind {
+	case "d":
+		t = "d"
+	case "l":
+		t = "l"
+	case "s":
+		t = "s"
+	case "p":
+		t = "p"
+	case "c":
+		t = "c"
+	case "b":
+		t = "b"
+	}
+	return t + perm.Perm().String()[1:]
 }
 
 // ReadFile returns up to 512 KB of a file for the viewer.
