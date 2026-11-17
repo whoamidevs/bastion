@@ -118,7 +118,23 @@ func Connect(ctx context.Context, sv inventory.Server, cfg Config) (*Client, err
 		closeAll(jumps)
 		return nil, ErrNoAuth
 	}
+	pinnedNow := false
+	if orig := cfg.OnHostKeyPinned; true {
+		cfg.OnHostKeyPinned = func(fp string) {
+			pinnedNow = true
+			if orig != nil {
+				orig(fp)
+			}
+		}
+	}
 	c, fp, err := dialSSH(ctx, dialer, sv.Address(), sv.User, auths, cfg)
+	if err != nil && pinnedNow && droppedByServer(err) && ctx.Err() == nil {
+		// The user took longer to check the fingerprint than the server's
+		// LoginGraceTime allows; the key is pinned now, so a retry needs no prompt.
+		cfg.Prompter.Info("сервер закрыл соединение, пока вы проверяли ключ — подключаюсь ещё раз")
+		cfg.stage("tcp", sv.Address())
+		c, fp, err = dialSSH(ctx, dialer, sv.Address(), sv.User, auths, cfg)
+	}
 	if err != nil {
 		closeAll(jumps)
 		return nil, Humanize(err, cfg.Route.UsesTor())
@@ -223,6 +239,21 @@ func hostKeyPolicy(ctx context.Context, host, addr string, cfg Config, seen *str
 			}
 			return &HostKeyChangedError{Host: host, Pinned: pinned, Offered: fp}
 		}
+		// Same server, new port: the key is already trusted for this host.
+		if cfg.KnownHosts != nil {
+			for _, k := range cfg.KnownHosts.LookupHost(host) {
+				if Fingerprint(k) == fp {
+					if err := cfg.KnownHosts.Add(addr, key); err != nil {
+						return err
+					}
+					cfg.Prompter.Info("ключ сервера уже известен (другой порт), запомнил его и для " + addr)
+					if cfg.OnHostKeyPinned != nil {
+						cfg.OnHostKeyPinned(fp)
+					}
+					return nil
+				}
+			}
+		}
 		// first contact
 		if cfg.Prompter == nil {
 			return fmt.Errorf("unknown host key %s for %s (non-interactive)", fp, host)
@@ -295,16 +326,19 @@ func authForServer(sv inventory.Server, cfg Config) ([]ssh.AuthMethod, string, *
 				cfg.stage("auth", "password")
 				return cfg.Prompter.Secret(context.Background(), fmt.Sprintf("Пароль %s@%s", sv.User, sv.Host))
 			}), 3),
-			ssh.KeyboardInteractive(func(name, instr string, qs []string, echos []bool) ([]string, error) {
-				*used = "keyboard-interactive"
-				cfg.stage("auth", "keyboard-interactive")
-				return cfg.Prompter.Challenge(context.Background(), name, instr, qs, echos)
-			}),
 		)
 		if method == "" {
 			method = "password"
 		}
 	}
+	// keyboard-interactive is always offered last: a server with a second factor
+	// (TOTP via PAM) asks for the code after the key, and the prompt only appears
+	// when the server actually challenges.
+	auths = append(auths, ssh.KeyboardInteractive(func(name, instr string, qs []string, echos []bool) ([]string, error) {
+		*used = "keyboard-interactive"
+		cfg.stage("auth", "keyboard-interactive")
+		return cfg.Prompter.Challenge(context.Background(), name, instr, qs, echos)
+	}))
 	return auths, method, used
 }
 
@@ -506,6 +540,12 @@ func ParsePort(addr string) int {
 	}
 	n, _ := strconv.Atoi(p)
 	return n
+}
+
+// droppedByServer reports a connection the peer closed mid-handshake.
+func droppedByServer(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection reset") || strings.Contains(msg, "eof") || strings.Contains(msg, "broken pipe")
 }
 
 // pausingPrompter wraps a Prompter and suspends the handshake deadline of the

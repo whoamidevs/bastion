@@ -46,7 +46,7 @@ bastion import-ssh-config                 # хосты из ~/.ssh/config
 | Автоопределение дистрибутива / init / фаервола / fail2ban / docker / sudo | готово |
 | Плейбуки YAML: идемпотентность, dry-run с **реальным diff** на staged-копиях, бэкап | готово (`internal/playbook`) |
 | Guard rails: GR-1 проверочная сессия по ключу, GR-2 порт до фаервола, GR-3 whitelist по маршруту, GR-4 **серверный** watchdog (systemd-run → at → nohup), подтверждение только новой сессией | готово |
-| Встроенные плейбуки: ssh-hardening, firewall (ufw), fail2ban, auto-updates, sysctl, sudo-user, authorized-keys-audit, swap, ntp, journald | готово (`playbooks/`) |
+| Встроенные плейбуки: ssh-hardening, ssh-crypto, ssh-port (оба порта до подтверждения, GR-2), totp (ключ + код), firewall (ufw), fail2ban, auto-updates, updates, sysctl, sudo-user, authorized-keys-audit, swap, ntp, journald | готово (`playbooks/`) |
 | Security score 0–100, 28 проверок, приоритеты «сделай это первым» | готово (`internal/security`) |
 | Отчёты Markdown + JSON | готово (`internal/report`) |
 | Журнал изменений (JSONL) | готово (`internal/journal`) |
@@ -54,7 +54,7 @@ bastion import-ssh-config                 # хосты из ~/.ssh/config
 
 ### Ещё не сделано
 
-- SFTP и файловый менеджер; смена SSH-порта и TOTP как плейбуки (проверки ссылаются на `ssh-port` и `totp`, TUI честно говорит, что плейбука пока нет).
+- SFTP и файловый менеджер.
 - Управляемый Tor (запуск своего `tor`, мосты obfs4/snowflake, NEWNYM): сейчас используется системный Tor на `127.0.0.1:9050`.
 - Хранилище секретов (Keychain / vault): пароли спрашиваются при подключении и не сохраняются; ключи — файлы или ssh-agent.
 - Уведомления, web-режим, группы «применить ко всем», PDF-отчёты, SQLite (инвентарь в YAML).

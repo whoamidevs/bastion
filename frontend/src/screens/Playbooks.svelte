@@ -40,6 +40,7 @@
   const tick = setInterval(() => (now = Date.now()), 1000);
   const off1 = EventsOn('playbook:event', (ev: any) => {
     if (ev.server_id !== server.ID) return;
+    if (current && ev.playbook_id && ev.playbook_id !== current.id) return; // another playbook's run
     events.push(ev);
   });
   onDestroy(() => {
@@ -183,9 +184,9 @@
         </button>
       {/each}
     {/each}
-    {#if pending.length}
+    {#if pending.filter((p) => p.ID !== run?.id).length}
       <div class="group warn">Незавершённые применения</div>
-      {#each pending as pr}
+      {#each pending.filter((p) => p.ID !== run?.id) as pr}
         <div class="pending">
           <div><b class="mono">{pr.ID}</b><div class="muted small">{pr.Playbook} · {pr.Status}</div></div>
           <div class="row">
@@ -253,7 +254,7 @@
             </div>
           {/if}
           {#each plan.warnings as w}<div class="block warn">▲ {w}</div>{/each}
-          <p class="muted small">Страховка: если через {minutes(app.info?.settings.WatchdogTimeout ?? 300e9)} мин вы не подтвердите, что доступ сохранился, сервер сам вернёт старые настройки (механизм: <b>{plan.watchdog}</b>).</p>
+          {#if current.danger}<p class="muted small">Страховка: если через {minutes(app.info?.settings.WatchdogTimeout ?? 300e9)} мин вы не подтвердите, что доступ сохранился, сервер сам вернёт старые настройки (механизм: <b>{plan.watchdog}</b>).</p>{/if}
           <div class="card">
             <h3>Шаги</h3>
             <ol class="plansteps">
@@ -292,8 +293,9 @@
               {:else if ev.kind === 'step_skip'}<span class="dim">↷</span>
               {:else if ev.kind === 'watchdog'}<span class="warn">⏱</span>
               {:else if ev.kind === 'rollback'}<span class="bad">↶</span>
+              {:else if ev.kind === 'output'}<span class="accent">⎘</span>
               {:else}<span class="dim">·</span>{/if}
-              <span>{ev.text}</span>
+              {#if ev.kind === 'output'}<pre class="out selectable">{ev.text}</pre>{:else}<span>{ev.text}</span>{/if}
             </div>
           {/each}
           {#if run?.dir}<p class="muted small mono">run {run.id} · бэкап {run.dir}</p>{/if}
@@ -487,6 +489,16 @@
   .block ul {
     margin: 6px 0 0;
     padding-left: 18px;
+  }
+  .out {
+    margin: 2px 0 6px;
+    padding: 8px 12px;
+    background: var(--bg);
+    border: 1px solid var(--accent-bg);
+    border-radius: var(--radius-s);
+    font-size: 12px;
+    white-space: pre-wrap;
+    color: var(--text);
   }
   .cmd {
     margin: 4px 0 0;

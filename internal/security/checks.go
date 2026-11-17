@@ -123,6 +123,8 @@ func mk(id, title string, cat Category, sev Severity, fix, advice string) Check 
 // Playbook identifiers referenced by Check.Fix (see TЗ §4.7 catalogue).
 const (
 	FixSSHHardening   = "ssh-hardening"
+	FixSSHCrypto      = "ssh-crypto"
+	FixUpdates        = "updates"
 	FixSSHPort        = "ssh-port"
 	FixTOTP           = "totp"
 	FixFirewall       = "firewall"
@@ -144,7 +146,7 @@ var Checks = []Check{
 		"Установите PermitRootLogin prohibit-password или no."),
 	mk("ssh.empty_passwords", "Запрет пустых паролей в SSH", CatSSH, SevCritical, FixSSHHardening,
 		"Установите PermitEmptyPasswords no."),
-	mk("ssh.protocol_algos", "Нет слабых алгоритмов SSH", CatSSH, SevHigh, FixSSHHardening,
+	mk("ssh.protocol_algos", "Нет слабых алгоритмов SSH", CatSSH, SevHigh, FixSSHCrypto,
 		"Уберите diffie-hellman-group1, arcfour и 3des из Ciphers/KexAlgorithms."),
 	mk("ssh.max_auth_tries", "Ограничен MaxAuthTries", CatSSH, SevMedium, FixSSHHardening,
 		"Установите MaxAuthTries 3 или 4."),
@@ -174,9 +176,9 @@ var Checks = []Check{
 	// --- Updates ---
 	mk("upd.unattended", "Автоматические обновления безопасности", CatUpdates, SevHigh, FixAutoUpdates,
 		"Установите и включите unattended-upgrades (Debian/Ubuntu) или dnf-automatic (RHEL)."),
-	mk("upd.pending_security", "Нет ожидающих обновлений безопасности", CatUpdates, SevMedium, FixAutoUpdates,
+	mk("upd.pending_security", "Нет ожидающих обновлений безопасности", CatUpdates, SevMedium, FixUpdates,
 		"Установите ожидающие обновления безопасности."),
-	mk("upd.reboot_required", "Перезагрузка не требуется", CatUpdates, SevLow, FixAutoUpdates,
+	mk("upd.reboot_required", "Перезагрузка не требуется", CatUpdates, SevLow, FixUpdates,
 		"Запланируйте перезагрузку, чтобы применить обновлённое ядро/библиотеки."),
 
 	// --- Users ---

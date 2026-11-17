@@ -1,0 +1,75 @@
+id: ssh-port
+title: Перенести SSH на другой порт
+description: >
+  Переводит sshd на нестандартный порт (переменная port, по умолчанию 2222):
+  меньше шума от сканеров и ботов. Делается безопасно: новый порт сначала
+  открывается в фаерволе, затем sshd слушает ОБА порта (старый и новый), и
+  только после того, как вы подтвердите вход через новый порт, старый
+  закрывается, а правило фаервола и jail fail2ban переводятся на новый. Если
+  подтверждения не будет, сервер сам вернёт старый порт. Bastion после
+  подтверждения сам меняет порт в карточке сервера.
+version: "1.0"
+category: ssh
+danger: true
+requires: [root]
+files:
+  - /etc/ssh/sshd_config.d/05-bastion-port.conf
+services: [ssh, sshd]
+verify:
+  - sshd -t
+rollback:
+  - "ufw status 2>/dev/null | grep -q '^Status: active' && ufw --force delete limit {{.vars.port}}/tcp >/dev/null 2>&1; true"
+vars:
+  port: "2222"
+steps:
+  - id: firewall
+    name: Открыть новый порт {{.vars.port}}/tcp в фаерволе (до смены порта!)
+    when: '{{if .fw_active}}true{{end}}'
+    check: ufw status | grep -Eq '^{{.vars.port}}/tcp\s+LIMIT'
+    apply: ufw limit {{.vars.port}}/tcp comment 'SSH (Bastion)'
+  - id: both
+    name: Слушать оба порта — старый {{.ssh_port}} и новый {{.vars.port}}
+    stage: true
+    danger: true
+    check: |
+      f={{file "/etc/ssh/sshd_config.d/05-bastion-port.conf" | quote}}
+      test -f "$f" && grep -q '^Port {{.ssh_port}}$' "$f" && grep -q '^Port {{.vars.port}}$' "$f"
+    apply: |
+      f={{file "/etc/ssh/sshd_config.d/05-bastion-port.conf" | quote}}
+      mkdir -p "$(dirname "$f")"
+      {
+        echo '# Managed by Bastion (ssh-port): до подтверждения sshd слушает оба порта'
+        echo 'Port {{.ssh_port}}'
+        echo 'Port {{.vars.port}}'
+      } > "$f"
+      chmod 644 "$f"
+  - id: syntax
+    name: Проверить конфигурацию sshd (sshd -t)
+    apply: sshd -t
+  - id: socket
+    name: Отключить socket-активацию ssh (иначе Port в конфиге игнорируется)
+    check: '! systemctl is-active --quiet ssh.socket 2>/dev/null'
+    apply: |
+      systemctl disable --now ssh.socket >/dev/null 2>&1
+      systemctl enable ssh.service >/dev/null 2>&1 || true
+  - id: restart
+    name: Перезапустить sshd
+    apply: systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart 2>/dev/null || service sshd restart
+    verify: sleep 1; (ss -ltn 2>/dev/null || netstat -ltn) | grep -q ':{{.vars.port}} '
+after_confirm:
+  - id: only_new
+    name: Закрыть старый порт {{.ssh_port}}, оставить только {{.vars.port}}
+    apply: |
+      f=/etc/ssh/sshd_config.d/05-bastion-port.conf
+      printf '# Managed by Bastion (ssh-port)\nPort {{.vars.port}}\n' > "$f"
+      sshd -t && (systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart)
+  - id: fw_old
+    name: Убрать правило фаервола для старого порта {{.ssh_port}}
+    when: '{{if .fw_active}}true{{end}}'
+    apply: ufw --force delete limit {{.ssh_port}}/tcp >/dev/null 2>&1 || ufw --force delete allow {{.ssh_port}}/tcp >/dev/null 2>&1 || true
+  - id: f2b
+    name: Перевести jail fail2ban на новый порт
+    when: '{{if .fail2ban}}true{{end}}'
+    apply: |
+      f=/etc/fail2ban/jail.d/bastion-sshd.local
+      if [ -f "$f" ]; then sed -i 's/^port = .*/port = {{.vars.port}}/' "$f" && fail2ban-client reload >/dev/null 2>&1 || true; fi

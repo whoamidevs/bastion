@@ -94,7 +94,30 @@ func evalRootLogin(f *facts) Finding {
 	case "no", "prohibit-password", "without-password", "forced-commands-only":
 		return pass(ev)
 	}
+	// "yes" is still safe when every allowed method chain requires a public key
+	// (AuthenticationMethods publickey,keyboard-interactive — the TOTP setup):
+	// a password alone can never log root in.
+	if am, ok := f.sshOpt("authenticationmethods"); ok && am != "" && am != "any" && everyChainNeedsKey(am) {
+		return pass(ev + ", но каждый способ входа требует ключ: " + am)
+	}
 	return fail(ev)
+}
+
+// everyChainNeedsKey reports whether each alternative in an AuthenticationMethods
+// value ("publickey,keyboard-interactive publickey,password") includes publickey.
+func everyChainNeedsKey(am string) bool {
+	for _, chain := range strings.Fields(am) {
+		needs := false
+		for _, m := range strings.Split(chain, ",") {
+			if strings.TrimSpace(m) == "publickey" {
+				needs = true
+			}
+		}
+		if !needs {
+			return false
+		}
+	}
+	return true
 }
 
 func evalEmptyPasswords(f *facts) Finding {
@@ -121,7 +144,16 @@ func evalMaxAuthTries(f *facts) Finding {
 	return fail(ev)
 }
 
-var weakAlgos = []string{"diffie-hellman-group1", "arcfour", "3des", "blowfish", "cast128", "hmac-md5", "diffie-hellman-group-exchange-sha1"}
+// weakAlgos are compared against whole algorithm names (Mozilla "modern" baseline):
+// SHA-1 key exchange and MACs, MD5, RC4, CBC ciphers, 64-bit umac.
+var weakAlgos = map[string]bool{
+	"diffie-hellman-group1-sha1": true, "diffie-hellman-group14-sha1": true, "diffie-hellman-group-exchange-sha1": true,
+	"arcfour": true, "arcfour128": true, "arcfour256": true, "3des-cbc": true, "blowfish-cbc": true, "cast128-cbc": true,
+	"aes128-cbc": true, "aes192-cbc": true, "aes256-cbc": true, "rijndael-cbc@lysator.liu.se": true,
+	"hmac-md5": true, "hmac-md5-96": true, "hmac-md5-etm@openssh.com": true, "hmac-md5-96-etm@openssh.com": true,
+	"hmac-sha1": true, "hmac-sha1-96": true, "hmac-sha1-etm@openssh.com": true, "hmac-sha1-96-etm@openssh.com": true,
+	"umac-64@openssh.com": true, "umac-64-etm@openssh.com": true,
+}
 
 func evalAlgos(f *facts) Finding {
 	if f.sshdSource == "" {
@@ -133,10 +165,10 @@ func evalAlgos(f *facts) Finding {
 		if !ok {
 			continue
 		}
-		v = strings.ToLower(v)
-		for _, w := range weakAlgos {
-			if strings.Contains(v, w) {
-				found = append(found, w)
+		for _, name := range strings.Split(strings.ToLower(v), ",") {
+			name = strings.TrimSpace(name)
+			if weakAlgos[name] {
+				found = append(found, name)
 			}
 		}
 	}

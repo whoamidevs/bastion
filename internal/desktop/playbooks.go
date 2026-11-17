@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"bastion/internal/inventory"
@@ -55,11 +57,13 @@ func (a *App) Playbooks(serverID string) []PlaybookView {
 	a.mu.Unlock()
 	var out []PlaybookView
 	for _, p := range a.catalog.List() {
-		v := PlaybookView{ID: p.ID, Title: p.Title, Description: p.Description, Version: p.Version, Category: p.Category, Distros: p.Distros,
+		f := facts
+		f.Vars = p.Vars // default variables, so {{.vars.x}} in names renders
+		v := PlaybookView{ID: p.ID, Title: p.Title, Description: playbook.RenderText(f, p.Description), Version: p.Version, Category: p.Category, Distros: p.Distros,
 			Danger: p.Danger, Requires: p.Requires, Files: p.Files, Vars: p.Vars, Builtin: p.Builtin, Source: p.Source,
 			Applicable: distro == "" || p.AppliesTo(distro)}
 		for _, s := range p.Steps {
-			v.Steps = append(v.Steps, StepView{ID: s.ID, Name: playbook.RenderText(facts, s.Name), Danger: s.Danger, Stage: s.Stage})
+			v.Steps = append(v.Steps, StepView{ID: s.ID, Name: playbook.RenderText(f, s.Name), Danger: s.Danger, Stage: s.Stage})
 		}
 		out = append(out, v)
 	}
@@ -235,6 +239,9 @@ func (a *App) Apply(serverID, playbookID string, vars map[string]string) (RunVie
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
+	if busy := a.activeRun(serverID); busy != "" {
+		return RunView{}, fmt.Errorf("на этом сервере уже идёт применение плейбука «%s» — дождитесь его подтверждения или отката", busy)
+	}
 	eng, s, err := a.newEngine(ctx, serverID)
 	if err != nil {
 		return RunView{}, err
@@ -259,6 +266,19 @@ func (a *App) Apply(serverID, playbookID string, vars map[string]string) (RunVie
 	return a.runView(rs, nil), nil
 }
 
+// activeRun returns the title of a run on serverID that is still waiting for
+// confirmation (armed watchdog), or "" when none.
+func (a *App) activeRun(serverID string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, rs := range a.runs {
+		if rs.serverID == serverID && rs.run != nil && rs.run.Watchdog != "" && rs.run.Watchdog != "none" && !rs.run.Confirmed && !rs.run.RolledBack {
+			return rs.playbook.Title
+		}
+	}
+	return ""
+}
+
 // ConfirmRun opens a NEW session and, if it works, disarms the watchdog (GR-4).
 func (a *App) ConfirmRun(runID string) (RunView, error) {
 	a.mu.Lock()
@@ -275,6 +295,12 @@ func (a *App) ConfirmRun(runID string) (RunView, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	if rs.playbook.ID == "ssh-port" && rs.run != nil {
+		// The proof must come through the NEW port: that is what stays after confirmation.
+		if p, err := strconv.Atoi(strings.TrimSpace(rs.run.Vars["port"])); err == nil && p > 0 {
+			sv.Port = p
+		}
+	}
 	fresh, err := sshx.Connect(ctx, sv, a.sshConfig(sv, rt, false))
 	if err != nil {
 		e := fmt.Errorf("новая сессия не открылась — изменения НЕ подтверждены, откат произойдёт по таймеру: %w", err)
@@ -286,8 +312,42 @@ func (a *App) ConfirmRun(runID string) (RunView, error) {
 		return a.runView(rs, err), nil
 	}
 	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Playbook: rs.playbook.ID, RunID: runID, Event: "confirm", Detail: "new session"})
+	if rs.playbook.ID == "ssh-port" {
+		a.adoptNewPort(rs)
+	}
 	go a.refreshEnvForce(rs.serverID)
 	return a.runView(rs, nil), nil
+}
+
+// adoptNewPort switches the server profile to the port the ssh-port playbook
+// confirmed, so the next connection goes to the right place.
+func (a *App) adoptNewPort(rs *runState) {
+	if rs.run == nil {
+		return
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(rs.run.Vars["port"]))
+	if err != nil || port <= 0 || port > 65535 {
+		return
+	}
+	a.mu.Lock()
+	s := a.sess(rs.serverID)
+	if s == nil || s.server.Port == port {
+		a.mu.Unlock()
+		return
+	}
+	old := s.server.Port
+	s.server.Port = port
+	if s.env != nil {
+		s.env.SSHPort = port
+	}
+	saved, err := a.store.Upsert(s.server)
+	if err == nil {
+		s.server = saved
+	}
+	sv := s.server
+	a.mu.Unlock()
+	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Playbook: "ssh-port", Event: "save", Detail: fmt.Sprintf("порт SSH %d → %d", old, port)})
+	a.emitServers()
 }
 
 // RollbackRun forces rollback of a pending run.

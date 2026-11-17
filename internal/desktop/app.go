@@ -397,7 +397,12 @@ func (a *App) sshConfig(sv inventory.Server, rt inventory.Route, keyOnly bool) s
 			// Persist only for servers that exist in the inventory: a wizard probe
 			// (ID "probe") must not be saved as a half-filled server.
 			if a.hasServer(sv.ID) {
-				_, _ = a.store.Upsert(sv)
+				// Update only the fingerprint of the STORED profile: sv may be a
+				// temporary copy (e.g. a confirmation session on a new port).
+				if st, err := a.store.Server(sv.ID); err == nil {
+					st.HostKey = fp
+					_, _ = a.store.Upsert(st)
+				}
 			}
 			a.mu.Lock()
 			if s, ok := a.sessions[sv.ID]; ok {

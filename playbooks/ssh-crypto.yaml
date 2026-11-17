@@ -1,0 +1,47 @@
+id: ssh-crypto
+title: SSH — только сильные алгоритмы
+description: >
+  Оставляет в sshd только современные алгоритмы обмена ключами, шифры и MAC
+  (рекомендации Mozilla «modern»): curve25519 и DH group16/18, chacha20 и
+  AES-GCM/CTR, HMAC-SHA2 в режиме encrypt-then-MAC. Убирает SHA-1, MD5, CBC
+  и umac-64. Пишет drop-in /etc/ssh/sshd_config.d/10-bastion-crypto.conf.
+  Старые SSH-клиенты (до ~2015 года) после этого подключиться не смогут,
+  поэтому применяется со страховкой: если новая сессия не откроется, сервер
+  сам вернёт прежние настройки.
+version: "1.0"
+category: ssh
+danger: true
+requires: [root]
+files:
+  - /etc/ssh/sshd_config.d/10-bastion-crypto.conf
+services: [ssh, sshd]
+verify:
+  - sshd -t
+vars:
+  kex: curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256
+  ciphers: chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
+  macs: hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com
+steps:
+  - id: dropin
+    name: Записать список разрешённых алгоритмов
+    stage: true
+    danger: true
+    check: |
+      f={{file "/etc/ssh/sshd_config.d/10-bastion-crypto.conf" | quote}}
+      test -f "$f" && grep -q '^KexAlgorithms {{.vars.kex}}$' "$f" && grep -q '^Ciphers {{.vars.ciphers}}$' "$f" && grep -q '^MACs {{.vars.macs}}$' "$f"
+    apply: |
+      f={{file "/etc/ssh/sshd_config.d/10-bastion-crypto.conf" | quote}}
+      mkdir -p "$(dirname "$f")"
+      {
+        echo '# Managed by Bastion (ssh-crypto) — изменения вручную будут перезаписаны'
+        echo 'KexAlgorithms {{.vars.kex}}'
+        echo 'Ciphers {{.vars.ciphers}}'
+        echo 'MACs {{.vars.macs}}'
+      } > "$f"
+      chmod 644 "$f"
+  - id: syntax
+    name: Проверить конфигурацию sshd (sshd -t)
+    apply: sshd -t
+  - id: restart
+    name: Перезапустить sshd
+    apply: systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart 2>/dev/null || service sshd restart

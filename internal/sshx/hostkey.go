@@ -48,6 +48,38 @@ func (s *HostKeyStore) Lookup(addr string) (ssh.PublicKey, error) {
 	return nil, nil
 }
 
+// LookupHost returns every key stored for host on ANY port. A server that moved
+// to another port keeps its host key, so a matching key means the same machine.
+func (s *HostKeyStore) LookupHost(host string) []ssh.PublicKey {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, err := os.ReadFile(s.path)
+	if err != nil {
+		return nil
+	}
+	host = strings.ToLower(strings.TrimSpace(host))
+	var out []ssh.PublicKey
+	rest := b
+	for len(rest) > 0 {
+		_, hosts, key, _, next, err := ssh.ParseKnownHosts(rest)
+		if err != nil {
+			break
+		}
+		rest = next
+		for _, h := range hosts {
+			h = strings.ToLower(h)
+			if i := strings.LastIndex(h, "]:"); strings.HasPrefix(h, "[") && i > 0 {
+				h = h[1:i]
+			}
+			if h == host {
+				out = append(out, key)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // Add appends a host key line for addr ("host:port").
 func (s *HostKeyStore) Add(addr string, key ssh.PublicKey) error {
 	s.mu.Lock()

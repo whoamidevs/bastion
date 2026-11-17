@@ -67,6 +67,8 @@ type Step struct {
 	Restart string `yaml:"restart,omitempty"`
 	// Danger marks the single step that can cut access (for UI emphasis).
 	Danger bool `yaml:"danger,omitempty"`
+	// Show publishes the step's output to the UI (secrets, backup codes, summaries).
+	Show bool `yaml:"show,omitempty"`
 }
 
 // Validate checks the schema invariants.

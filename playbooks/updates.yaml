@@ -1,0 +1,46 @@
+id: updates
+title: Установить ожидающие обновления
+description: >
+  Обновляет индекс пакетов и ставит ожидающие обновления. По умолчанию только
+  обновления безопасности (через unattended-upgrade, если он есть); переменная
+  all=yes ставит вообще все обновления. Конфиги при конфликте остаются вашими
+  (force-confold). Если после обновления ядра нужна перезагрузка, она НЕ
+  делается сама: поставьте reboot=yes, и сервер перезагрузится через минуту
+  после завершения.
+version: "1.0"
+category: updates
+danger: false
+requires: [root]
+vars:
+  all: "no"        # yes — все обновления, no — только безопасность
+  reboot: "no"     # yes — перезагрузить, если это требуется после обновления
+steps:
+  - id: refresh
+    name: Обновить индекс пакетов
+    apply: |
+      if command -v apt-get >/dev/null; then apt-get update -q >/dev/null;
+      elif command -v dnf >/dev/null; then dnf -q makecache;
+      elif command -v apk >/dev/null; then apk update -q;
+      else echo 'no supported package manager' >&2; exit 1; fi
+  - id: upgrade
+    name: Установить обновления ({{if eq .vars.all "yes"}}все{{else}}только безопасность{{end}})
+    apply: |
+      export DEBIAN_FRONTEND=noninteractive
+      if command -v apt-get >/dev/null; then
+        {{if eq .vars.all "yes"}}
+        apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
+        {{else}}
+        if command -v unattended-upgrade >/dev/null; then unattended-upgrade -v 2>&1 | tail -n 20;
+        else apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade; fi
+        {{end}}
+        apt-get -y -q autoremove >/dev/null 2>&1 || true
+      elif command -v dnf >/dev/null; then
+        {{if eq .vars.all "yes"}}dnf -y -q upgrade{{else}}dnf -y -q upgrade --security{{end}}
+      elif command -v apk >/dev/null; then
+        apk upgrade -q
+      fi
+  - id: reboot
+    name: Перезагрузить сервер через минуту (нужно после обновления ядра)
+    when: '{{if eq .vars.reboot "yes"}}true{{end}}'
+    check: test ! -e /var/run/reboot-required
+    apply: shutdown -r +1 'Bastion - перезагрузка после установки обновлений'

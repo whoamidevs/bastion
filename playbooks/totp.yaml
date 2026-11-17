@@ -1,0 +1,89 @@
+id: totp
+title: Двухфакторный вход (ключ + код из приложения)
+description: >
+  Включает второй фактор для SSH: кроме ключа sshd будет спрашивать
+  одноразовый код из приложения-аутентификатора (Google Authenticator, Aegis,
+  1Password и т. п.). Ставит libpam-google-authenticator, создаёт секрет для
+  пользователя {{.user}} и показывает его вместе с резервными кодами — сохраните
+  их! Пароль при этом не спрашивается. Применяется со страховкой: при
+  подтверждении Bastion откроет новую сессию и попросит код; если код не
+  подойдёт, через несколько минут сервер сам отключит второй фактор.
+version: "1.0"
+category: ssh
+danger: true
+requires: [root, key_login]
+files:
+  - /etc/pam.d/sshd
+  - /etc/ssh/sshd_config.d/00-0-bastion-totp.conf
+services: [ssh, sshd]
+verify:
+  - sshd -t
+vars:
+  user: ""            # для кого включить; пусто — для текущего пользователя
+  window: "3"         # сколько соседних 30-секундных окон принимать (сдвиг часов)
+steps:
+  - id: install
+    name: Установить модуль PAM для одноразовых кодов
+    check: test -e /lib/security/pam_google_authenticator.so || test -e /usr/lib/x86_64-linux-gnu/security/pam_google_authenticator.so || test -e /usr/lib64/security/pam_google_authenticator.so || test -e /usr/lib/security/pam_google_authenticator.so
+    apply: |
+      if command -v apt-get >/dev/null; then export DEBIAN_FRONTEND=noninteractive; apt-get install -y -q libpam-google-authenticator || { apt-get update -q >/dev/null && apt-get install -y -q libpam-google-authenticator; };
+      elif command -v dnf >/dev/null; then dnf install -y -q google-authenticator;
+      elif command -v apk >/dev/null; then apk add -q google-authenticator;
+      else echo 'no supported package manager' >&2; exit 1; fi
+  - id: secret
+    name: Создать секрет и резервные коды для {{default .user .vars.user}} — СОХРАНИТЕ их
+    show: true
+    check: |
+      u={{default .user .vars.user | quote}}
+      h=$(getent passwd "$u" | cut -d: -f6); test -s "$h/.google_authenticator"
+    apply: |
+      u={{default .user .vars.user | quote}}
+      h=$(getent passwd "$u" | cut -d: -f6)
+      out=$(printf -- '-1\n' | su -s /bin/sh "$u" -c "google-authenticator -t -d -f -r 3 -R 30 -w {{.vars.window}} -Q NONE -s '$h/.google_authenticator'" 2>&1)
+      if [ ! -s "$h/.google_authenticator" ]; then echo "$out" >&2; echo 'не удалось создать секрет' >&2; exit 1; fi
+      secret=$(head -n 1 "$h/.google_authenticator")
+      echo "Секрет для приложения-аутентификатора (пользователь $u):"
+      echo "  $secret"
+      echo
+      echo "Резервные коды (каждый работает один раз, храните отдельно):"
+      sed -n '/^[0-9]\{8\}$/p' "$h/.google_authenticator" | sed 's/^/  /'
+      echo
+      echo "Коды меняются каждые 30 секунд; сервер принимает текущий и соседние (±30 с), поэтому часы на телефоне должны быть точными."
+
+  - id: pam
+    name: Подключить модуль в PAM sshd вместо пароля
+    stage: true
+    check: grep -q '^auth required pam_google_authenticator.so' {{file "/etc/pam.d/sshd"}}
+    apply: |
+      f={{file "/etc/pam.d/sshd" | quote}}
+      sed -i 's/^@include common-auth/#@include common-auth   # Bastion (totp): вместо пароля — код из приложения/' "$f"
+      sed -i 's/^auth\s\+substack\s\+password-auth/#&   # Bastion (totp)/' "$f"
+      { echo 'auth required pam_google_authenticator.so nullok   # Bastion (totp)'; cat "$f"; } > "$f.bastion" && mv "$f.bastion" "$f" && chmod 644 "$f"
+  - id: dropin
+    name: Требовать ключ + код (AuthenticationMethods publickey,keyboard-interactive)
+    stage: true
+    danger: true
+    check: |
+      f={{file "/etc/ssh/sshd_config.d/00-0-bastion-totp.conf" | quote}}
+      test -f "$f" && grep -q '^AuthenticationMethods publickey,keyboard-interactive' "$f" && {{if eq (default .user .vars.user) "root"}}grep -q '^PermitRootLogin yes' "$f"{{else}}true{{end}}
+    apply: |
+      f={{file "/etc/ssh/sshd_config.d/00-0-bastion-totp.conf" | quote}}
+      mkdir -p "$(dirname "$f")"
+      {
+        echo '# Managed by Bastion (totp). Имя файла начинается с 00-0, чтобы эти строки'
+        echo '# читались раньше 00-bastion.conf: в sshd побеждает первое значение.'
+        echo 'UsePAM yes'
+        echo 'KbdInteractiveAuthentication yes'
+        echo 'ChallengeResponseAuthentication yes'
+        echo 'AuthenticationMethods publickey,keyboard-interactive'
+        {{if eq (default .user .vars.user) "root"}}echo '# Для root sshd с prohibit-password не передаёт код в PAM, поэтому yes;'
+        echo '# ключ всё равно обязателен из-за AuthenticationMethods.'
+        echo 'PermitRootLogin yes'{{end}}
+      } > "$f"
+      chmod 644 "$f"
+  - id: syntax
+    name: Проверить конфигурацию sshd (sshd -t)
+    apply: sshd -t
+  - id: restart
+    name: Перезапустить sshd
+    apply: systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart 2>/dev/null || service sshd restart

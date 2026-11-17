@@ -390,6 +390,7 @@ func (r *Run) UnitName() string { return "bastion-rollback-" + r.ID }
 
 // rollbackScript builds rollback.sh for a run.
 func rollbackScript(p *Playbook, runDir string, facts Facts) string {
+	unit := "bastion-rollback-" + path.Base(runDir)
 	var b strings.Builder
 	q := sshx.ShellQuote
 	b.WriteString("#!/bin/sh\n# Bastion rollback for " + p.ID + " — generated, idempotent.\n")
@@ -420,6 +421,8 @@ func rollbackScript(p *Playbook, runDir string, facts Facts) string {
 		b.WriteString(fmt.Sprintf("(systemctl restart %s 2>/dev/null || service %s restart 2>/dev/null || rc-service %s restart 2>/dev/null) >> \"$LOG\" 2>&1\n", s, s, s))
 	}
 	b.WriteString("echo rolled_back > \"$RUN/status\"\n")
+	// Whatever started us (timer, manual rollback, confirm), leave no armed timer behind.
+	b.WriteString("systemctl stop " + unit + ".timer >/dev/null 2>&1; true\n")
 	b.WriteString("echo \"[$(date -u +%FT%TZ)] rollback done\" >> \"$LOG\"\n")
 	return b.String()
 }
@@ -569,6 +572,9 @@ func (e *Engine) Apply(ctx context.Context, p *Playbook, vars map[string]string)
 			}
 			if r.Code != 0 {
 				return fail(sr, fmt.Errorf("exit %d: %s", r.Code, strings.TrimSpace(firstNonEmpty(r.Stderr, r.Stdout))))
+			}
+			if s.Show && sr.Output != "" {
+				e.emit(Event{Kind: "output", Step: s.ID, Text: sr.Output})
 			}
 		}
 		if s.Verify != "" {
