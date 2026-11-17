@@ -589,7 +589,7 @@ func (a *App) emitState(s *session) {
 
 func (a *App) refreshEnv(ctx context.Context, s *session, c *sshx.Client) {
 	a.mu.Lock()
-	fresh := s.env != nil && time.Since(s.env.CheckedAt) < 24*time.Hour
+	fresh := s.env != nil && time.Since(s.env.CheckedAt) < time.Hour
 	a.mu.Unlock()
 	if fresh {
 		return

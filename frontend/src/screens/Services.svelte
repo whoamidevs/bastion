@@ -44,8 +44,10 @@
               {/each}
             </tbody>
           </table>
+        {:else if server.Env?.Docker}
+          <p class="muted">Docker установлен и работает, контейнеров пока нет.</p>
         {:else}
-          <p class="muted">Docker не установлен или контейнеров нет.</p>
+          <p class="muted">Docker не установлен. Поставить его можно во вкладке «Плагины».</p>
         {/if}
       </div>
     </div>

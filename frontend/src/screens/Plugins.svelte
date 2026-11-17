@@ -14,6 +14,7 @@
   async function load() {
     busy = true;
     try {
+      await api.RefreshEnv(server.ID).catch(() => {}); // what is installed may have just changed
       plugins = ((await api.Plugins(server.ID)) as any) ?? [];
       loaded = true;
     } catch (e) {

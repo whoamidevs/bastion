@@ -66,6 +66,8 @@ export function Plugins(arg1:string):Promise<Array<desktop.PluginView>>;
 
 export function ReadFile(arg1:string,arg2:string):Promise<desktop.FileContent>;
 
+export function RefreshEnv(arg1:string):Promise<void>;
+
 export function RefreshRoute(arg1:string):Promise<void>;
 
 export function RenamePath(arg1:string,arg2:string,arg3:string):Promise<void>;

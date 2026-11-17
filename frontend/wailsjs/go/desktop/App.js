@@ -118,6 +118,10 @@ export function ReadFile(arg1, arg2) {
   return window['go']['desktop']['App']['ReadFile'](arg1, arg2);
 }
 
+export function RefreshEnv(arg1) {
+  return window['go']['desktop']['App']['RefreshEnv'](arg1);
+}
+
 export function RefreshRoute(arg1) {
   return window['go']['desktop']['App']['RefreshRoute'](arg1);
 }

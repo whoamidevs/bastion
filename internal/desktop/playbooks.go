@@ -318,6 +318,9 @@ func (a *App) Apply(serverID, playbookID string, vars map[string]string) (RunVie
 	a.mu.Unlock()
 	if run.Confirmed {
 		_ = a.journal.Append(journal.Entry{Server: s.server.Name, ServerID: s.server.ID, Playbook: p.ID, RunID: run.ID, Event: "confirm", Detail: "non-danger"})
+		// The server changed (packages, services): re-detect what is installed so
+		// the overview, services and plugin status reflect it at once.
+		go a.refreshEnvForce(serverID)
 	}
 	return a.runView(rs, nil), nil
 }
@@ -468,6 +471,15 @@ func (a *App) ResolvePending(serverID, runID string, rollback bool) error {
 		ev = "rollback"
 	}
 	_ = a.journal.Append(journal.Entry{Server: c.Server.Name, ServerID: serverID, RunID: runID, Event: ev, Detail: "незавершённый прогон, вручную", Route: c.Route.String()})
+	return nil
+}
+
+// RefreshEnv re-detects what is installed on the server (bound for the UI).
+func (a *App) RefreshEnv(serverID string) error {
+	if _, err := a.client(serverID); err != nil {
+		return err
+	}
+	a.refreshEnvForce(serverID)
 	return nil
 }
 
