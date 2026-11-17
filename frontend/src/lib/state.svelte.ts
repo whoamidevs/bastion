@@ -13,7 +13,7 @@ export type Toast = { id: number; kind: 'info' | 'ok' | 'warn' | 'error'; text: 
 export type StageEvent = { id: string; stage: string; detail?: string; at: number };
 
 export type View = 'welcome' | 'server' | 'settings';
-export type Tab = 'overview' | 'stats' | 'security' | 'services' | 'logs' | 'playbooks' | 'files' | 'terminal' | 'journal';
+export type Tab = 'overview' | 'stats' | 'security' | 'services' | 'logs' | 'playbooks' | 'plugins' | 'files' | 'terminal' | 'journal';
 
 export const app = $state({
   ready: false,

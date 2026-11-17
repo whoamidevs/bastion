@@ -110,6 +110,10 @@ export function Playbooks(arg1) {
   return window['go']['desktop']['App']['Playbooks'](arg1);
 }
 
+export function Plugins(arg1) {
+  return window['go']['desktop']['App']['Plugins'](arg1);
+}
+
 export function ReadFile(arg1, arg2) {
   return window['go']['desktop']['App']['ReadFile'](arg1, arg2);
 }

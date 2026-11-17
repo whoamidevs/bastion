@@ -31,6 +31,7 @@
   const grouped = $derived.by(() => {
     const g = new Map<string, desktop.PlaybookView[]>();
     for (const p of items) {
+      if (p.category === 'plugin-remove') continue; // reachable from the Plugins tab only
       if (!g.has(p.category)) g.set(p.category, []);
       g.get(p.category)!.push(p);
     }

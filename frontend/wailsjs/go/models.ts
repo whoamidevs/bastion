@@ -388,6 +388,28 @@ export namespace desktop {
 		    return a;
 		}
 	}
+	export class PluginView {
+	    id: string;
+	    title: string;
+	    description: string;
+	    remove_id?: string;
+	    installed?: boolean;
+	    danger: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PluginView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.description = source["description"];
+	        this.remove_id = source["remove_id"];
+	        this.installed = source["installed"];
+	        this.danger = source["danger"];
+	    }
+	}
 	export class ReportResult {
 	    markdown: string;
 	    json: string;

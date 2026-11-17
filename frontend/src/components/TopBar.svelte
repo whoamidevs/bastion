@@ -15,6 +15,7 @@
     { id: 'services', label: 'Сервисы' },
     { id: 'logs', label: 'Логи' },
     { id: 'playbooks', label: 'Плейбуки' },
+    { id: 'plugins', label: 'Плагины' },
     { id: 'files', label: 'Файлы' },
     { id: 'terminal', label: 'Терминал' },
     { id: 'journal', label: 'Журнал' },

@@ -52,3 +52,30 @@ func TestPausingPrompterSuspendsDeadline(t *testing.T) {
 		t.Fatal("expected timeout after prompt returned")
 	}
 }
+
+// A dead link must notify the owner even when the owner's handler closes the
+// client again (that used to deadlock inside sync.Once).
+func TestMarkDeadNotifiesOnceAndSurvivesCloseInHandler(t *testing.T) {
+	c := &Client{closed: make(chan struct{})}
+	calls := 0
+	c.OnDead = func(err error) {
+		calls++
+		_ = c.closeForTest()
+	}
+	done := make(chan struct{})
+	go func() { c.markDead(context.Canceled); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("markDead deadlocked")
+	}
+	c.markDead(context.Canceled)
+	if calls != 1 {
+		t.Fatalf("OnDead called %d times, want 1", calls)
+	}
+}
+
+func (c *Client) closeForTest() error {
+	c.once.Do(func() { close(c.closed) })
+	return nil
+}

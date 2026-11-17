@@ -11,7 +11,7 @@
   let result = $state<desktop.Assessment | null>(null);
   let busy = $state(false);
   let selected = $state<security.Finding | null>(null);
-  let filter = $state<'all' | 'fail' | 'warn' | 'pass' | 'info'>('all');
+  let filter = $state<'all' | 'todo' | 'done' | 'info'>('todo');
 
   $effect(() => {
     void (async () => {
@@ -45,12 +45,19 @@
     }
   }
 
+  const counts = $derived.by(() => {
+    const all = result?.findings ?? [];
+    return {
+      todo: all.filter((f) => f.status === 'fail' || f.status === 'warn').length,
+      done: all.filter((f) => f.status === 'pass').length,
+      info: all.filter((f) => f.status === 'info' || f.status === 'unknown').length,
+    };
+  });
   const list = $derived((result?.findings ?? []).filter((f) => {
     if (filter === 'all') return true;
-    if (filter === 'fail') return f.status === 'fail';
-    if (filter === 'warn') return f.status === 'warn' || f.status === 'unknown';
-    if (filter === 'pass') return f.status === 'pass';
-    return f.status === 'info';
+    if (filter === 'todo') return f.status === 'fail' || f.status === 'warn';
+    if (filter === 'done') return f.status === 'pass';
+    return f.status === 'info' || f.status === 'unknown';
   }));
 
   const cats = $derived(Object.entries(result?.score.by_category ?? {}).sort((a, b) => a[1] - b[1]));
@@ -100,7 +107,7 @@
 
     <section class="main">
       <div class="filters">
-        {#each [['all', 'все'], ['fail', 'провалено'], ['warn', 'внимание'], ['pass', 'пройдено'], ['info', 'инфо']] as [k, label]}
+        {#each [['todo', `Нужно сделать · ${counts.todo}`], ['done', `Уже сделано · ${counts.done}`], ['info', `Справочно · ${counts.info}`], ['all', 'Все']] as [k, label]}
           <button class="chip" class:active={filter === k} onclick={() => (filter = k as typeof filter)}>{label}</button>
         {/each}
         <span class="muted small" style="margin-left:auto">{list.length} из {result.findings.length}</span>

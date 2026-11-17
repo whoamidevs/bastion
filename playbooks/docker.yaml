@@ -1,0 +1,33 @@
+id: docker
+title: Docker
+description: >
+  Ставит Docker из репозитория дистрибутива (docker.io на Ubuntu/Debian),
+  включает службу и даёт пользователю сессии право запускать контейнеры.
+  После установки вкладка «Сервисы» показывает контейнеры.
+version: "1.0"
+category: plugin
+danger: false
+requires: [root]
+status: command -v docker >/dev/null && systemctl is-active --quiet docker
+steps:
+  - id: install
+    name: Установить пакет docker
+    check: command -v docker >/dev/null
+    apply: |
+      if command -v apt-get >/dev/null; then export DEBIAN_FRONTEND=noninteractive; apt-get install -y -q docker.io || { apt-get update -q >/dev/null && apt-get install -y -q docker.io; };
+      elif command -v dnf >/dev/null; then dnf install -y -q docker || dnf install -y -q moby-engine;
+      elif command -v apk >/dev/null; then apk add -q docker;
+      else echo 'no supported package manager' >&2; exit 1; fi
+  - id: enable
+    name: Включить и запустить службу docker
+    check: systemctl is-active --quiet docker
+    apply: systemctl enable --now docker 2>/dev/null || (rc-update add docker default && rc-service docker start)
+  - id: group
+    name: Добавить {{.user}} в группу docker
+    when: '{{if ne .user "root"}}true{{end}}'
+    check: id -nG {{.user | quote}} | tr ' ' '\n' | grep -qx docker
+    apply: usermod -aG docker {{.user | quote}}
+  - id: verify
+    name: Проверить, что docker отвечает
+    show: true
+    apply: docker version --format 'Docker {{"{{"}}.Server.Version{{"}}"}} работает'

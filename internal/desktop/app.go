@@ -462,6 +462,7 @@ func (a *App) Connect(id string) error {
 		s.client, s.state, s.err, s.connected = c, "online", "", time.Now()
 		s.collector.Reset()
 		a.mu.Unlock()
+		c.OnDead = func(err error) { a.onDead(id, c, err) }
 		_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: sv.ID, Event: "connect", Detail: "auth=" + c.AuthMethod, Route: rt.String()})
 		a.emitState(s)
 		go a.collectRoute(ctx, s, c)
@@ -479,6 +480,70 @@ func checkTorSocks(addr string) error {
 	}
 	c.Close()
 	return nil
+}
+
+// onDead reacts to a connection that died underneath us (laptop sleep, network
+// change, Tor circuit dropped): the card goes to "связь потеряна" at once and a
+// reconnect is attempted a few times. If the server asks for a code or a
+// password, the usual prompt appears.
+func (a *App) onDead(id string, c *sshx.Client, cause error) {
+	a.mu.Lock()
+	s := a.sess(id)
+	if s == nil || s.client != c {
+		a.mu.Unlock()
+		return
+	}
+	a.disconnectLocked(s)
+	s.state = "offline"
+	s.err = "Связь с сервером потеряна (сон компьютера, смена сети или оборванная цепочка Tor). Подключаюсь заново…"
+	a.mu.Unlock()
+	a.emitState(s)
+	_ = a.journal.Append(journal.Entry{Server: s.server.Name, ServerID: id, Event: "connect", Detail: "связь потеряна: " + cause.Error()})
+	// A server that asks for a code or a password gets ONE attempt: every attempt
+	// opens a prompt, and an unanswered prompt dies at the server's LoginGraceTime.
+	delays := []time.Duration{3 * time.Second, 8 * time.Second, 20 * time.Second}
+	interactive := c.AuthMethod == "keyboard-interactive" || c.AuthMethod == "password"
+	if interactive {
+		delays = delays[:1]
+	}
+	go func() {
+		for i, delay := range delays {
+			time.Sleep(delay)
+			a.mu.Lock()
+			st := s.state
+			a.mu.Unlock()
+			if st == "online" || st == "connecting" {
+				return
+			}
+			if st != "offline" { // the user disconnected or deleted the server meanwhile
+				return
+			}
+			_ = a.Connect(id)
+			for j := 0; j < 120; j++ { // wait for this attempt to settle (up to 60 s)
+				time.Sleep(500 * time.Millisecond)
+				a.mu.Lock()
+				st = s.state
+				a.mu.Unlock()
+				if st != "connecting" {
+					break
+				}
+			}
+			if st == "online" {
+				return
+			}
+			a.mu.Lock()
+			s.state = "offline"
+			if i == len(delays)-1 {
+				if interactive {
+					s.err = "Связь потеряна. Нажмите «Подключить» и введите код из приложения в течение 30 секунд: сервер закрывает соединение, если ждёт дольше."
+				} else {
+					s.err = "Связь потеряна, переподключиться не удалось: " + s.err
+				}
+			}
+			a.mu.Unlock()
+			a.emitState(s)
+		}
+	}()
 }
 
 // Disconnect closes the session.

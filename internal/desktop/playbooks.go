@@ -70,6 +70,62 @@ func (a *App) Playbooks(serverID string) []PlaybookView {
 	return out
 }
 
+// PluginView is a plugin playbook with its install status on a server.
+type PluginView struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	RemoveID    string `json:"remove_id,omitempty"`
+	Installed   *bool  `json:"installed,omitempty"` // nil when not connected / unknown
+	Danger      bool   `json:"danger"`
+}
+
+// Plugins lists category "plugin" playbooks and checks their status with ONE
+// remote command (every status check in a single shell script).
+func (a *App) Plugins(serverID string) ([]PluginView, error) {
+	var out []PluginView
+	removes := map[string]string{}
+	for _, p := range a.catalog.List() {
+		if p.Category == "plugin-remove" && p.Plugin != "" {
+			removes[p.Plugin] = p.ID
+		}
+	}
+	var script strings.Builder
+	for _, p := range a.catalog.List() {
+		if p.Category != "plugin" {
+			continue
+		}
+		v := PluginView{ID: p.ID, Title: p.Title, Description: p.Description, RemoveID: removes[p.ID], Danger: p.Danger}
+		out = append(out, v)
+		if p.Status != "" {
+			script.WriteString("if ( " + p.Status + " ) >/dev/null 2>&1; then echo " + p.ID + "=1; else echo " + p.ID + "=0; fi\n")
+		}
+	}
+	c, err := a.client(serverID)
+	if err != nil || script.Len() == 0 {
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	r, err := c.Run(ctx, script.String())
+	if err != nil {
+		return out, nil
+	}
+	status := map[string]bool{}
+	for _, line := range strings.Split(r.Stdout, "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			status[k] = v == "1"
+		}
+	}
+	for i := range out {
+		if v, ok := status[out[i].ID]; ok {
+			b := v
+			out[i].Installed = &b
+		}
+	}
+	return out, nil
+}
+
 // PlaybookSource returns the YAML text.
 func (a *App) PlaybookSource(id string) (string, error) {
 	p, ok := a.catalog.Get(id)

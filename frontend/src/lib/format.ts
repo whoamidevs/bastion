@@ -197,6 +197,8 @@ export const categoryTitle: Record<string, string> = {
   users: 'Пользователи',
   system: 'Система',
   network: 'Сеть',
+  plugin: 'Плагины',
+  'plugin-remove': 'Удаление плагинов',
 };
 
 export const severityTitle: Record<string, string> = {

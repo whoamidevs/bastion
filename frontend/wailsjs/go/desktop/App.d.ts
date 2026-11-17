@@ -62,6 +62,8 @@ export function PlaybookSource(arg1:string):Promise<string>;
 
 export function Playbooks(arg1:string):Promise<Array<desktop.PlaybookView>>;
 
+export function Plugins(arg1:string):Promise<Array<desktop.PluginView>>;
+
 export function ReadFile(arg1:string,arg2:string):Promise<desktop.FileContent>;
 
 export function RefreshRoute(arg1:string):Promise<void>;

@@ -39,7 +39,11 @@ type Playbook struct {
 	// Vars are defaults the user may override.
 	Vars map[string]string `yaml:"vars,omitempty"`
 	// When is a template condition; the playbook is skipped unless it renders "true".
-	When         string `yaml:"when,omitempty"`
+	When string `yaml:"when,omitempty"`
+	// Status (plugins): a command that exits 0 when the plugin is installed.
+	Status string `yaml:"status,omitempty"`
+	// Plugin (category plugin-remove): id of the plugin this playbook removes.
+	Plugin       string `yaml:"plugin,omitempty"`
 	Steps        []Step `yaml:"steps"`
 	AfterConfirm []Step `yaml:"after_confirm,omitempty"`
 	// Builtin is set for embedded playbooks.

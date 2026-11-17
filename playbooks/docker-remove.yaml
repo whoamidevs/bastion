@@ -1,0 +1,23 @@
+id: docker-remove
+title: Удалить Docker
+description: >
+  Останавливает службу и удаляет пакет Docker. Образы и тома в /var/lib/docker
+  остаются на диске: удалите их вручную, если они больше не нужны.
+version: "1.0"
+category: plugin-remove
+plugin: docker
+danger: false
+requires: [root]
+steps:
+  - id: stop
+    name: Остановить и выключить службу docker
+    check: '! systemctl is-active --quiet docker'
+    apply: systemctl disable --now docker 2>/dev/null; systemctl disable --now docker.socket 2>/dev/null; true
+  - id: remove
+    name: Удалить пакет docker
+    check: '! command -v docker >/dev/null'
+    apply: |
+      if command -v apt-get >/dev/null; then export DEBIAN_FRONTEND=noninteractive; apt-get remove -y -q docker.io containerd runc; apt-get autoremove -y -q;
+      elif command -v dnf >/dev/null; then dnf remove -y -q docker moby-engine;
+      elif command -v apk >/dev/null; then apk del -q docker;
+      fi

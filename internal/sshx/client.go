@@ -58,6 +58,11 @@ type Client struct {
 	AuthMethod  string
 	ConnectedAt time.Time
 	jumps       []*ssh.Client
+	// OnDead is called once when the connection is found dead (keepalive failed
+	// or timed out, e.g. after the laptop slept).
+	OnDead func(err error)
+	closed chan struct{}
+	once   sync.Once
 }
 
 // Result is the outcome of one remote command.
@@ -143,7 +148,9 @@ func Connect(ctx context.Context, sv inventory.Server, cfg Config) (*Client, err
 	if *used != "" {
 		method = *used // the method the server actually accepted, not the first configured one
 	}
-	return &Client{Client: c, Server: sv, Route: cfg.Route, Fingerprint: fp, AuthMethod: method, ConnectedAt: time.Now(), jumps: jumps}, nil
+	cl := &Client{Client: c, Server: sv, Route: cfg.Route, Fingerprint: fp, AuthMethod: method, ConnectedAt: time.Now(), jumps: jumps, closed: make(chan struct{})}
+	go cl.keepalive(15*time.Second, 12*time.Second)
+	return cl, nil
 }
 
 // sshDialer turns an *ssh.Client into a ContextDialer (for jump hosts).
@@ -205,18 +212,57 @@ func dialSSH(ctx context.Context, d transport.ContextDialer, addr, user string, 
 	}
 	_ = raw.SetDeadline(time.Time{})
 	c := ssh.NewClient(conn, chans, reqs)
-	// keepalive for slow Tor routes
-	go keepalive(c, 20*time.Second)
 	return c, seenFP, nil
 }
 
-func keepalive(c *ssh.Client, every time.Duration) {
+// keepalive pings the server every `every`; a ping that errors or gets no reply
+// within `wait` means the link is dead (typical after sleep: the socket stays
+// open locally while the far side is gone), so the client is closed and OnDead
+// fires. Without the timeout SendRequest would block forever.
+func (c *Client) keepalive(every, wait time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
-	for range t.C {
-		if _, _, err := c.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+	for {
+		select {
+		case <-c.closed:
+			return
+		case <-t.C:
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, _, err := c.Client.SendRequest("keepalive@openssh.com", true, nil)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err != nil {
+				c.markDead(err)
+				return
+			}
+		case <-time.After(wait):
+			c.markDead(errors.New("сервер не ответил на keepalive"))
+			return
+		case <-c.closed:
 			return
 		}
+	}
+}
+
+// markDead closes the connection and notifies the owner exactly once.
+func (c *Client) markDead(err error) {
+	first := false
+	c.once.Do(func() {
+		close(c.closed)
+		if c.Client != nil {
+			_ = c.Client.Close()
+		}
+		closeAll(c.jumps)
+		first = true
+	})
+	// Notify OUTSIDE once.Do: the owner's handler calls Close(), and a nested
+	// once.Do on the same Once would deadlock.
+	if first && c.OnDead != nil {
+		c.OnDead(err)
 	}
 }
 
@@ -426,8 +472,14 @@ func closeAll(cs []*ssh.Client) {
 
 // Close shuts the target session and every jump behind it.
 func (c *Client) Close() error {
-	err := c.Client.Close()
-	closeAll(c.jumps)
+	var err error
+	c.once.Do(func() {
+		close(c.closed)
+		if c.Client != nil {
+			err = c.Client.Close()
+		}
+		closeAll(c.jumps)
+	})
 	return err
 }
 
