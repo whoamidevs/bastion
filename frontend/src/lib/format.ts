@@ -160,6 +160,8 @@ export function eventLabel(ev: string): string {
       return 'откат';
     case 'fail':
       return 'ошибка';
+    case 'file':
+      return 'файлы';
     default:
       return ev;
   }

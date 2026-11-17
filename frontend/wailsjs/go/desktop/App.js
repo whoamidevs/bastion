@@ -26,6 +26,10 @@ export function Connect(arg1) {
   return window['go']['desktop']['App']['Connect'](arg1);
 }
 
+export function DeletePath(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['DeletePath'](arg1, arg2, arg3);
+}
+
 export function DeleteRoute(arg1) {
   return window['go']['desktop']['App']['DeleteRoute'](arg1);
 }
@@ -44,6 +48,10 @@ export function DiagnoseView(arg1) {
 
 export function Disconnect(arg1) {
   return window['go']['desktop']['App']['Disconnect'](arg1);
+}
+
+export function DownloadFile(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['DownloadFile'](arg1, arg2, arg3);
 }
 
 export function History(arg1) {
@@ -66,8 +74,16 @@ export function LastAssessment(arg1) {
   return window['go']['desktop']['App']['LastAssessment'](arg1);
 }
 
+export function ListDir(arg1, arg2) {
+  return window['go']['desktop']['App']['ListDir'](arg1, arg2);
+}
+
 export function Logs(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['Logs'](arg1, arg2, arg3);
+}
+
+export function MakeDir(arg1, arg2) {
+  return window['go']['desktop']['App']['MakeDir'](arg1, arg2);
 }
 
 export function OpenPath(arg1) {
@@ -94,8 +110,16 @@ export function Playbooks(arg1) {
   return window['go']['desktop']['App']['Playbooks'](arg1);
 }
 
+export function ReadFile(arg1, arg2) {
+  return window['go']['desktop']['App']['ReadFile'](arg1, arg2);
+}
+
 export function RefreshRoute(arg1) {
   return window['go']['desktop']['App']['RefreshRoute'](arg1);
+}
+
+export function RenamePath(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['RenamePath'](arg1, arg2, arg3);
 }
 
 export function ResolvePending(arg1, arg2, arg3) {
@@ -144,4 +168,12 @@ export function ShellResize(arg1, arg2, arg3) {
 
 export function ToggleFavorite(arg1) {
   return window['go']['desktop']['App']['ToggleFavorite'](arg1);
+}
+
+export function UploadFile(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['UploadFile'](arg1, arg2, arg3);
+}
+
+export function WriteFile(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['WriteFile'](arg1, arg2, arg3);
 }

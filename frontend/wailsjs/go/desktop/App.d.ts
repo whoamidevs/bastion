@@ -20,6 +20,8 @@ export function ConfirmRun(arg1:string):Promise<desktop.RunView>;
 
 export function Connect(arg1:string):Promise<void>;
 
+export function DeletePath(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
 export function DeleteRoute(arg1:string):Promise<void>;
 
 export function DeleteServer(arg1:string):Promise<void>;
@@ -29,6 +31,8 @@ export function Diagnose(arg1:inventory.Server):Promise<Array<transport.Step>>;
 export function DiagnoseView(arg1:inventory.Server):Promise<Array<desktop.DiagnoseStep>>;
 
 export function Disconnect(arg1:string):Promise<void>;
+
+export function DownloadFile(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function History(arg1:string):Promise<stats.History>;
 
@@ -40,7 +44,11 @@ export function Journal(arg1:string,arg2:number):Promise<Array<journal.Entry>>;
 
 export function LastAssessment(arg1:string):Promise<desktop.Assessment>;
 
+export function ListDir(arg1:string,arg2:string):Promise<desktop.DirListing>;
+
 export function Logs(arg1:string,arg2:string,arg3:number):Promise<string>;
+
+export function MakeDir(arg1:string,arg2:string):Promise<void>;
 
 export function OpenPath(arg1:string):Promise<void>;
 
@@ -54,7 +62,11 @@ export function PlaybookSource(arg1:string):Promise<string>;
 
 export function Playbooks(arg1:string):Promise<Array<desktop.PlaybookView>>;
 
+export function ReadFile(arg1:string,arg2:string):Promise<desktop.FileContent>;
+
 export function RefreshRoute(arg1:string):Promise<void>;
+
+export function RenamePath(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function ResolvePending(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
@@ -79,3 +91,7 @@ export function ShellInput(arg1:string,arg2:string):Promise<void>;
 export function ShellResize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function ToggleFavorite(arg1:string):Promise<void>;
+
+export function UploadFile(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function WriteFile(arg1:string,arg2:string,arg3:string):Promise<void>;

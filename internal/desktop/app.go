@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/pkg/sftp"
 	"net"
 	"os"
 	"path/filepath"
@@ -67,6 +68,7 @@ type session struct {
 	ctx       context.Context
 	connected time.Time
 	routeInfo *RouteInfo
+	sftp      *sftp.Client
 }
 
 type runState struct {
@@ -494,6 +496,10 @@ func (a *App) Disconnect(id string) {
 func (a *App) disconnectLocked(s *session) {
 	if s.cancel != nil {
 		s.cancel()
+	}
+	if s.sftp != nil {
+		s.sftp.Close()
+		s.sftp = nil
 	}
 	if s.client != nil {
 		s.client.Close()

@@ -13,6 +13,7 @@
   import Logs from './screens/Logs.svelte';
   import Playbooks from './screens/Playbooks.svelte';
   import Terminal from './screens/Terminal.svelte';
+  import Files from './screens/Files.svelte';
   import JournalView from './screens/JournalView.svelte';
   import { app, selectedServer } from './lib/state.svelte';
 
@@ -37,6 +38,7 @@
           {:else if app.tab === 'services'}<Services {server} />
           {:else if app.tab === 'logs'}<Logs {server} />
           {:else if app.tab === 'playbooks'}<Playbooks {server} />
+          {:else if app.tab === 'files'}<Files {server} />
           {:else if app.tab === 'terminal'}<Terminal {server} />
           {:else if app.tab === 'journal'}<JournalView {server} />
           {/if}
