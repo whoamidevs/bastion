@@ -5,12 +5,25 @@
   import { api } from '../lib/events';
   import { statusGlyph, minutes } from '../lib/format';
   import Diff from '../components/Diff.svelte';
+  import Explain from '../components/Explain.svelte';
   import Modal from '../components/Modal.svelte';
   import Waiting from '../components/Waiting.svelte';
   import { onDestroy } from 'svelte';
   import { Play, ShieldAlert, RotateCcw, CheckCircle2, FileCode2, Eye, EyeOff } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
+
+  // Plain words for playbook preconditions (playbook.Requires).
+  function requireTitle(r: string): string {
+    return (
+      {
+        root: 'права администратора (root или sudo)',
+        key_login: 'вход по ключу, а не по паролю',
+        systemd: 'система со службами systemd (обычные Ubuntu и Debian)',
+        firewall_known: 'понятный Bastion фаервол',
+      } as Record<string, string>
+    )[r] ?? r;
+  }
 
   type Stage = 'list' | 'planning' | 'plan' | 'applying' | 'await' | 'confirming' | 'done';
   let items = $state<desktop.PlaybookView[]>([]);
@@ -48,7 +61,7 @@
   }
   const formInvalid = $derived(fields.some((f) => fieldError(f) !== ''));
 
-  const catTitle: Record<string, string> = { ssh: 'SSH', firewall: 'Фаервол', bruteforce: 'Защита от брутфорса', updates: 'Обновления', users: 'Пользователи', system: 'Система', plugin: 'Плагины' };
+  const catTitle: Record<string, string> = { ssh: 'SSH', firewall: 'Фаервол', bruteforce: 'Защита от подбора паролей', updates: 'Обновления', users: 'Пользователи', system: 'Система', plugin: 'Плагины' };
   const grouped = $derived.by(() => {
     const g = new Map<string, desktop.PlaybookView[]>();
     for (const p of items) {
@@ -234,7 +247,25 @@
         </div>
         <button class="btn ghost sm" onclick={showSource}><FileCode2 size={13} /> YAML</button>
       </div>
-      <p class="desc">{current.description}</p>
+      {@const ex = current.explain}
+      {#if ex?.what}
+        <div class="card explain-card">
+          <Explain
+            items={[
+              { tone: 'what', label: 'Что это', text: ex.what },
+              { tone: 'why', label: 'Зачем', text: ex.why },
+              { tone: 'changes', label: 'Что поменяется для вас', text: ex.changes },
+              { tone: 'risk', label: 'Что может пойти не так', text: ex.risk },
+            ]}
+          />
+          <details class="tech">
+            <summary>Технические подробности</summary>
+            <p class="desc selectable">{current.description}</p>
+          </details>
+        </div>
+      {:else}
+        <p class="desc">{current.description}</p>
+      {/if}
 
       {#if source}
         <pre class="src selectable">{source}</pre>
@@ -277,7 +308,7 @@
             <ol class="steps">
               {#each current.steps as s}<li class:bad={s.danger}>{s.name}{#if s.stage}<span class="muted small"> · покажу, что изменится в файле</span>{/if}</li>{/each}
             </ol>
-            {#if current.requires?.length}<p class="muted small" style="margin-top:8px">требует: {current.requires.join(', ')}</p>{/if}
+            {#if current.requires?.length}<p class="muted small" style="margin-top:8px">Нужно заранее: {current.requires.map(requireTitle).join('; ')}</p>{/if}
             {#if current.files?.length}<p class="muted small mono">{current.files.join(' · ')}</p>{/if}
           </div>
         </div>
@@ -470,6 +501,23 @@
     align-items: baseline;
     gap: 8px;
     margin-bottom: 6px;
+  }
+  .explain-card {
+    margin-top: 12px;
+    max-width: 900px;
+  }
+  .tech {
+    margin-top: 14px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  .tech summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--text-3);
+  }
+  .tech summary:hover {
+    color: var(--text-2);
   }
   .desc {
     color: var(--text-2);

@@ -21,6 +21,7 @@ type PlaybookView struct {
 	ID          string               `json:"id"`
 	Title       string               `json:"title"`
 	Description string               `json:"description"`
+	Explain     playbook.Explain     `json:"explain"`
 	Version     string               `json:"version"`
 	Category    string               `json:"category"`
 	Distros     []string             `json:"distros"`
@@ -60,7 +61,7 @@ func (a *App) Playbooks(serverID string) []PlaybookView {
 	for _, p := range a.catalog.List() {
 		f := facts
 		f.Vars = p.Vars // default variables, so {{.vars.x}} in names renders
-		v := PlaybookView{ID: p.ID, Title: p.Title, Description: playbook.RenderText(f, p.Description), Version: p.Version, Category: p.Category, Distros: p.Distros,
+		v := PlaybookView{ID: p.ID, Title: p.Title, Description: playbook.RenderText(f, p.Description), Explain: p.Explain.Render(f), Version: p.Version, Category: p.Category, Distros: p.Distros,
 			Danger: p.Danger, Requires: p.Requires, Files: p.Files, Vars: p.Vars, Form: p.Form, Builtin: p.Builtin, Source: p.Source,
 			Applicable: distro == "" || p.AppliesTo(distro)}
 		for _, s := range p.Steps {
@@ -73,12 +74,13 @@ func (a *App) Playbooks(serverID string) []PlaybookView {
 
 // PluginView is a plugin playbook with its install status on a server.
 type PluginView struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	RemoveID    string `json:"remove_id,omitempty"`
-	Installed   *bool  `json:"installed,omitempty"` // nil when not connected / unknown
-	Danger      bool   `json:"danger"`
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Description string           `json:"description"`
+	Explain     playbook.Explain `json:"explain"`
+	RemoveID    string           `json:"remove_id,omitempty"`
+	Installed   *bool            `json:"installed,omitempty"` // nil when not connected / unknown
+	Danger      bool             `json:"danger"`
 }
 
 // Plugins lists category "plugin" playbooks and checks their status with ONE
@@ -96,7 +98,7 @@ func (a *App) Plugins(serverID string) ([]PluginView, error) {
 		if p.Category != "plugin" {
 			continue
 		}
-		v := PluginView{ID: p.ID, Title: p.Title, Description: p.Description, RemoveID: removes[p.ID], Danger: p.Danger}
+		v := PluginView{ID: p.ID, Title: p.Title, Description: p.Description, Explain: p.Explain.Render(playbook.Facts{Vars: p.Vars}), RemoveID: removes[p.ID], Danger: p.Danger}
 		out = append(out, v)
 		if p.Status != "" {
 			script.WriteString("if ( " + p.Status + " ) >/dev/null 2>&1; then echo " + p.ID + "=1; else echo " + p.ID + "=0; fi\n")

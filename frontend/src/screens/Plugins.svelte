@@ -6,7 +6,7 @@
   import { Puzzle, RefreshCw, Download, Trash2, CheckCircle2 } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
-  type Plugin = { id: string; title: string; description: string; remove_id?: string; installed?: boolean | null; danger: boolean };
+  type Plugin = { id: string; title: string; description: string; explain?: { what?: string; why?: string }; remove_id?: string; installed?: boolean | null; danger: boolean };
   let plugins = $state<Plugin[]>([]);
   let busy = $state(false);
   let loaded = $state(false);
@@ -54,7 +54,8 @@
           {:else if p.installed === false}<span class="pill dim">не установлен</span>
           {:else}<span class="pill dim">статус неизвестен</span>{/if}
         </div>
-        <p class="muted desc">{p.description}</p>
+        <p class="muted desc">{p.explain?.what || p.description}</p>
+        {#if p.explain?.why}<p class="desc why">{p.explain.why}</p>{/if}
         <div class="actions">
           {#if p.installed}
             <button class="btn sm" onclick={() => run(p.id)}><Download size={13} /> Переустановить / обновить настройки</button>
@@ -94,6 +95,13 @@
   .desc {
     margin: 10px 0 12px;
     font-size: 12.5px;
+  }
+  .desc:has(+ .why) {
+    margin-bottom: 6px;
+  }
+  .why {
+    margin-top: 0;
+    color: var(--text-2);
   }
   .actions {
     display: flex;

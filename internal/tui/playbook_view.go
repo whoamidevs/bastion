@@ -429,7 +429,17 @@ func (v *playbookView) viewList(w, h int) string {
 		if p.Danger {
 			r.WriteString(ui.Badge("‼ опасное изменение — со сторожевым таймером", ui.ColRose, ui.ColRoseLo) + "\n")
 		}
-		r.WriteString("\n" + lipgloss.NewStyle().Width(rightW).Render(strings.TrimSpace(p.Description)) + "\n\n")
+		body := lipgloss.NewStyle().Width(rightW)
+		if e := p.Explain.Render(playbook.Facts{Vars: p.Vars}); !e.Empty() {
+			r.WriteString("\n")
+			for _, it := range [][2]string{{"Что это", e.What}, {"Зачем", e.Why}, {"Что поменяется", e.Changes}, {"Риски", e.Risk}} {
+				if t := strings.TrimSpace(it[1]); t != "" {
+					r.WriteString(ui.Label.Render(it[0]) + "\n" + body.Render(t) + "\n\n")
+				}
+			}
+		} else {
+			r.WriteString("\n" + body.Render(strings.TrimSpace(p.Description)) + "\n\n")
+		}
 		if len(p.Requires) > 0 {
 			r.WriteString(ui.Label.Render("Требует") + strings.Join(p.Requires, ", ") + "\n")
 		}
@@ -474,7 +484,7 @@ func catTitle(c string) string {
 	case "firewall":
 		return "Фаервол"
 	case "bruteforce":
-		return "Защита от брутфорса"
+		return "Защита от подбора паролей"
 	case "updates":
 		return "Обновления"
 	case "users":

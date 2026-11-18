@@ -112,7 +112,7 @@ const (
 )
 
 // adviceNeedRoot is used as Detail for every unknown caused by missing root.
-const adviceNeedRoot = "Нужен root или NOPASSWD sudo для этой проверки."
+const adviceNeedRoot = "Для этой проверки нужны права администратора: войдите под root или пользователем с sudo без пароля."
 
 // now is overridable in tests (EOL table comparisons).
 var now = time.Now
@@ -167,7 +167,7 @@ func Evaluate(raw string, env *inventory.Environment, route inventory.Route) ([]
 			Check:    TorExitRisk,
 			Status:   StatusWarn,
 			Evidence: "fail2ban активен, маршрут через Tor",
-			Detail:   "Через Tor ваш exit-IP может попасть в бан fail2ban: он общий для многих пользователей и часто уже забанен чужими попытками брутфорса. Whitelist exit-IP не делается (GR-3).",
+			Detail:   "Адрес, с которого вы приходите через Tor, общий для многих людей и часто уже заблокирован из-за чужих попыток подбора паролей. Добавлять его в исключения Bastion не будет: это открыло бы сервер для всех пользователей Tor.",
 		}
 		if ip := f.clientIP(); ip != "" {
 			fd.Evidence += ", текущий адрес " + ip

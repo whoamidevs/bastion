@@ -77,11 +77,8 @@ func sshBool(f *facts, key, want, title string) Finding {
 }
 
 func evalPasswordAuth(f *facts) Finding {
-	fd := sshBool(f, "passwordauthentication", "no", "PasswordAuthentication")
-	if fd.Status == StatusFail {
-		fd.Detail = "Парольный вход открывает дорогу брутфорсу. Отключайте только после проверки, что вход по ключу работает (GR-1)."
-	}
-	return fd
+	// The plain-language explanation (explain.go) already says why and how.
+	return sshBool(f, "passwordauthentication", "no", "PasswordAuthentication")
 }
 
 func evalRootLogin(f *facts) Finding {
@@ -548,7 +545,7 @@ func evalFWSSHAllowed(f *facts) Finding {
 			"Текущая сессия работает, значит доступ есть по другому правилу, но после перезагрузки или очистки правил SSH может оказаться закрыт.")
 	}
 	return withDetail(warn(fmt.Sprintf("правила для порта %s нет; при включении фаервола SSH будет заблокирован", port)),
-		"Bastion добавит правило автоматически перед включением фаервола (GR-2), но лучше добавить его заранее.")
+		"Bastion сам разрешит SSH перед включением фаервола, но лучше сделать это заранее.")
 }
 
 // --------------------------------------------------------- Brute force ----
@@ -731,7 +728,7 @@ func evalSudoNopasswd(f *facts) Finding {
 	}
 	if len(hits) > 0 {
 		return withDetail(warn("NOPASSWD: ALL у "+joinMax(hits, 5)),
-			"Такой доступ приемлем, если пользователь входит только по ключу; иначе компрометация пароля даёт root.")
+			"Это допустимо, если пользователь входит только по ключу. Иначе тот, кто подберёт его пароль, сразу получит полный контроль над сервером.")
 	}
 	return pass("правил NOPASSWD: ALL для не-root нет")
 }
@@ -1003,7 +1000,7 @@ func evalListeningPublic(f *facts) Finding {
 	}
 	sort.Strings(pub)
 	return withDetail(info(fmt.Sprintf("наружу слушают %d сервисов: %s", len(pub), joinMax(pub, 8))),
-		"Каждый публичный порт — поверхность атаки. Убедитесь, что он нужен и закрыт фаерволом для посторонних.")
+		"Каждая открытая наружу программа — возможная точка входа. Убедитесь, что она действительно должна быть доступна из интернета.")
 }
 
 func shorten(s string, n int) string {

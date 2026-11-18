@@ -441,6 +441,7 @@ export namespace desktop {
 	    id: string;
 	    title: string;
 	    description: string;
+	    explain: playbook.Explain;
 	    version: string;
 	    category: string;
 	    distros: string[];
@@ -463,6 +464,7 @@ export namespace desktop {
 	        this.id = source["id"];
 	        this.title = source["title"];
 	        this.description = source["description"];
+	        this.explain = this.convertValues(source["explain"], playbook.Explain);
 	        this.version = source["version"];
 	        this.category = source["category"];
 	        this.distros = source["distros"];
@@ -499,6 +501,7 @@ export namespace desktop {
 	    id: string;
 	    title: string;
 	    description: string;
+	    explain: playbook.Explain;
 	    remove_id?: string;
 	    installed?: boolean;
 	    danger: boolean;
@@ -512,10 +515,29 @@ export namespace desktop {
 	        this.id = source["id"];
 	        this.title = source["title"];
 	        this.description = source["description"];
+	        this.explain = this.convertValues(source["explain"], playbook.Explain);
 	        this.remove_id = source["remove_id"];
 	        this.installed = source["installed"];
 	        this.danger = source["danger"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ReportResult {
 	    markdown: string;
@@ -969,6 +991,24 @@ export namespace journal {
 
 export namespace playbook {
 	
+	export class Explain {
+	    what?: string;
+	    why?: string;
+	    changes?: string;
+	    risk?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Explain(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.what = source["what"];
+	        this.why = source["why"];
+	        this.changes = source["changes"];
+	        this.risk = source["risk"];
+	    }
+	}
 	export class FileDiff {
 	    Path: string;
 	    Diff: string;
@@ -1073,6 +1113,22 @@ export namespace playbook {
 
 export namespace security {
 	
+	export class CheckExplain {
+	    what: string;
+	    why: string;
+	    how: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CheckExplain(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.what = source["what"];
+	        this.why = source["why"];
+	        this.how = source["how"];
+	    }
+	}
 	export class Check {
 	    id: string;
 	    title: string;
@@ -1081,6 +1137,7 @@ export namespace security {
 	    weight: number;
 	    fix?: string;
 	    advice: string;
+	    explain: CheckExplain;
 	
 	    static createFrom(source: any = {}) {
 	        return new Check(source);
@@ -1095,8 +1152,28 @@ export namespace security {
 	        this.weight = source["weight"];
 	        this.fix = source["fix"];
 	        this.advice = source["advice"];
+	        this.explain = this.convertValues(source["explain"], CheckExplain);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
+	
 	export class Finding {
 	    check: Check;
 	    status: string;

@@ -4,6 +4,7 @@
   import { api } from '../lib/events';
   import { categoryTitle, severityClass, severityTitle, statusGlyph, scoreColor, time } from '../lib/format';
   import ScoreRing from '../components/ScoreRing.svelte';
+  import Explain from '../components/Explain.svelte';
   import Waiting from '../components/Waiting.svelte';
   import { RefreshCw, FileText, Wrench } from 'lucide-svelte';
 
@@ -23,6 +24,41 @@
       }
     })();
   });
+
+  // Plain words for a finding's status.
+  function verdict(st: string): string {
+    switch (st) {
+      case 'pass': return 'В порядке';
+      case 'fail': return 'Не в порядке';
+      case 'warn': return 'Частично в порядке';
+      case 'info': return 'Для справки, на оценку не влияет';
+      case 'unknown': return 'Не удалось проверить';
+    }
+    return st;
+  }
+
+  function explainItems(f: security.Finding) {
+    const ex = f.check.explain;
+    const todo = f.status !== 'pass';
+    return [
+      { tone: 'what' as const, label: 'Что проверяем', text: ex?.what },
+      { tone: 'why' as const, label: todo ? 'Чем грозит' : 'Почему это важно', text: ex?.why },
+      todo
+        ? { tone: 'how' as const, label: 'Что сделать', text: ex?.how }
+        : { tone: 'ok' as const, label: 'Итог', text: 'Здесь всё в порядке, ничего делать не нужно.' },
+    ];
+  }
+
+  // Human title of the playbook that fixes a check, for the button.
+  let fixTitles = $state<Record<string, string>>({});
+  $effect(() => {
+    void api.Playbooks(server.ID).then((ps) => {
+      fixTitles = Object.fromEntries((ps ?? []).map((p) => [p.id, p.title]));
+    }).catch(() => {});
+  });
+  function fixTitle(id: string): string {
+    return fixTitles[id] ?? '';
+  }
 
   async function run() {
     busy = true;
@@ -130,19 +166,24 @@
       <aside class="card detail fade-in">
         <div class="row">
           <span class="pill {severityClass(selected.check.severity)}">{severityTitle[selected.check.severity]}</span>
-          <span class="muted mono small">{selected.check.id}</span>
+          <span class="muted small">{categoryTitle[selected.check.category] ?? selected.check.category}</span>
           <button class="btn ghost icon sm" style="margin-left:auto" onclick={() => (selected = null)}>✕</button>
         </div>
         <h2 style="margin-top:8px">{selected.check.title}</h2>
-        <dl class="kv" style="margin-top:12px;grid-template-columns:100px 1fr">
-          <dt>Статус</dt><dd class={statusGlyph(selected.status).cls}>{statusGlyph(selected.status).glyph} {selected.status}</dd>
-          {#if selected.evidence}<dt>Что видим</dt><dd class="selectable">{selected.evidence}</dd>{/if}
-          {#if selected.detail}<dt>Подробнее</dt><dd class="selectable">{selected.detail}</dd>{/if}
-          <dt>Что сделать</dt><dd class="selectable">{selected.check.advice}</dd>
-          <dt>Вес</dt><dd class="muted">−{selected.check.weight} баллов при провале</dd>
-        </dl>
+        <p class="verdict {statusGlyph(selected.status).cls}">{statusGlyph(selected.status).glyph} {verdict(selected.status)}</p>
+        <Explain compact items={explainItems(selected)} />
+        {#if selected.detail}<p class="note selectable">{selected.detail}</p>{/if}
+        <details class="tech">
+          <summary>Технические подробности</summary>
+          <dl class="kv" style="margin-top:8px;grid-template-columns:100px 1fr">
+            {#if selected.evidence}<dt>Что нашли</dt><dd class="selectable mono small">{selected.evidence}</dd>{/if}
+            <dt>Как исправить</dt><dd class="selectable">{selected.check.advice}</dd>
+            <dt>Вес</dt><dd class="muted">−{selected.check.weight} баллов, если не в порядке</dd>
+            <dt>Код</dt><dd class="muted mono small">{selected.check.id}</dd>
+          </dl>
+        </details>
         {#if selected.check.fix}
-          <button class="btn primary" style="margin-top:14px" onclick={() => fix(selected!)}><Wrench size={14} /> Исправить плейбуком «{selected.check.fix}»</button>
+          <button class="btn primary fixbtn" onclick={() => fix(selected!)}><Wrench size={14} /> Исправить{#if fixTitle(selected.check.fix)} — «{fixTitle(selected.check.fix)}»{/if}</button>
         {/if}
       </aside>
     {/if}
@@ -298,6 +339,43 @@
   .detail {
     position: sticky;
     top: 0;
+  }
+  .fixbtn {
+    margin-top: 14px;
+    width: 100%;
+    height: auto;
+    min-height: 34px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.35;
+  }
+  .verdict {
+    margin: 4px 0 14px;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .note {
+    margin-top: 12px;
+    font-size: 12.5px;
+    color: var(--text-2);
+    padding: 8px 10px;
+    border-radius: var(--radius-s);
+    background: var(--bg-2);
+  }
+  .tech {
+    margin-top: 14px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  .tech summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--text-3);
+  }
+  .tech summary:hover {
+    color: var(--text-2);
   }
   :global(.spin) {
     animation: spin 1s linear infinite;

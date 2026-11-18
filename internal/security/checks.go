@@ -32,7 +32,7 @@ func (c Category) Title() string {
 	case CatFirewall:
 		return "Фаервол"
 	case CatBruteforce:
-		return "Защита от брутфорса"
+		return "Защита от подбора паролей"
 	case CatUpdates:
 		return "Обновления"
 	case CatUsers:
@@ -114,6 +114,8 @@ type Check struct {
 	Weight   int      `json:"weight"`        // points deducted from 100 on fail (half on warn)
 	Fix      string   `json:"fix,omitempty"` // playbook id that fixes it, "" when manual
 	Advice   string   `json:"advice"`        // Russian one-liner: what to do
+	// Explain is the plain-language version (filled from explanations in init).
+	Explain CheckExplain `json:"explain"`
 }
 
 func mk(id, title string, cat Category, sev Severity, fix, advice string) Check {

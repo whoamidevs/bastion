@@ -21,8 +21,11 @@ type Playbook struct {
 	ID          string `yaml:"id"`
 	Title       string `yaml:"title"`
 	Description string `yaml:"description"`
-	Version     string `yaml:"version"`
-	Category    string `yaml:"category"` // ssh, firewall, bruteforce, updates, users, system
+	// Explain is the plain-language description for people who are not
+	// administrators: what it is, why, what changes for them, what can go wrong.
+	Explain  Explain `yaml:"explain,omitempty"`
+	Version  string  `yaml:"version"`
+	Category string  `yaml:"category"` // ssh, firewall, bruteforce, updates, users, system
 	// Distros limits applicability (os-release IDs). Empty = any.
 	Distros []string `yaml:"distros,omitempty"`
 	// Danger marks playbooks that can lock the operator out → watchdog is mandatory.
@@ -53,6 +56,23 @@ type Playbook struct {
 	// Builtin is set for embedded playbooks.
 	Builtin bool   `yaml:"-"`
 	Source  string `yaml:"-"`
+}
+
+// Explain describes a playbook in plain words. Every field is optional and may
+// use the same template variables as Description.
+type Explain struct {
+	What    string `yaml:"what,omitempty" json:"what,omitempty"`       // что это такое
+	Why     string `yaml:"why,omitempty" json:"why,omitempty"`         // зачем это нужно, от чего защищает
+	Changes string `yaml:"changes,omitempty" json:"changes,omitempty"` // что поменяется для вас
+	Risk    string `yaml:"risk,omitempty" json:"risk,omitempty"`       // что может пойти не так, когда не стоит
+}
+
+// Empty reports whether no field is filled.
+func (e Explain) Empty() bool { return e.What == "" && e.Why == "" && e.Changes == "" && e.Risk == "" }
+
+// Render fills template variables in every field.
+func (e Explain) Render(f Facts) Explain {
+	return Explain{What: RenderText(f, e.What), Why: RenderText(f, e.Why), Changes: RenderText(f, e.Changes), Risk: RenderText(f, e.Risk)}
 }
 
 // FormField is one setting in a playbook's settings form.

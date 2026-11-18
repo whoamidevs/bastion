@@ -409,3 +409,26 @@ func TestProxyPlugin(t *testing.T) {
 		t.Errorf("dante config:\n%s", out["socks-conf.apply"])
 	}
 }
+
+// Every builtin playbook explains itself in plain words, and the templates in
+// the explanation render with default variables (no leftover "{{").
+func TestBuiltinPlaybooksExplained(t *testing.T) {
+	cat, err := NewCatalog(playbooks.FS, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range cat.List() {
+		e := p.Explain.Render(Facts{Vars: p.Vars})
+		if e.What == "" || e.Changes == "" || e.Risk == "" {
+			t.Errorf("%s: explain needs what, changes and risk: %+v", p.ID, e)
+		}
+		if p.Category != "plugin-remove" && e.Why == "" {
+			t.Errorf("%s: explain.why is empty", p.ID)
+		}
+		for _, s := range []string{e.What, e.Why, e.Changes, e.Risk} {
+			if strings.Contains(s, "{{") || strings.Contains(s, "<no value>") {
+				t.Errorf("%s: unrendered template in %q", p.ID, s)
+			}
+		}
+	}
+}

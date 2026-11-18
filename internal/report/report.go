@@ -244,6 +244,9 @@ func Markdown(r Report) string {
 				fmt.Fprintf(&b, " Плейбук: `%s`.", f.Check.Fix)
 			}
 			b.WriteString("\n")
+			if e := f.Check.Explain; e.Why != "" {
+				fmt.Fprintf(&b, "   Простыми словами: %s %s\n", esc(e.Why), esc(e.How))
+			}
 		}
 		b.WriteString("\n")
 	}

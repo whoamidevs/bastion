@@ -632,7 +632,7 @@ func TestTorRule(t *testing.T) {
 	if tor == nil {
 		t.Fatal("tor exit risk finding missing on Tor route with active fail2ban")
 	}
-	if tor.Status != StatusWarn || !strings.Contains(tor.Detail, "exit-IP") || !strings.Contains(tor.Evidence, "198.51.100.9") {
+	if tor.Status != StatusWarn || !strings.Contains(tor.Detail, "Tor") || !strings.Contains(tor.Evidence, "198.51.100.9") {
 		t.Errorf("tor finding: %+v", tor)
 	}
 	if !strings.Contains(tor.Check.Advice, "jump") {
@@ -738,5 +738,20 @@ func TestSections(t *testing.T) {
 	}
 	if _, ok := s["end"]; !ok {
 		t.Error("end marker missing")
+	}
+}
+
+func TestEveryCheckExplained(t *testing.T) {
+	all := append(append([]Check{}, Checks...), TorExitRisk)
+	for _, c := range all {
+		e := c.Explain
+		if e.What == "" || e.Why == "" || e.How == "" {
+			t.Errorf("%s: plain-language explanation is incomplete: %+v", c.ID, e)
+		}
+	}
+	for id := range explanations {
+		if _, ok := ByID(id); !ok {
+			t.Errorf("explanation for unknown check %q", id)
+		}
 	}
 }
