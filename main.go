@@ -34,9 +34,12 @@ func main() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 14, G: 16, B: 22, A: 1},
-		OnStartup:        app.Startup,
-		OnShutdown:       app.Shutdown,
-		Bind:             []interface{}{app},
+		// Files tab: dropping files from Finder uploads them. Wails hands over
+		// real paths; the webview's own drop (which would open the file) is off.
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true, DisableWebViewDrop: true},
+		OnStartup:   app.Startup,
+		OnShutdown:  app.Shutdown,
+		Bind:        []interface{}{app},
 		Mac: &mac.Options{
 			TitleBar:             mac.TitleBarHiddenInset(),
 			WebviewIsTransparent: false,

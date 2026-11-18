@@ -34,6 +34,8 @@ type FileEntry struct {
 	IsDir   bool      `json:"is_dir"`
 	IsLink  bool      `json:"is_link"`
 	Perms   string    `json:"perms"`
+	Owner   string    `json:"owner"`
+	Group   string    `json:"group"`
 	ModTime time.Time `json:"mod_time"`
 }
 
@@ -64,6 +66,10 @@ type TransferEvent struct {
 	Total    int64  `json:"total"`
 	Finished bool   `json:"finished"`
 	Error    string `json:"error,omitempty"`
+	// Files and Index describe a batch (folder or several files): the event
+	// is for file Index of Files; Done and Total count bytes of the whole batch.
+	Files int `json:"files,omitempty"`
+	Index int `json:"index,omitempty"`
 }
 
 const maxTextFile = 512 * 1024
@@ -126,14 +132,7 @@ func (a *App) ListDir(id, dir string) (DirListing, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if home == "" {
-		if r, err := c.Run(ctx, "printf %s \"$HOME\""); err == nil && strings.HasPrefix(strings.TrimSpace(r.Stdout), "/") {
-			home = strings.TrimSpace(r.Stdout)
-		} else {
-			home = "/"
-		}
-		a.mu.Lock()
-		s.home = home
-		a.mu.Unlock()
+		home = a.remoteHome(ctx, s, c)
 	}
 	dir = cleanRemote(dir)
 	if dir == "" {
@@ -157,13 +156,32 @@ func (a *App) ListDir(id, dir string) (DirListing, error) {
 	return out, nil
 }
 
+// remoteHome returns (and caches) the login user's home directory.
+func (a *App) remoteHome(ctx context.Context, s *session, c *sshx.Client) string {
+	a.mu.Lock()
+	home := s.home
+	a.mu.Unlock()
+	if home != "" {
+		return home
+	}
+	if r, err := c.Run(ctx, "printf %s \"$HOME\""); err == nil && strings.HasPrefix(strings.TrimSpace(r.Stdout), "/") {
+		home = strings.TrimSpace(r.Stdout)
+	} else {
+		home = "/"
+	}
+	a.mu.Lock()
+	s.home = home
+	a.mu.Unlock()
+	return home
+}
+
 // errFindUnavailable means the exec path cannot be used on this server.
 var errFindUnavailable = errors.New("find -printf unavailable")
 
 // listViaFind returns the entries of dir in one round trip.
 func listViaFind(ctx context.Context, c *sshx.Client, dir string) ([]FileEntry, error) {
-	// %y type, %Y type after following links, %s size, %T@ mtime, %m perms octal, %f name
-	cmd := "find -H " + sshx.ShellQuote(dir) + " -mindepth 1 -maxdepth 1 -printf '%y\\t%Y\\t%s\\t%T@\\t%m\\t%f\\0' 2>&1"
+	// %y type, %Y type after following links, %s size, %T@ mtime, %m perms octal, %u owner, %g group, %f name
+	cmd := "find -H " + sshx.ShellQuote(dir) + " -mindepth 1 -maxdepth 1 -printf '%y\\t%Y\\t%s\\t%T@\\t%m\\t%u\\t%g\\t%f\\0' 2>&1"
 	r, err := c.Run(ctx, cmd)
 	if err != nil {
 		return nil, err
@@ -182,11 +200,11 @@ func listViaFind(ctx context.Context, c *sshx.Client, dir string) ([]FileEntry, 
 	}
 	out := []FileEntry{} // never nil: the UI expects an array even for an empty folder
 	for _, rec := range strings.Split(r.Stdout, "\x00") {
-		f := strings.SplitN(rec, "\t", 6)
-		if len(f) != 6 {
+		f := strings.SplitN(rec, "\t", 8)
+		if len(f) != 8 {
 			continue
 		}
-		e := FileEntry{Name: f[5], Path: path.Join(dir, f[5])}
+		e := FileEntry{Name: f[7], Path: path.Join(dir, f[7]), Owner: f[5], Group: f[6]}
 		e.Size, _ = strconv.ParseInt(f[2], 10, 64)
 		if sec, err := strconv.ParseFloat(f[3], 64); err == nil {
 			e.ModTime = time.Unix(int64(sec), 0)
@@ -214,6 +232,9 @@ func (a *App) listViaSFTP(id, dir string) ([]FileEntry, error) {
 	for _, fi := range infos {
 		e := FileEntry{Name: fi.Name(), Path: path.Join(dir, fi.Name()), Size: fi.Size(), IsDir: fi.IsDir(), Perms: fi.Mode().String(), ModTime: fi.ModTime()}
 		e.IsLink = fi.Mode()&os.ModeSymlink != 0
+		if st, ok := fi.Sys().(*sftp.FileStat); ok {
+			e.Owner, e.Group = strconv.Itoa(int(st.UID)), strconv.Itoa(int(st.GID))
+		}
 		out = append(out, e)
 	}
 	return out, nil
@@ -465,12 +486,24 @@ func (a *App) UploadFile(id, remoteDir, local string) (string, error) {
 
 // copyWithProgress streams src → dst and emits "sftp:progress" roughly every 256 KB.
 func (a *App) copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader, ev *TransferEvent) error {
+	if err := a.copyChunks(ctx, dst, src, ev); err != nil {
+		return err
+	}
+	ev.Finished = true
+	a.emit("sftp:progress", *ev)
+	return nil
+}
+
+// copyChunks is copyWithProgress without the final "finished" event, for batches.
+func (a *App) copyChunks(ctx context.Context, dst io.Writer, src io.Reader, ev *TransferEvent) error {
 	buf := make([]byte, 64*1024)
 	var sinceEmit int64
 	a.emit("sftp:progress", *ev)
 	for {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			ev.Error, ev.Finished = "передача отменена", true
+			a.emit("sftp:progress", *ev)
+			return errCancelled
 		}
 		n, rerr := src.Read(buf)
 		if n > 0 {
@@ -495,8 +528,6 @@ func (a *App) copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader
 			return rerr
 		}
 	}
-	ev.Finished = true
-	a.emit("sftp:progress", *ev)
 	return nil
 }
 

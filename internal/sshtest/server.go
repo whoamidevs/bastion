@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
+	"github.com/pkg/sftp"
 	"io"
 	"net"
 	"os"
@@ -168,6 +169,20 @@ func (s *Server) session(c ssh.Channel, rq <-chan *ssh.Request) {
 			r.Reply(true, nil)
 		case "env":
 			r.Reply(true, nil)
+		case "subsystem":
+			// SFTP over the local file system, for the Files tab and its tests.
+			var p struct{ Name string }
+			if ssh.Unmarshal(r.Payload, &p) != nil || p.Name != "sftp" {
+				r.Reply(false, nil)
+				continue
+			}
+			r.Reply(true, nil)
+			if srv, err := sftp.NewServer(c); err == nil {
+				_ = srv.Serve()
+				srv.Close()
+			}
+			c.SendRequest("exit-status", false, ssh.Marshal(struct{ S uint32 }{0}))
+			return
 		default:
 			r.Reply(false, nil)
 		}

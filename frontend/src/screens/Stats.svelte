@@ -5,6 +5,7 @@
   import { noteLabel } from '../lib/format';
   import Waiting from '../components/Waiting.svelte';
   import Sparkline from '../components/Sparkline.svelte';
+  import DiskSpace from '../components/DiskSpace.svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
   const snap = $derived(app.snapshots[server.ID]);
@@ -14,6 +15,7 @@
 {#if !snap}
   <Waiting {server} />
 {:else}
+  <div class="fade-in disks"><DiskSpace serverID={server.ID} disks={(snap.Disks ?? []) as any} /></div>
   <div class="grid-2 fade-in">
     <div class="col">
       <div class="card">
@@ -44,24 +46,6 @@
           <span>available {bytes(snap.Mem.Available)} / {bytes(snap.Mem.Total)}</span>
         </div>
         {#if snap.Mem.SwapTotal}<p class="muted" style="margin-top:8px">swap {bytes(snap.Mem.SwapUsed)} / {bytes(snap.Mem.SwapTotal)} ({pct(snap.Mem.SwapPct)})</p>{/if}
-      </div>
-
-      <div class="card">
-        <h3>Диски</h3>
-        <table class="table compact">
-          <thead><tr><th>Точка</th><th>FS</th><th>Занято</th><th></th><th>inode</th></tr></thead>
-          <tbody>
-            {#each snap.Disks ?? [] as d}
-              <tr>
-                <td class="mono">{d.Mount}</td>
-                <td class="muted">{d.FS}</td>
-                <td class="mono">{bytes(d.Used)} / {bytes(d.Size)}</td>
-                <td style="width:160px"><div class="track"><div class="bar" style="width:{d.UsePct}%;background:{d.UsePct > 90 ? 'var(--rose)' : d.UsePct > 75 ? 'var(--amber)' : 'var(--sky)'}"></div></div></td>
-                <td class="mono muted">{pct(d.InodePct)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
       </div>
 
       <div class="card">
@@ -126,6 +110,9 @@
 {/if}
 
 <style>
+  .disks {
+    margin-bottom: 14px;
+  }
   .col {
     display: flex;
     flex-direction: column;

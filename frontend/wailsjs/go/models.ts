@@ -147,6 +147,8 @@ export namespace desktop {
 	    is_dir: boolean;
 	    is_link: boolean;
 	    perms: string;
+	    owner: string;
+	    group: string;
 	    // Go type: time
 	    mod_time: any;
 	
@@ -162,6 +164,8 @@ export namespace desktop {
 	        this.is_dir = source["is_dir"];
 	        this.is_link = source["is_link"];
 	        this.perms = source["perms"];
+	        this.owner = source["owner"];
+	        this.group = source["group"];
 	        this.mod_time = this.convertValues(source["mod_time"], null);
 	    }
 	
@@ -199,6 +203,70 @@ export namespace desktop {
 	        this.parent = source["parent"];
 	        this.home = source["home"];
 	        this.entries = this.convertValues(source["entries"], FileEntry);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DirSizeResult {
+	    bytes: number;
+	    partial: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DirSizeResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bytes = source["bytes"];
+	        this.partial = source["partial"];
+	    }
+	}
+	export class DirUsage {
+	    path: string;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DirUsage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.bytes = source["bytes"];
+	    }
+	}
+	export class DiskUsage {
+	    path: string;
+	    total: number;
+	    entries: DirUsage[];
+	    partial: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DiskUsage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.total = source["total"];
+	        this.entries = this.convertValues(source["entries"], DirUsage);
+	        this.partial = source["partial"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -637,6 +705,60 @@ export namespace desktop {
 	        this.rolled_back = source["rolled_back"];
 	        this.steps = this.convertValues(source["steps"], PlanStepView);
 	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SaveResult {
+	    backup?: string;
+	    check?: string;
+	    check_ok?: boolean;
+	    check_output?: string;
+	    restored?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SaveResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.backup = source["backup"];
+	        this.check = source["check"];
+	        this.check_ok = source["check_ok"];
+	        this.check_output = source["check_output"];
+	        this.restored = source["restored"];
+	    }
+	}
+	export class SearchResult {
+	    entries: FileEntry[];
+	    truncated: boolean;
+	    timed_out: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SearchResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.entries = this.convertValues(source["entries"], FileEntry);
+	        this.truncated = source["truncated"];
+	        this.timed_out = source["timed_out"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

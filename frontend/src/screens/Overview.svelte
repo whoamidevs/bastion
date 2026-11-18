@@ -54,7 +54,7 @@
           <Meter label="Swap" value={snap.Mem.SwapPct} detail={`${bytes(snap.Mem.SwapUsed)} / ${bytes(snap.Mem.SwapTotal)}`} color="var(--sky)" />
         {/if}
         {#each (snap.Disks ?? []).slice(0, 3) as d}
-          <Meter label={d.Mount} value={d.UsePct} detail={`${bytes(d.Used)} / ${bytes(d.Size)}`} color="var(--sky)" />
+          <Meter label={d.Mount === '/' ? 'Диск' : d.Mount} value={d.UsePct} detail={`свободно ${bytes(d.Avail)} из ${bytes(d.Size)}`} color={d.UsePct >= 90 ? 'var(--rose)' : d.UsePct >= 75 ? 'var(--amber)' : 'var(--sky)'} />
         {/each}
       </div>
     </div>

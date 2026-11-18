@@ -14,12 +14,24 @@ export function Assess(arg1) {
   return window['go']['desktop']['App']['Assess'](arg1);
 }
 
+export function CancelTransfer(arg1) {
+  return window['go']['desktop']['App']['CancelTransfer'](arg1);
+}
+
+export function ChmodPaths(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['desktop']['App']['ChmodPaths'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function ClearCache() {
   return window['go']['desktop']['App']['ClearCache']();
 }
 
 export function CloseShell(arg1) {
   return window['go']['desktop']['App']['CloseShell'](arg1);
+}
+
+export function Compress(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['Compress'](arg1, arg2, arg3);
 }
 
 export function ConfirmRun(arg1) {
@@ -30,8 +42,20 @@ export function Connect(arg1) {
   return window['go']['desktop']['App']['Connect'](arg1);
 }
 
+export function CopyPaths(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['CopyPaths'](arg1, arg2, arg3);
+}
+
+export function CreateFile(arg1, arg2) {
+  return window['go']['desktop']['App']['CreateFile'](arg1, arg2);
+}
+
 export function DeletePath(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['DeletePath'](arg1, arg2, arg3);
+}
+
+export function DeletePaths(arg1, arg2) {
+  return window['go']['desktop']['App']['DeletePaths'](arg1, arg2);
 }
 
 export function DeleteRoute(arg1) {
@@ -50,8 +74,16 @@ export function DiagnoseView(arg1) {
   return window['go']['desktop']['App']['DiagnoseView'](arg1);
 }
 
+export function DirSize(arg1, arg2) {
+  return window['go']['desktop']['App']['DirSize'](arg1, arg2);
+}
+
 export function Disconnect(arg1) {
   return window['go']['desktop']['App']['Disconnect'](arg1);
+}
+
+export function DiskUsage(arg1, arg2) {
+  return window['go']['desktop']['App']['DiskUsage'](arg1, arg2);
 }
 
 export function Docker(arg1) {
@@ -68,6 +100,14 @@ export function DockerLogs(arg1, arg2, arg3) {
 
 export function DownloadFile(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['DownloadFile'](arg1, arg2, arg3);
+}
+
+export function DownloadPaths(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['DownloadPaths'](arg1, arg2, arg3);
+}
+
+export function Extract(arg1, arg2) {
+  return window['go']['desktop']['App']['Extract'](arg1, arg2);
 }
 
 export function ForgetHostKey(arg1) {
@@ -108,6 +148,10 @@ export function Logs(arg1, arg2, arg3) {
 
 export function MakeDir(arg1, arg2) {
   return window['go']['desktop']['App']['MakeDir'](arg1, arg2);
+}
+
+export function MovePaths(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['MovePaths'](arg1, arg2, arg3);
 }
 
 export function OpenPath(arg1) {
@@ -158,12 +202,20 @@ export function ResolvePending(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['ResolvePending'](arg1, arg2, arg3);
 }
 
+export function RestoreBackup(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['RestoreBackup'](arg1, arg2, arg3);
+}
+
 export function RollbackRun(arg1) {
   return window['go']['desktop']['App']['RollbackRun'](arg1);
 }
 
 export function Routes() {
   return window['go']['desktop']['App']['Routes']();
+}
+
+export function SaveFile(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['SaveFile'](arg1, arg2, arg3);
 }
 
 export function SaveReport(arg1) {
@@ -180,6 +232,10 @@ export function SaveServer(arg1) {
 
 export function SaveSettings(arg1) {
   return window['go']['desktop']['App']['SaveSettings'](arg1);
+}
+
+export function SearchFiles(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['SearchFiles'](arg1, arg2, arg3);
 }
 
 export function Server(arg1) {
@@ -204,6 +260,10 @@ export function ToggleFavorite(arg1) {
 
 export function UploadFile(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['UploadFile'](arg1, arg2, arg3);
+}
+
+export function UploadPaths(arg1, arg2, arg3, arg4) {
+  return window['go']['desktop']['App']['UploadPaths'](arg1, arg2, arg3, arg4);
 }
 
 export function WriteFile(arg1, arg2, arg3) {

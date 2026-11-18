@@ -49,6 +49,7 @@ type App struct {
 	prompts  map[string]chan promptAnswer
 	runs     map[string]*runState
 	shells   map[string]*shell
+	xfers    map[string]context.CancelFunc // running Files uploads/downloads by server
 	seq      int
 	ipc      ipCache
 }

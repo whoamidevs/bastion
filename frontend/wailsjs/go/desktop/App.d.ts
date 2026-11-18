@@ -14,15 +14,27 @@ export function Apply(arg1:string,arg2:string,arg3:Record<string, string>):Promi
 
 export function Assess(arg1:string):Promise<desktop.Assessment>;
 
+export function CancelTransfer(arg1:string):Promise<void>;
+
+export function ChmodPaths(arg1:string,arg2:Array<string>,arg3:string,arg4:string,arg5:boolean):Promise<void>;
+
 export function ClearCache():Promise<desktop.CacheReport>;
 
 export function CloseShell(arg1:string):Promise<void>;
+
+export function Compress(arg1:string,arg2:Array<string>,arg3:string):Promise<string>;
 
 export function ConfirmRun(arg1:string):Promise<desktop.RunView>;
 
 export function Connect(arg1:string):Promise<void>;
 
+export function CopyPaths(arg1:string,arg2:Array<string>,arg3:string):Promise<void>;
+
+export function CreateFile(arg1:string,arg2:string):Promise<void>;
+
 export function DeletePath(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
+export function DeletePaths(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function DeleteRoute(arg1:string):Promise<void>;
 
@@ -32,7 +44,11 @@ export function Diagnose(arg1:inventory.Server):Promise<Array<transport.Step>>;
 
 export function DiagnoseView(arg1:inventory.Server):Promise<Array<desktop.DiagnoseStep>>;
 
+export function DirSize(arg1:string,arg2:string):Promise<desktop.DirSizeResult>;
+
 export function Disconnect(arg1:string):Promise<void>;
+
+export function DiskUsage(arg1:string,arg2:string):Promise<desktop.DiskUsage>;
 
 export function Docker(arg1:string):Promise<desktop.DockerView>;
 
@@ -41,6 +57,10 @@ export function DockerAction(arg1:string,arg2:string,arg3:string):Promise<string
 export function DockerLogs(arg1:string,arg2:string,arg3:number):Promise<string>;
 
 export function DownloadFile(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function DownloadPaths(arg1:string,arg2:Array<string>,arg3:string):Promise<string>;
+
+export function Extract(arg1:string,arg2:string):Promise<string>;
 
 export function ForgetHostKey(arg1:string):Promise<void>;
 
@@ -61,6 +81,8 @@ export function ListDir(arg1:string,arg2:string):Promise<desktop.DirListing>;
 export function Logs(arg1:string,arg2:string,arg3:number):Promise<string>;
 
 export function MakeDir(arg1:string,arg2:string):Promise<void>;
+
+export function MovePaths(arg1:string,arg2:Array<string>,arg3:string):Promise<void>;
 
 export function OpenPath(arg1:string):Promise<void>;
 
@@ -86,9 +108,13 @@ export function RenamePath(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function ResolvePending(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
+export function RestoreBackup(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function RollbackRun(arg1:string):Promise<desktop.RunView>;
 
 export function Routes():Promise<Array<inventory.Route>>;
+
+export function SaveFile(arg1:string,arg2:string,arg3:string):Promise<desktop.SaveResult>;
 
 export function SaveReport(arg1:string):Promise<desktop.ReportResult>;
 
@@ -97,6 +123,8 @@ export function SaveRoute(arg1:string,arg2:string,arg3:string,arg4:string):Promi
 export function SaveServer(arg1:inventory.Server):Promise<inventory.Server>;
 
 export function SaveSettings(arg1:config.Settings):Promise<void>;
+
+export function SearchFiles(arg1:string,arg2:string,arg3:string):Promise<desktop.SearchResult>;
 
 export function Server(arg1:string):Promise<desktop.ServerView>;
 
@@ -109,5 +137,7 @@ export function ShellResize(arg1:string,arg2:number,arg3:number):Promise<void>;
 export function ToggleFavorite(arg1:string):Promise<void>;
 
 export function UploadFile(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function UploadPaths(arg1:string,arg2:string,arg3:Array<string>,arg4:boolean):Promise<number>;
 
 export function WriteFile(arg1:string,arg2:string,arg3:string):Promise<void>;
