@@ -35,6 +35,8 @@ type ContextDialer interface {
 type Options struct {
 	TorSocks       string        // default Tor SOCKS endpoint when hop.Addr is empty
 	ConnectTimeout time.Duration // per-hop dial timeout
+	// TorOnly refuses (in Probe and HTTPClient) hops that do not start with Tor.
+	TorOnly bool
 	// IsolationKey seeds Tor SOCKS credentials so different servers get different circuits.
 	IsolationKey string
 }
@@ -237,6 +239,9 @@ type Step struct {
 // by the SSH layer.
 func Probe(ctx context.Context, hops []inventory.Hop, target string, opt Options) []Step {
 	var steps []Step
+	if err := CheckHops(hops, opt.TorOnly); err != nil {
+		return []Step{{Name: "Маршрут", Err: err, Detail: "соединение не начато"}}
+	}
 	timeout := opt.ConnectTimeout
 	if timeout == 0 {
 		timeout = 15 * time.Second
@@ -335,6 +340,9 @@ func chainLabel(hops []inventory.Hop) string {
 // hops (proxies and Tor only; a jump hop is not supported here). It is used to
 // ask check.torproject.org which exit address the chain presents.
 func HTTPClient(hops []inventory.Hop, opt Options) (*http.Client, error) {
+	if err := CheckHops(hops, opt.TorOnly); err != nil {
+		return nil, err
+	}
 	d, stop, err := Build(hops, opt)
 	if err != nil {
 		return nil, err

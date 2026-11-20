@@ -30,8 +30,10 @@ var (
 
 // Config bundles what Connect needs besides the server itself.
 type Config struct {
-	Route      inventory.Route
-	TorSocks   string
+	Route    inventory.Route
+	TorSocks string
+	// TorOnly refuses routes that do not start with Tor (settings.TorOnly).
+	TorOnly    bool
 	Timeout    time.Duration
 	KnownHosts *HostKeyStore
 	Prompter   Prompter
@@ -85,6 +87,14 @@ func Connect(ctx context.Context, sv inventory.Server, cfg Config) (*Client, err
 	// handshake deadline: over Tor the handshake alone takes seconds.
 	cfg.Prompter = &pausingPrompter{Prompter: cfg.Prompter, timeout: cfg.Timeout}
 	opt := transport.Options{TorSocks: cfg.TorSocks, ConnectTimeout: cfg.Timeout, IsolationKey: sv.ID}
+	// Checked before anything is dialled: a deleted route or (in Tor-only
+	// mode) a route around Tor must not reach the network at all.
+	if err := transport.CheckRoute(cfg.Route, cfg.TorOnly); err != nil {
+		return nil, err
+	}
+	if sv.IsOnion() && !cfg.Route.UsesTor() {
+		return nil, &UserError{Msg: ".onion-адрес открывается только через Tor.", Hint: "Выберите маршрут через Tor."}
+	}
 
 	hops := cfg.Route.Hops
 	var dialer transport.ContextDialer
@@ -252,7 +262,9 @@ func (c *Client) keepalive(every, wait time.Duration) {
 func (c *Client) markDead(err error) {
 	first := false
 	c.once.Do(func() {
-		close(c.closed)
+		if c.closed != nil { // nil for a Client built around a bare *ssh.Client
+			close(c.closed)
+		}
 		if c.Client != nil {
 			_ = c.Client.Close()
 		}
@@ -462,7 +474,9 @@ func closeAll(cs []*ssh.Client) {
 func (c *Client) Close() error {
 	var err error
 	c.once.Do(func() {
-		close(c.closed)
+		if c.closed != nil { // nil for a Client built around a bare *ssh.Client
+			close(c.closed)
+		}
 		if c.Client != nil {
 			err = c.Client.Close()
 		}

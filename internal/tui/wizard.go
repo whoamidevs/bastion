@@ -239,7 +239,7 @@ func (w *wizardModel) test() tea.Cmd {
 	if sv.ID == "" {
 		sv.ID = "probe"
 	}
-	cfg := sshx.Config{Route: rt, TorSocks: a.deps.Settings.TorSocks, Timeout: a.deps.Settings.ConnectTimeout, KnownHosts: a.deps.HostKeys, Prompter: a.prompter()}
+	cfg := sshx.Config{Route: rt, TorSocks: a.deps.Settings.TorSocks, TorOnly: a.deps.Settings.TorOnly, Timeout: a.deps.Settings.ConnectTimeout, KnownHosts: a.deps.HostKeys, Prompter: a.prompter()}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()

@@ -156,7 +156,7 @@ type keyProber struct {
 
 func (k *keyProber) KeyLogin(ctx context.Context) (remote.Runner, func(), error) {
 	sv := k.sess.server
-	cfg := sshx.Config{Route: k.sess.route, TorSocks: k.app.deps.Settings.TorSocks, Timeout: k.app.deps.Settings.ConnectTimeout,
+	cfg := sshx.Config{Route: k.sess.route, TorSocks: k.app.deps.Settings.TorSocks, TorOnly: k.app.deps.Settings.TorOnly, Timeout: k.app.deps.Settings.ConnectTimeout,
 		KnownHosts: k.app.deps.HostKeys, Prompter: k.app.prompter(), KeyOnly: true}
 	c, err := sshx.Connect(ctx, sv, cfg)
 	if err != nil {
@@ -168,7 +168,7 @@ func (k *keyProber) KeyLogin(ctx context.Context) (remote.Runner, func(), error)
 // freshSession opens a new full session for GR-4 confirmation.
 func (v *playbookView) freshSession(ctx context.Context) (*sshx.Client, error) {
 	s := v.sess
-	cfg := sshx.Config{Route: s.route, TorSocks: v.app.deps.Settings.TorSocks, Timeout: v.app.deps.Settings.ConnectTimeout,
+	cfg := sshx.Config{Route: s.route, TorSocks: v.app.deps.Settings.TorSocks, TorOnly: v.app.deps.Settings.TorOnly, Timeout: v.app.deps.Settings.ConnectTimeout,
 		KnownHosts: v.app.deps.HostKeys, Prompter: v.app.prompter()}
 	return sshx.Connect(ctx, s.server, cfg)
 }

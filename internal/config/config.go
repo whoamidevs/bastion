@@ -19,7 +19,11 @@ type Settings struct {
 	TorSocks        string        `yaml:"tor_socks"`   // default local Tor SOCKS endpoint
 	TorControl      string        `yaml:"tor_control"` // control port for NEWNYM
 	StrictHostKeys  bool          `yaml:"strict_host_keys"`
-	Theme           string        `yaml:"theme"`
+	// TorOnly: no connection of Bastion may leave the computer except through
+	// Tor — routes that do not start with Tor are refused, the user's own
+	// address is never looked up, country lookups go through Tor.
+	TorOnly bool   `yaml:"tor_only"`
+	Theme   string `yaml:"theme"`
 }
 
 // Default returns settings used when no settings.yaml exists.

@@ -2,7 +2,8 @@
   import { app, toast, errText } from '../lib/state.svelte';
   import { api, refreshInfo, refreshServers } from '../lib/events';
   import { config } from '../../wailsjs/go/models';
-  import { ArrowLeft, Trash2, Eraser } from 'lucide-svelte';
+  import { ArrowLeft, Trash2, Eraser, ShieldCheck, ShieldOff } from 'lucide-svelte';
+  import { torFirst } from '../lib/format';
 
   let poll = $state(5);
   let watchdog = $state(5);
@@ -40,6 +41,21 @@
       await api.SaveSettings(s);
       await refreshInfo();
       toast('ok', 'Настройки сохранены');
+    } catch (e) {
+      toast('error', errText(e));
+    }
+  }
+
+  const torOnly = $derived(!!app.info?.settings?.TorOnly);
+  let confirmOff = $state(false);
+  const aroundTor = $derived(app.servers.filter((sv) => !torFirst((app.info?.routes ?? []).find((r) => r.Name === (sv.Route || 'direct'))?.Hops)));
+  async function setTorOnly(on: boolean) {
+    if (!app.info) return;
+    try {
+      await api.SaveSettings(config.Settings.createFrom({ ...app.info.settings, TorOnly: on }));
+      await refreshInfo();
+      confirmOff = false;
+      toast('ok', on ? 'Режим «Только через Tor» включён' : 'Режим «Только через Tor» выключен');
     } catch (e) {
       toast('error', errText(e));
     }
@@ -96,6 +112,37 @@
   <h1>Настройки</h1>
 </header>
 <section class="content">
+  <div class="card anon" class:on={torOnly}>
+    <div class="anon-head">
+      {#if torOnly}<ShieldCheck size={20} />{:else}<ShieldOff size={20} />{/if}
+      <div>
+        <h3>Только через Tor {#if torOnly}<span class="pill violet">включено</span>{/if}</h3>
+        <p class="muted">Защита от того, чтобы случайно показать свой настоящий адрес.</p>
+      </div>
+      <div class="anon-act">
+        {#if !torOnly}
+          <button class="btn primary" onclick={() => setTorOnly(true)}><ShieldCheck size={14} /> Включить</button>
+        {:else if !confirmOff}
+          <button class="btn" onclick={() => (confirmOff = true)}>Выключить…</button>
+        {:else}
+          <button class="btn" onclick={() => (confirmOff = false)}>Оставить</button>
+          <button class="btn danger" onclick={() => setTorOnly(false)}>Выключить защиту</button>
+        {/if}
+      </div>
+    </div>
+    <ul class="anon-list">
+      <li>Bastion не подключается никуда, кроме как через Tor: сервер, у которого маршрут идёт напрямую или через прокси мимо Tor, просто не подключится.</li>
+      <li>Приложение не узнаёт ваш адрес и ни о чём не спрашивает интернет напрямую: страны, проверки и ожидание после перезагрузки тоже идут через Tor.</li>
+      <li>Если сервер всё-таки увидит адрес не из сети Tor, соединение будет сразу разорвано, а в журнале появится запись.</li>
+      <li>Если маршрут сервера удалён, Bastion не подключится вовсе (это работает всегда, не только в этом режиме).</li>
+    </ul>
+    {#if confirmOff}<p class="warn small">После выключения серверы с прямым маршрутом будут подключаться с вашего настоящего адреса, а приложение будет узнавать ваш адрес у api.ipify.org.</p>{/if}
+    {#if torOnly && aroundTor.length}
+      <p class="warn small">Не подключатся, пока не смените маршрут на Tor: {aroundTor.map((s) => s.Name).join(', ')}.</p>
+    {/if}
+    <p class="muted small">Защищает соединения Bastion, но не весь компьютер: сайт сервера, открытый в обычном браузере, увидит ваш адрес. И помните, что сервер, оформленный на вас, связан с вами и без IP.</p>
+  </div>
+
   <div class="grid-2">
     <div class="card">
       <h3>Подключение</h3>
@@ -182,5 +229,46 @@
   .small {
     font-size: 12px;
     margin-top: 12px;
+  }
+  .anon {
+    margin-bottom: 16px;
+  }
+  .anon.on {
+    border-color: var(--violet);
+    background: linear-gradient(0deg, var(--violet-bg), var(--violet-bg)), var(--bg-1);
+  }
+  .anon-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .anon-head > :global(svg) {
+    color: var(--violet);
+    margin-top: 2px;
+    flex: none;
+  }
+  .anon-head h3 {
+    margin-bottom: 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .anon-act {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+    flex: none;
+  }
+  .anon-list {
+    margin: 12px 0 0 32px;
+    padding-left: 16px;
+    color: var(--text-2);
+    font-size: 12.5px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .warn {
+    color: var(--amber);
   }
 </style>

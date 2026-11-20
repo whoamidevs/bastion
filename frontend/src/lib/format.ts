@@ -292,3 +292,12 @@ export function when(iso: string | undefined | null): string {
   const t = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   return `${date} ${t}`;
 }
+
+/** The first real hop of a route is Tor: nothing outside Tor sees the user's address. */
+export function torFirst(hops: { Kind: string }[] | undefined | null): boolean {
+  for (const h of hops ?? []) {
+    if (h.Kind === 'direct') continue;
+    return h.Kind === 'tor';
+  }
+  return false;
+}

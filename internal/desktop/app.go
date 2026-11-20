@@ -58,6 +58,7 @@ type App struct {
 	ipc      ipCache
 	own      ownConns   // connections Bastion opened, as the servers saw them
 	geo      geoCache   // country lookups for login addresses
+	exits    exitList   // Tor exit addresses, for the "server sees Tor" check
 	baseMu   sync.Mutex // serialises baseline (config watch) files
 }
 
@@ -251,7 +252,10 @@ func (a *App) sess(id string) *session {
 		if err != nil {
 			return nil
 		}
-		rt, _ := a.store.Route(sv.Route)
+		rt, err := a.store.Route(sv.Route)
+		if err != nil {
+			rt = inventory.MissingRoute(sv.Route) // never "direct" by accident
+		}
 		s = &session{server: sv, route: rt, state: "idle", collector: stats.New(240), env: sv.Env}
 		a.sessions[id] = s
 	}
@@ -317,6 +321,12 @@ func (a *App) SaveServer(sv inventory.Server) (inventory.Server, error) {
 	}
 	if sv.IsOnion() && !rt.UsesTor() {
 		return sv, errors.New(".onion-адрес требует маршрут через Tor")
+	}
+	a.mu.Lock()
+	torOnly := a.settings.TorOnly
+	a.mu.Unlock()
+	if err := transport.CheckRoute(rt, torOnly); err != nil {
+		return sv, err
 	}
 	if sv.KeyFile == "" && !sv.AskPassword {
 		sv.UseAgent = true
@@ -404,11 +414,48 @@ func (a *App) SaveRoute(name, spec, passwordEnv, jumpKey string) (inventory.Rout
 			rt.Hops[i].KeyFile = jumpKey
 		}
 	}
-	return rt, a.store.UpsertRoute(rt)
+	if err := a.store.UpsertRoute(rt); err != nil {
+		return rt, err
+	}
+	a.refreshSessionRoutes(rt.Name)
+	return rt, nil
 }
 
-// DeleteRoute removes a named route.
-func (a *App) DeleteRoute(name string) error { return a.store.DeleteRoute(name) }
+// DeleteRoute removes a named route. A route still used by a server is kept:
+// without it the server would have nothing to connect through.
+func (a *App) DeleteRoute(name string) error {
+	var users []string
+	for _, sv := range a.store.Servers() {
+		if sv.Route == name {
+			users = append(users, sv.Name)
+		}
+	}
+	if len(users) > 0 {
+		return fmt.Errorf("маршрут «%s» используют серверы: %s — сначала переключите их на другой маршрут", name, strings.Join(users, ", "))
+	}
+	if err := a.store.DeleteRoute(name); err != nil {
+		return err
+	}
+	a.refreshSessionRoutes(name)
+	return nil
+}
+
+// refreshSessionRoutes reloads the cached route of every session that uses
+// it, so the next connect goes the way the route now says.
+func (a *App) refreshSessionRoutes(name string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, s := range a.sessions {
+		if s.server.Route != name {
+			continue
+		}
+		if rt, err := a.store.Route(name); err == nil {
+			s.route = rt
+		} else {
+			s.route = inventory.MissingRoute(name)
+		}
+	}
+}
 
 // ImportSSHConfig imports ~/.ssh/config (or path) and returns how many were added.
 func (a *App) ImportSSHConfig(path string) (int, error) {
@@ -453,7 +500,7 @@ func (a *App) emitServers() { a.emit("servers:changed", nil) }
 // Connection lifecycle
 
 func (a *App) sshConfig(sv inventory.Server, rt inventory.Route, keyOnly bool) sshx.Config {
-	return sshx.Config{Route: rt, TorSocks: a.settings.TorSocks, Timeout: a.settings.ConnectTimeout, KnownHosts: a.hostKeys,
+	return sshx.Config{Route: rt, TorSocks: a.settings.TorSocks, TorOnly: a.settings.TorOnly, Timeout: a.settings.ConnectTimeout, KnownHosts: a.hostKeys,
 		Prompter: &prompter{app: a, serverID: sv.ID}, KeyOnly: keyOnly,
 		OnStage: a.stageEmitter(sv.ID),
 		OnHostKeyPinned: func(fp string) {

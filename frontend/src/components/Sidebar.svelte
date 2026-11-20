@@ -2,7 +2,7 @@
   import { app, openServer, setTheme } from '../lib/state.svelte';
   import { scoreClass } from '../lib/format';
   import Badge from './Badge.svelte';
-  import { Plus, Settings, Search, Star, Shield, Sun, Moon } from 'lucide-svelte';
+  import { Plus, Settings, Search, Star, Shield, Sun, Moon, ShieldCheck } from 'lucide-svelte';
 
   const filtered = $derived.by(() => {
     const q = app.filter.trim().toLowerCase();
@@ -26,6 +26,7 @@
     <span class="logo"><Shield size={18} strokeWidth={2.4} /></span>
     <span class="name">Bastion</span>
     <span class="ver muted">{app.info?.version ?? ''}</span>
+    {#if app.info?.settings?.TorOnly}<span class="toronly" title="Включён режим «Только через Tor»: Bastion не выходит в сеть мимо Tor"><ShieldCheck size={11} strokeWidth={2.6} /> Tor</span>{/if}
   </div>
 
   <div class="search">
@@ -85,13 +86,28 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 18px 16px 10px 16px;
+    padding: 18px 12px 10px 16px;
   }
   :global(html[data-os='mac']) .brand {
     padding-left: 84px; /* room for the macOS traffic lights */
     height: var(--topbar-h);
   }
+  .toronly {
+    margin-left: auto;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: var(--violet);
+    background: var(--violet-bg);
+    white-space: nowrap;
+  }
   .logo {
+    flex: none;
     display: inline-flex;
     color: var(--accent);
   }

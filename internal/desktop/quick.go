@@ -92,7 +92,7 @@ func (a *App) RebootServer(id string) error {
 	sv, rt := s.server, s.route
 	a.disconnectLocked(s)
 	s.state, s.err, s.rebooting = "offline", "Сервер перезагружается: жду, пока он выключится…", true
-	torSocks, timeout := a.settings.TorSocks, a.settings.ConnectTimeout
+	torSocks, timeout, torOnly := a.settings.TorSocks, a.settings.ConnectTimeout, a.settings.TorOnly
 	a.mu.Unlock()
 	a.emitState(s)
 	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "reboot", Detail: "перезагрузка из Bastion", Route: rt.String()})
@@ -113,7 +113,7 @@ func (a *App) RebootServer(id string) error {
 		// TCP + SSH banner through the same route; jump routes cannot be
 		// probed without SSH, so they just wait.
 		dial, stop, derr := transport.Build(rt.Hops, transport.Options{TorSocks: torSocks, ConnectTimeout: timeout, IsolationKey: id})
-		canProbe := derr == nil && stop == len(rt.Hops)
+		canProbe := derr == nil && stop == len(rt.Hops) && transport.CheckRoute(rt, torOnly) == nil
 		up := func() bool {
 			if !canProbe {
 				return false

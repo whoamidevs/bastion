@@ -13,7 +13,10 @@ import (
 // Diagnose runs the step-by-step route test from TЗ FR-2.8:
 // proxy reachable → Tor up → TCP to host → SSH handshake → auth → remote facts.
 func Diagnose(ctx context.Context, sv inventory.Server, cfg Config) []transport.Step {
-	opt := transport.Options{TorSocks: cfg.TorSocks, ConnectTimeout: cfg.Timeout, IsolationKey: sv.ID}
+	if err := transport.CheckRoute(cfg.Route, cfg.TorOnly); err != nil {
+		return []transport.Step{{Name: "Маршрут", Err: err, Detail: "соединение не начато"}}
+	}
+	opt := transport.Options{TorSocks: cfg.TorSocks, ConnectTimeout: cfg.Timeout, IsolationKey: sv.ID, TorOnly: cfg.TorOnly}
 	steps := transport.Probe(ctx, cfg.Route.Hops, sv.Address(), opt)
 	for _, s := range steps {
 		if s.Err != nil {

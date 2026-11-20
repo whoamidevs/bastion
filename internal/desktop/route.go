@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bastion/internal/inventory"
+	"bastion/internal/journal"
 	"bastion/internal/sshx"
 	"bastion/internal/transport"
 )
@@ -53,6 +54,11 @@ type RouteInfo struct {
 	SeenCC   string `json:"seen_cc,omitempty"`
 	ServerIP string `json:"server_ip,omitempty"` // the server's public address, when known without a DNS lookup
 	ServerCC string `json:"server_cc,omitempty"`
+	// LocalHidden: Tor-only mode, the user's own address is never looked up.
+	LocalHidden bool `json:"local_hidden,omitempty"`
+	// SeenTor: is the address the server sees a Tor exit? nil = not checked
+	// (route does not end in Tor, .onion, or the exit list was unavailable).
+	SeenTor *bool `json:"seen_tor,omitempty"`
 	// Circuit lists the Tor relays that carry this SSH session (from Tor's
 	// control port); CircuitNote says why it is empty.
 	Circuit     []transport.TorRelay `json:"circuit,omitempty"`
@@ -185,6 +191,7 @@ func (a *App) collectRoute(ctx context.Context, s *session, c *sshx.Client) {
 	torSocks := a.settings.TorSocks
 	torControl := a.settings.TorControl
 	timeout := a.settings.ConnectTimeout
+	torOnly := a.settings.TorOnly
 	a.mu.Unlock()
 
 	info := RouteInfo{ServerID: sv.ID, Kind: rt.Kind(), Hops: hopViews(rt, sv, torSocks), CheckedAt: time.Now()}
@@ -201,6 +208,10 @@ func (a *App) collectRoute(ctx context.Context, s *session, c *sshx.Client) {
 	}()
 	go func() {
 		defer wg.Done()
+		if torOnly {
+			info.LocalHidden = true // asking anyone for our address would go around Tor
+			return
+		}
 		info.LocalIP, info.LocalErr = a.publicIP(ctx)
 	}()
 	wg.Wait()
@@ -209,9 +220,9 @@ func (a *App) collectRoute(ctx context.Context, s *session, c *sshx.Client) {
 	}
 	a.publishRoute(s, info)
 
-	if rt.UsesTor() && !hasJump(rt) {
-		opt := transport.Options{TorSocks: torSocks, ConnectTimeout: timeout, IsolationKey: sv.ID}
-		info.ExitIP, info.IsTor, info.ExitErr = torExit(ctx, rt.Hops, opt)
+	if prefix := rt.TorPrefix(); prefix != nil {
+		opt := transport.Options{TorSocks: torSocks, ConnectTimeout: timeout, IsolationKey: sv.ID, TorOnly: torOnly}
+		info.ExitIP, info.IsTor, info.ExitErr = torExit(ctx, prefix, opt)
 		if ctx.Err() != nil {
 			return
 		}
@@ -222,11 +233,118 @@ func (a *App) collectRoute(ctx context.Context, s *session, c *sshx.Client) {
 
 	// Countries: from Tor itself when its control port answers (no request
 	// leaves the computer), otherwise from country.is.
-	a.routeCountries(ctx, &info, sv, rt, transport.Options{TorSocks: torSocks, ConnectTimeout: timeout, IsolationKey: sv.ID + "-geo"}, torControl)
+	geoOpt := transport.Options{TorSocks: torSocks, ConnectTimeout: timeout, IsolationKey: sv.ID + "-geo", TorOnly: torOnly}
+	a.routeCountries(ctx, &info, sv, rt, geoOpt, torControl)
 	if ctx.Err() != nil {
 		return
 	}
+
+	// Tripwire: through Tor the server must see a Tor exit. Anything else
+	// means traffic went around Tor; in Tor-only mode the session is cut.
+	if rt.TorLast() && !sv.IsOnion() && info.SeenIP != "" && !isLocalAddr(info.SeenIP) {
+		info.SeenTor = a.seenIsTor(ctx, info, rt, geoOpt)
+		if ctx.Err() != nil {
+			return
+		}
+	}
 	a.publishRoute(s, info)
+	if info.SeenTor != nil && !*info.SeenTor {
+		a.notTorSeen(s, c, info.SeenIP, torOnly)
+	}
+}
+
+const torExitListURL = "https://check.torproject.org/torbulkexitlist"
+
+// exitList caches Tor's list of exit addresses (fetched through Tor).
+type exitList struct {
+	mu  sync.Mutex
+	set map[string]bool
+	at  time.Time
+}
+
+// seenIsTor checks the address the server sees against the relays Bastion
+// knows to be Tor exits: this circuit's exit, the address check.torproject.org
+// saw, and Tor's published exit list. nil when it cannot be decided.
+func (a *App) seenIsTor(ctx context.Context, info RouteInfo, rt inventory.Route, opt transport.Options) *bool {
+	yes, no := true, false
+	if n := len(info.Circuit); n > 0 && info.Circuit[n-1].IP == info.SeenIP {
+		return &yes
+	}
+	if info.IsTor != nil && *info.IsTor && info.ExitIP == info.SeenIP {
+		return &yes
+	}
+	set := a.torExits(ctx, rt, opt)
+	if set == nil {
+		return nil
+	}
+	if set[info.SeenIP] {
+		return &yes
+	}
+	return &no
+}
+
+func (a *App) torExits(ctx context.Context, rt inventory.Route, opt transport.Options) map[string]bool {
+	a.exits.mu.Lock()
+	if a.exits.set != nil && time.Since(a.exits.at) < 30*time.Minute {
+		set := a.exits.set
+		a.exits.mu.Unlock()
+		return set
+	}
+	a.exits.mu.Unlock()
+	prefix := rt.TorPrefix()
+	if prefix == nil {
+		return nil
+	}
+	client, err := transport.HTTPClient(prefix, opt)
+	if err != nil {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(cctx, http.MethodGet, torExitListURL, nil)
+	req.Header.Set("User-Agent", "bastion")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil
+	}
+	set := map[string]bool{}
+	for _, l := range strings.Split(string(b), "\n") {
+		if ip := net.ParseIP(strings.TrimSpace(l)); ip != nil {
+			set[ip.String()] = true
+		}
+	}
+	if len(set) < 100 { // an error page, not the list
+		return nil
+	}
+	a.exits.mu.Lock()
+	a.exits.set, a.exits.at = set, time.Now()
+	a.exits.mu.Unlock()
+	return set
+}
+
+// notTorSeen reacts to a server that sees a non-Tor address on a Tor route.
+func (a *App) notTorSeen(s *session, c *sshx.Client, seen string, torOnly bool) {
+	msg := "Сервер видит адрес " + seen + ", которого нет среди выходных узлов Tor: соединение могло пойти в обход Tor."
+	a.mu.Lock()
+	name, id := s.server.Name, s.server.ID
+	if torOnly && s.client == c {
+		a.disconnectLocked(s)
+		s.state, s.err = "error", msg+" Режим «Только через Tor»: соединение разорвано. Проверьте маршрут и настройки Tor."
+	}
+	a.mu.Unlock()
+	_ = a.journal.Append(journal.Entry{Server: name, ServerID: id, Event: "leak", Detail: msg})
+	if torOnly {
+		a.emitState(s)
+	}
+	a.emit("info", msg)
 }
 
 // serverPublicIP is the server's address for the country flag: the host when
@@ -269,15 +387,27 @@ func (a *App) routeCountries(ctx context.Context, info *RouteInfo, sv inventory.
 	// itself), everything else through the route, so the two never meet.
 	info.GeoSource = "country.is"
 	direct := &http.Client{Timeout: 15 * time.Second}
-	via := direct
-	if rt.Kind() != "direct" && !hasJump(rt) {
-		if hc, err := transport.HTTPClient(rt.Hops, opt); err == nil {
-			via = hc
-		}
+	var via *http.Client
+	switch {
+	case rt.TorPrefix() != nil:
+		// through the Tor part of the route, also when a jump host follows
+		via, _ = transport.HTTPClient(rt.TorPrefix(), opt)
+	case opt.TorOnly:
+		// nothing may go around Tor
+	case rt.Kind() != "direct" && !hasJump(rt):
+		via, _ = transport.HTTPClient(rt.Hops, opt)
+	default:
+		via = direct
+	}
+	if via == nil {
+		return
+	}
+	if opt.TorOnly {
+		direct = nil // never: the own address is not even known here
 	}
 	var wg sync.WaitGroup
 	look := func(dst *string, client *http.Client, ip string) {
-		if ip == "" || net.ParseIP(ip) == nil || isLocalAddr(ip) {
+		if client == nil || ip == "" || net.ParseIP(ip) == nil || isLocalAddr(ip) {
 			return
 		}
 		wg.Add(1)

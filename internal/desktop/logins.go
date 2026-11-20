@@ -302,15 +302,19 @@ func (a *App) LoginCountries(id string, ips []string) (map[string]string, error)
 		a.mu.Unlock()
 		return nil, fmt.Errorf("сервер не найден")
 	}
-	rt, torSocks, timeout := s.route, a.settings.TorSocks, a.settings.ConnectTimeout
+	rt, torSocks, timeout, torOnly := s.route, a.settings.TorSocks, a.settings.ConnectTimeout, a.settings.TorOnly
 	a.mu.Unlock()
 	client := &http.Client{Timeout: 20 * time.Second}
-	if rt.UsesTor() && !hasJump(rt) {
-		hc, err := transport.HTTPClient(rt.Hops, transport.Options{TorSocks: torSocks, ConnectTimeout: timeout, IsolationKey: id + "-geo"})
+	if prefix := rt.TorPrefix(); prefix != nil {
+		// Through the Tor part of the route (also when a jump host follows):
+		// the visitors' addresses must not travel next to the user's own.
+		hc, err := transport.HTTPClient(prefix, transport.Options{TorSocks: torSocks, ConnectTimeout: timeout, IsolationKey: id + "-geo", TorOnly: torOnly})
 		if err != nil {
 			return nil, err
 		}
 		client = hc
+	} else if torOnly {
+		return nil, transport.CheckRoute(rt, true)
 	}
 	a.geo.mu.Lock()
 	if a.geo.m == nil {

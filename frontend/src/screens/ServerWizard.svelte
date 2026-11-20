@@ -4,6 +4,7 @@
   import { api, refreshServers } from '../lib/events';
   import { inventory, type desktop } from '../../wailsjs/go/models';
   import Badge from '../components/Badge.svelte';
+  import { torFirst } from '../lib/format';
 
   let { edit, onclose }: { edit?: inventory.Server; onclose: () => void } = $props();
 
@@ -15,7 +16,8 @@
     edit?.KeyFile && edit?.AskPassword ? 'key+password' : edit?.KeyFile ? 'key' : edit?.AskPassword ? 'password' : 'agent'
   );
   let keyFile = $state(edit?.KeyFile ?? '');
-  let route = $state(edit?.Route || 'direct');
+  let route = $state(edit?.Route || (app.info?.settings?.TorOnly ? 'tor' : 'direct'));
+  const torOnly = $derived(!!app.info?.settings?.TorOnly);
   let group = $state(edit?.Group ?? '');
   let tags = $state((edit?.Tags ?? []).join(', '));
   let notes = $state(edit?.Notes ?? '');
@@ -57,6 +59,7 @@
     if (!host.trim()) return 'Укажите хост';
     if (!user.trim()) return 'Укажите пользователя';
     if ((auth === 'key' || auth === 'key+password') && !keyFile.trim()) return 'Укажите файл ключа';
+    if (torOnly && !torFirst(routeObj?.Hops)) return 'Включён режим «Только через Tor»: выберите маршрут, который начинается с Tor';
     if (host.trim().toLowerCase().endsWith('.onion') && !(routeObj?.Hops ?? []).some((h) => h.Kind === 'tor')) return '.onion-адрес требует маршрут через Tor';
     return '';
   }
@@ -114,7 +117,7 @@
       <label>
         <span>Маршрут <Badge route={routeKind} /></span>
         <select bind:value={route}>
-          {#each routes as r}<option value={r.Name}>{r.Name === 'direct' ? 'напрямую' : r.Name === 'tor' ? 'через Tor' : r.Name + ' — ' + (r.Hops ?? []).map((h) => h.Kind).join(' → ')}</option>{/each}
+          {#each routes as r}<option value={r.Name} disabled={torOnly && !torFirst(r.Hops)}>{r.Name === 'direct' ? 'напрямую' : r.Name === 'tor' ? 'через Tor' : r.Name + ' — ' + (r.Hops ?? []).map((h) => h.Kind).join(' → ')}{torOnly && !torFirst(r.Hops) ? ' (мимо Tor — запрещено)' : ''}</option>{/each}
         </select>
       </label>
     </div>

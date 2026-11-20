@@ -73,7 +73,7 @@ func (e *env) sshConfig(sv inventory.Server, keyOnly bool) (sshx.Config, error) 
 	if err != nil {
 		return sshx.Config{}, err
 	}
-	return sshx.Config{Route: rt, TorSocks: e.settings.TorSocks, Timeout: e.settings.ConnectTimeout, KnownHosts: e.hostKeys, Prompter: e.prompt, KeyOnly: keyOnly,
+	return sshx.Config{Route: rt, TorSocks: e.settings.TorSocks, TorOnly: e.settings.TorOnly, Timeout: e.settings.ConnectTimeout, KnownHosts: e.hostKeys, Prompter: e.prompt, KeyOnly: keyOnly,
 		OnHostKeyPinned: func(fp string) {
 			sv.HostKey = fp
 			_, _ = e.store.Upsert(sv)

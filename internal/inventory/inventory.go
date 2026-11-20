@@ -49,6 +49,60 @@ type Hop struct {
 type Route struct {
 	Name string `yaml:"name"`
 	Hops []Hop  `yaml:"hops"`
+	// Missing marks a route a server refers to but that no longer exists.
+	// Such a route must never be used: with no hops it would mean "direct".
+	Missing bool `yaml:"-" json:"missing,omitempty"`
+}
+
+// MissingRoute stands in for a deleted or renamed route.
+func MissingRoute(name string) Route { return Route{Name: name, Missing: true} }
+
+// TorFirst reports whether the first real hop is Tor, i.e. nothing outside
+// Tor ever sees the user's address.
+func (r Route) TorFirst() bool {
+	for _, h := range r.Hops {
+		switch h.Kind {
+		case HopDirect:
+			continue
+		case HopTor:
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// TorLast reports whether the hop right before the server is Tor, i.e. the
+// server sees a Tor exit address.
+func (r Route) TorLast() bool {
+	for i := len(r.Hops) - 1; i >= 0; i-- {
+		switch r.Hops[i].Kind {
+		case HopDirect:
+			continue
+		case HopTor:
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// TorPrefix returns the hops up to (not including) the first jump host when
+// the route starts with Tor: what an HTTP request can go through. nil otherwise.
+func (r Route) TorPrefix() []Hop {
+	if !r.TorFirst() {
+		return nil
+	}
+	var out []Hop
+	for _, h := range r.Hops {
+		if h.Kind == HopJump {
+			break
+		}
+		out = append(out, h)
+	}
+	return out
 }
 
 // Direct is the implicit route with no proxies.

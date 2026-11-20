@@ -31,7 +31,7 @@
   const strip = $derived.by(() => {
     if (!info) return [];
     const out: { cc?: string; label: string; what: string }[] = [];
-    out.push({ cc: info.local_cc, label: countryName(info.local_cc) || '?', what: 'вы' });
+    out.push({ cc: info.local_cc, label: info.local_hidden ? 'скрыто' : countryName(info.local_cc) || '?', what: 'вы' });
     if (circuit.length) {
       for (const r of circuit) out.push({ cc: r.country, label: countryName(r.country) || '?', what: `Tor: ${roleName[r.role] ?? r.role}` });
     } else if (viaTor && info.seen_cc) {
@@ -53,9 +53,14 @@
     <div class="node you">
       <Laptop size={18} />
       <b>Ваш компьютер</b>
-      <span class="mono addr"><Flag cc={info?.local_cc} /> {info?.local_ip ?? (info?.local_err ? '—' : '…')}</span>
-      {#if info?.local_cc}<span class="note country">{countryName(info.local_cc)}</span>{/if}
-      <span class="note">{info?.local_err ? info.local_err : 'ваш настоящий адрес в интернете'}</span>
+      {#if info?.local_hidden}
+        <span class="mono addr">скрыт</span>
+        <span class="note">режим «Только через Tor»: Bastion не узнаёт ваш адрес, чтобы не выходить в сеть мимо Tor</span>
+      {:else}
+        <span class="mono addr"><Flag cc={info?.local_cc} /> {info?.local_ip ?? (info?.local_err ? '—' : '…')}</span>
+        {#if info?.local_cc}<span class="note country">{countryName(info.local_cc)}</span>{/if}
+        <span class="note">{info?.local_err ? info.local_err : 'ваш настоящий адрес в интернете'}</span>
+      {/if}
     </div>
     {#each (info?.hops ?? []).filter((h: any) => h.kind !== 'you' && h.kind !== 'server') as h}
       <ArrowRight size={16} class="arrow" />
@@ -112,10 +117,12 @@
 
   {#if !info}
     <p class="muted small">Проверяю адреса: что видит сервер и каким путём идёт соединение…</p>
+  {:else if info.seen_tor === false}
+    <p class="bad small">⚠ Сервер видит адрес {info.seen_ip}, которого нет среди выходных узлов Tor: соединение могло пойти в обход Tor.{#if app.info?.settings?.TorOnly} Соединение разорвано.{/if}</p>
   {:else if info.leak}
     <p class="bad small">⚠ Сервер видит ваш настоящий адрес, хотя маршрут не прямой. Что-то идёт в обход прокси. Отключитесь и проверьте настройки маршрута.</p>
   {:else if viaTor && info.seen_ip && !seenIsLocal}
-    <p class="ok small">✔ Сервер видит адрес выходного узла Tor, а не ваш. Ваш настоящий адрес серверу не известен.</p>
+    <p class="ok small">✔ Сервер видит адрес выходного узла Tor, а не ваш{#if info.seen_tor === true} — сверено со списком выходов Tor{/if}. Ваш настоящий адрес серверу не известен.</p>
   {:else if server.route_kind === 'direct' && info.seen_ip}
     <p class="muted small">Подключение прямое: сервер видит ваш настоящий адрес. Это нормально для прямого маршрута.</p>
   {:else if info.seen_ip && !seenIsLocal}

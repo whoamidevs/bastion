@@ -194,7 +194,10 @@ func (a *App) sess(id string) *session {
 		if err != nil {
 			return nil
 		}
-		rt, _ := a.deps.Store.Route(sv.Route)
+		rt, err := a.deps.Store.Route(sv.Route)
+		if err != nil {
+			rt = inventory.MissingRoute(sv.Route) // never "direct" by accident
+		}
 		s = &session{server: sv, route: rt, state: "idle", collector: stats.New(120)}
 		if sv.Env != nil {
 			s.env = sv.Env
@@ -394,7 +397,7 @@ func (a *App) connect(id string) tea.Cmd {
 	sv, rt := s.server, s.route
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
-	cfg := sshx.Config{Route: rt, TorSocks: a.deps.Settings.TorSocks, Timeout: a.deps.Settings.ConnectTimeout,
+	cfg := sshx.Config{Route: rt, TorSocks: a.deps.Settings.TorSocks, TorOnly: a.deps.Settings.TorOnly, Timeout: a.deps.Settings.ConnectTimeout,
 		KnownHosts: a.deps.HostKeys, Prompter: a.prompter(),
 		OnHostKeyPinned: func(fp string) {
 			sv.HostKey = fp

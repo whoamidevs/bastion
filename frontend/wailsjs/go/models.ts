@@ -8,6 +8,7 @@ export namespace config {
 	    TorSocks: string;
 	    TorControl: string;
 	    StrictHostKeys: boolean;
+	    TorOnly: boolean;
 	    Theme: string;
 	
 	    static createFrom(source: any = {}) {
@@ -23,6 +24,7 @@ export namespace config {
 	        this.TorSocks = source["TorSocks"];
 	        this.TorControl = source["TorControl"];
 	        this.StrictHostKeys = source["StrictHostKeys"];
+	        this.TorOnly = source["TorOnly"];
 	        this.Theme = source["Theme"];
 	    }
 	}
@@ -1082,6 +1084,8 @@ export namespace desktop {
 	    seen_cc?: string;
 	    server_ip?: string;
 	    server_cc?: string;
+	    local_hidden?: boolean;
+	    seen_tor?: boolean;
 	    circuit?: transport.TorRelay[];
 	    circuit_note?: string;
 	    geo_source?: string;
@@ -1109,6 +1113,8 @@ export namespace desktop {
 	        this.seen_cc = source["seen_cc"];
 	        this.server_ip = source["server_ip"];
 	        this.server_cc = source["server_cc"];
+	        this.local_hidden = source["local_hidden"];
+	        this.seen_tor = source["seen_tor"];
 	        this.circuit = this.convertValues(source["circuit"], transport.TorRelay);
 	        this.circuit_note = source["circuit_note"];
 	        this.geo_source = source["geo_source"];
@@ -1655,6 +1661,7 @@ export namespace inventory {
 	export class Route {
 	    Name: string;
 	    Hops: Hop[];
+	    missing?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Route(source);
@@ -1664,6 +1671,7 @@ export namespace inventory {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.Name = source["Name"];
 	        this.Hops = this.convertValues(source["Hops"], Hop);
+	        this.missing = source["missing"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
