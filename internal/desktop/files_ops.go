@@ -153,6 +153,7 @@ func remoteExists(c *sftp.Client) func(string) bool {
 
 // DeletePaths removes files and folders (folders with everything inside).
 func (a *App) DeletePaths(id string, paths []string) error {
+	defer a.touchWatched(id, paths...)
 	ps, err := cleanPaths(paths)
 	if err != nil {
 		return err
@@ -891,6 +892,7 @@ func (a *App) SaveFile(id, p, text string) (SaveResult, error) {
 
 // RestoreBackup puts a backup made by SaveFile back in place.
 func (a *App) RestoreBackup(id, backup, p string) error {
+	defer a.touchWatched(id, cleanRemote(p))
 	c, s, err := a.sftpFor(id)
 	if err != nil {
 		return err

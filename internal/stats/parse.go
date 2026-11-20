@@ -586,3 +586,11 @@ func atoi64(s string) int64 {
 	n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
 	return n
 }
+
+// ParseListening parses `ss -Hltnup` (or netstat) output into listening ports;
+// the same parser the stats probe uses, for callers with their own probe.
+func ParseListening(sec string) []Port {
+	var s Snapshot
+	s.parseListen(sec)
+	return s.Listening
+}

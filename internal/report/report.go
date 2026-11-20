@@ -30,6 +30,13 @@ type Report struct {
 	Score            security.Score
 	PlaybookVersions map[string]string // playbook id → version
 	BastionVersion   string
+
+	// Optional extras used by the PDF report only (Markdown/JSON ignore them).
+	// History is past assessments, oldest first; the PDF chart adds the current
+	// score at GeneratedAt unless the last point is already within a minute of it.
+	History []ScorePoint
+	// Changes are recent changes made through Bastion, newest first.
+	Changes []ChangeLine
 }
 
 // SchemaVersion is bumped whenever the JSON layout changes incompatibly.
@@ -329,14 +336,7 @@ func Save(dir string, r Report) (mdPath, jsonPath string, err error) {
 		ts = time.Now()
 		r.GeneratedAt = ts
 	}
-	base := safeName(r.Server.Name)
-	if base == "" {
-		base = safeName(r.Server.Host)
-	}
-	if base == "" {
-		base = "server"
-	}
-	stem := filepath.Join(dir, fmt.Sprintf("%s-%s", base, ts.Format("20060102-150405")))
+	stem := filepath.Join(dir, fileStem(r))
 	mdPath, jsonPath = stem+".md", stem+".json"
 
 	js, err := JSON(r)
@@ -350,6 +350,18 @@ func Save(dir string, r Report) (mdPath, jsonPath string, err error) {
 		return "", "", fmt.Errorf("report: write json: %w", err)
 	}
 	return mdPath, jsonPath, nil
+}
+
+// fileStem is "<server>-<YYYYMMDD-HHMMSS>" shared by all saved formats.
+func fileStem(r Report) string {
+	base := safeName(r.Server.Name)
+	if base == "" {
+		base = safeName(r.Server.Host)
+	}
+	if base == "" {
+		base = "server"
+	}
+	return fmt.Sprintf("%s-%s", base, r.GeneratedAt.Format("20060102-150405"))
 }
 
 // bar renders a 10-cell textual progress bar.

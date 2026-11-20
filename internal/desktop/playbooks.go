@@ -174,6 +174,7 @@ func (k *keyProber) KeyLogin(ctx context.Context) (remote.Runner, func(), error)
 	if err != nil {
 		return nil, nil, err
 	}
+	k.app.recordOwnConn(k.sv.ID, c)
 	return c, func() { c.Close() }, nil
 }
 
@@ -233,6 +234,9 @@ func (a *App) Plan(serverID, playbookID string, vars map[string]string) (PlanVie
 	p, ok := a.catalog.Get(playbookID)
 	if !ok {
 		return PlanView{}, fmt.Errorf("плейбук %q не найден", playbookID)
+	}
+	if err := a.guardVars(serverID, playbookID, vars); err != nil {
+		return PlanView{}, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -305,6 +309,9 @@ func (a *App) Apply(serverID, playbookID string, vars map[string]string) (RunVie
 	if !ok {
 		return RunView{}, fmt.Errorf("плейбук %q не найден", playbookID)
 	}
+	if err := a.guardVars(serverID, playbookID, vars); err != nil {
+		return RunView{}, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	if busy := a.activeRun(serverID); busy != "" {
@@ -333,6 +340,7 @@ func (a *App) Apply(serverID, playbookID string, vars map[string]string) (RunVie
 		// The server changed (packages, services): re-detect what is installed so
 		// the overview, services and plugin status reflect it at once.
 		go a.refreshEnvForce(serverID)
+		go a.rebaselineAfterRun(serverID)
 	}
 	return a.runView(rs, nil), nil
 }
@@ -379,6 +387,7 @@ func (a *App) ConfirmRun(runID string) (RunView, error) {
 		return a.runView(rs, e), nil
 	}
 	defer fresh.Close()
+	a.recordOwnConn(sv.ID, fresh)
 	if err := rs.engine.Confirm(ctx, rs.run, fresh); err != nil {
 		return a.runView(rs, err), nil
 	}
@@ -387,6 +396,7 @@ func (a *App) ConfirmRun(runID string) (RunView, error) {
 		a.adoptNewPort(rs)
 	}
 	go a.refreshEnvForce(rs.serverID)
+	go a.rebaselineAfterRun(rs.serverID)
 	return a.runView(rs, nil), nil
 }
 

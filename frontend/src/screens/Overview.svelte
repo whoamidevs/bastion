@@ -8,6 +8,8 @@
   import ScoreRing from '../components/ScoreRing.svelte';
   import Waiting from '../components/Waiting.svelte';
   import RouteCard from '../components/RouteCard.svelte';
+  import QuickActions from '../components/QuickActions.svelte';
+  import { openSecurity } from '../lib/state.svelte';
   import { authLabel } from '../lib/format';
 
   let { server }: { server: desktop.ServerView } = $props();
@@ -32,6 +34,13 @@
 {#if !snap}
   <Waiting {server} />
 {:else}
+  {#if app.drift[server.ID]?.length}
+    <button class="drift fade-in" onclick={() => openSecurity('drift')}>
+      <b>Важные настройки изменены не через Bastion</b>
+      <span class="muted">({app.drift[server.ID].length} {app.drift[server.ID].length === 1 ? 'файл' : 'файла(ов)'}: {app.drift[server.ID].slice(0, 3).join(', ')}{app.drift[server.ID].length > 3 ? '…' : ''})</span>
+      <span class="accent">Посмотреть, что изменилось →</span>
+    </button>
+  {/if}
   <RouteCard {server} />
   <div class="grid fade-in" style="margin-top:14px">
     <div class="card host">
@@ -69,6 +78,8 @@
       <p class="muted small">открытых соединений: {snap.Conns} · обновлено {time(snap.Time)}</p>
     </div>
 
+    <div class="col2">
+    <QuickActions {server} />
     <div class="card state">
       <h3>Состояние</h3>
       <dl class="kv">
@@ -101,7 +112,7 @@
           <span class="muted">· открытых портов: {snap.Listening?.length ?? 0}{#if snap.Containers?.length} · контейнеров: {snap.Containers.length}{/if}</span>
         </dd>
         <dt>Защита от подбора</dt>
-        <dd>{#if f2b?.Available}fail2ban работает: забанено сейчас {f2b.Banned}, всего {f2b.TotalBanned}{:else}<span class="muted">fail2ban не установлен</span>{/if}</dd>
+        <dd>{#if f2b?.Available}fail2ban работает: забанено сейчас {f2b.Banned}, всего {f2b.TotalBanned} <button class="btn ghost sm" onclick={() => openSecurity('bans')}>кто</button>{:else}<span class="muted">fail2ban не установлен</span>{/if}</dd>
         <dt>Попытки взлома</dt>
         <dd class:warn={sshFailed > 50}>{sshFailed} неудачных входов по SSH за сутки</dd>
         {#if snap.TempC != null}<dt>Температура</dt><dd>{snap.TempC.toFixed(0)} °C</dd>{/if}
@@ -111,9 +122,10 @@
         {/if}
       </dl>
     </div>
+    </div>
 
     <div class="card">
-      <h3>Кто входил на сервер</h3>
+      <div class="row" style="justify-content:space-between;align-items:baseline"><h3>Кто входил на сервер</h3><button class="btn ghost sm" onclick={() => openSecurity('logins')}>все входы →</button></div>
       <table class="table compact">
         <tbody>
           {#each (snap.Logins ?? []).slice(0, 8) as l}
@@ -146,6 +158,29 @@
   }
   .card + .card {
     margin-top: 0;
+  }
+  .col2 {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .drift {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    width: 100%;
+    text-align: left;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    border: 1px solid var(--rose);
+    border-radius: var(--radius);
+    background: var(--rose-bg);
+    color: var(--text);
+  }
+  .drift b {
+    color: var(--rose);
   }
   .host h2 {
     font-size: 18px;

@@ -168,6 +168,20 @@ export function eventLabel(ev: string): string {
       return 'ошибка';
     case 'file':
       return 'файлы';
+    case 'drift':
+      return 'изменено не через Bastion';
+    case 'drift-accept':
+      return 'изменения приняты';
+    case 'key-remove':
+      return 'ключ удалён';
+    case 'unban':
+      return 'блокировка снята';
+    case 'whitelist':
+      return 'адрес в исключениях';
+    case 'reboot':
+      return 'перезагрузка';
+    case 'log-download':
+      return 'лог скачан';
     default:
       return ev;
   }
@@ -266,4 +280,21 @@ export function b64decode(s: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+/** Flag emoji for an ISO country code. */
+export function flag(cc?: string): string {
+  if (!cc || cc.length !== 2) return '';
+  return String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 127397 + c.charCodeAt(0)));
+}
+
+/** Date and time without seconds: "20.11 14:05", with the year when it is not this year. */
+export function when(iso: string | undefined | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime()) || d.getFullYear() < 1971) return '—';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const date = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', ...(sameYear ? {} : { year: 'numeric' }) });
+  const t = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return `${date} ${t}`;
 }

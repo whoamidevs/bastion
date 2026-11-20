@@ -8,11 +8,15 @@ import {journal} from '../models';
 import {playbook} from '../models';
 import {config} from '../models';
 
+export function AcceptChanges(arg1:string,arg2:Array<string>):Promise<void>;
+
 export function AnswerPrompt(arg1:string,arg2:boolean,arg3:string,arg4:Array<string>,arg5:boolean):Promise<void>;
 
 export function Apply(arg1:string,arg2:string,arg3:Record<string, string>):Promise<desktop.RunView>;
 
 export function Assess(arg1:string):Promise<desktop.Assessment>;
+
+export function Bans(arg1:string):Promise<desktop.BansView>;
 
 export function CancelTransfer(arg1:string):Promise<void>;
 
@@ -23,6 +27,8 @@ export function ClearCache():Promise<desktop.CacheReport>;
 export function CloseShell(arg1:string):Promise<void>;
 
 export function Compress(arg1:string,arg2:Array<string>,arg3:string):Promise<string>;
+
+export function ConfigWatch(arg1:string):Promise<desktop.DriftView>;
 
 export function ConfirmRun(arg1:string):Promise<desktop.RunView>;
 
@@ -60,6 +66,10 @@ export function DownloadFile(arg1:string,arg2:string,arg3:string):Promise<string
 
 export function DownloadPaths(arg1:string,arg2:Array<string>,arg3:string):Promise<string>;
 
+export function DriftPaths(arg1:string):Promise<Array<string>>;
+
+export function Exposure(arg1:string):Promise<desktop.ExposureView>;
+
 export function Extract(arg1:string,arg2:string):Promise<string>;
 
 export function ForgetHostKey(arg1:string):Promise<void>;
@@ -72,11 +82,17 @@ export function ImportSSHConfig(arg1:string):Promise<number>;
 
 export function Info():Promise<desktop.AppInfo>;
 
+export function IssueBundle(arg1:string,arg2:string,arg3:boolean):Promise<string>;
+
 export function Journal(arg1:string,arg2:number):Promise<Array<journal.Entry>>;
 
 export function LastAssessment(arg1:string):Promise<desktop.Assessment>;
 
 export function ListDir(arg1:string,arg2:string):Promise<desktop.DirListing>;
+
+export function LoginCountries(arg1:string,arg2:Array<string>):Promise<Record<string, string>>;
+
+export function Logins(arg1:string):Promise<desktop.LoginsView>;
 
 export function Logs(arg1:string,arg2:string,arg3:number):Promise<string>;
 
@@ -100,9 +116,15 @@ export function Plugins(arg1:string):Promise<Array<desktop.PluginView>>;
 
 export function ReadFile(arg1:string,arg2:string):Promise<desktop.FileContent>;
 
+export function RebootInfo(arg1:string):Promise<desktop.RebootInfo>;
+
+export function RebootServer(arg1:string):Promise<void>;
+
 export function RefreshEnv(arg1:string):Promise<void>;
 
 export function RefreshRoute(arg1:string):Promise<void>;
+
+export function RemoveKey(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function RenamePath(arg1:string,arg2:string,arg3:string):Promise<void>;
 
@@ -116,6 +138,10 @@ export function Routes():Promise<Array<inventory.Route>>;
 
 export function SaveFile(arg1:string,arg2:string,arg3:string):Promise<desktop.SaveResult>;
 
+export function SaveLog(arg1:string,arg2:string,arg3:string):Promise<desktop.SaveLogResult>;
+
+export function SavePDFReport(arg1:string):Promise<string>;
+
 export function SaveReport(arg1:string):Promise<desktop.ReportResult>;
 
 export function SaveRoute(arg1:string,arg2:string,arg3:string,arg4:string):Promise<inventory.Route>;
@@ -123,6 +149,10 @@ export function SaveRoute(arg1:string,arg2:string,arg3:string,arg4:string):Promi
 export function SaveServer(arg1:inventory.Server):Promise<inventory.Server>;
 
 export function SaveSettings(arg1:config.Settings):Promise<void>;
+
+export function Scheduled(arg1:string):Promise<desktop.ScheduledView>;
+
+export function ScoreHistory(arg1:string):Promise<Array<desktop.ScorePoint>>;
 
 export function SearchFiles(arg1:string,arg2:string,arg3:string):Promise<desktop.SearchResult>;
 
@@ -136,8 +166,14 @@ export function ShellResize(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function ToggleFavorite(arg1:string):Promise<void>;
 
+export function Unban(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function UploadFile(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function UploadPaths(arg1:string,arg2:string,arg3:Array<string>,arg4:boolean):Promise<number>;
+
+export function Users(arg1:string):Promise<desktop.UsersView>;
+
+export function WhitelistIP(arg1:string,arg2:string):Promise<void>;
 
 export function WriteFile(arg1:string,arg2:string,arg3:string):Promise<void>;

@@ -1,12 +1,23 @@
 <script lang="ts">
   import type { desktop } from '../../wailsjs/go/models';
-  import { app } from '../lib/state.svelte';
+  import { app, openSecurity } from '../lib/state.svelte';
   import Waiting from '../components/Waiting.svelte';
+  import IssueModal from '../components/IssueModal.svelte';
+  import { ScrollText, MessageSquareText } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
   const snap = $derived(app.snapshots[server.ID]);
   const ports = $derived([...(snap?.Listening ?? [])].sort((a, b) => a.Port - b.Port));
   const f2b = $derived((snap as any)?.Fail2ban);
+  let issueUnit = $state<string | null>(null);
+  function logsOf(u: string) {
+    try {
+      sessionStorage.setItem('bastion.logs.unit', u);
+    } catch {
+      /* no storage */
+    }
+    app.tab = 'logs';
+  }
   function isPublic(addr: string) {
     return addr.startsWith('0.0.0.0') || addr.startsWith('*') || addr.startsWith('::') || addr.startsWith('[::]');
   }
@@ -18,7 +29,7 @@
   <div class="grid-2 fade-in">
     <div class="col">
       <div class="card">
-        <h3>Открытые порты</h3>
+        <div class="row" style="justify-content:space-between;align-items:baseline"><h3>Открытые порты</h3><button class="btn ghost sm" onclick={() => openSecurity('ports')}>что видно из интернета →</button></div>
         <table class="table compact">
           <thead><tr><th>Proto</th><th>Порт</th><th>Адрес</th><th>Видимость</th><th>Процесс</th></tr></thead>
           <tbody>
@@ -59,7 +70,12 @@
         <h3>Упавшие сервисы</h3>
         {#if snap.FailedUnits?.length}
           {#each snap.FailedUnits as u}
-            <div class="unit"><span class="bad">✖</span><div><b class="mono">{u.Name}</b><div class="muted small">{u.Desc} · {u.Load}/{u.Active}/{u.Sub}</div></div></div>
+            <div class="unit">
+              <span class="bad">✖</span>
+              <div class="grow"><b class="mono">{u.Name}</b><div class="muted small">{u.Desc} · {u.Load}/{u.Active}/{u.Sub}</div></div>
+              <button class="btn sm ghost" onclick={() => logsOf(u.Name)} title="Открыть лог этого сервиса"><ScrollText size={13} /> Лог</button>
+              <button class="btn sm ghost" onclick={() => (issueUnit = u.Name)} title="Собрать описание проблемы для вопроса"><MessageSquareText size={13} /> Для вопроса</button>
+            </div>
           {/each}
         {:else}
           <p class="ok">✔ Все сервисы работают</p>
@@ -91,6 +107,7 @@
     </div>
   </div>
 {/if}
+{#if issueUnit}<IssueModal serverId={server.ID} unit={issueUnit} onclose={() => (issueUnit = null)} />{/if}
 
 <style>
   .col {
@@ -103,6 +120,7 @@
   }
   .unit {
     display: flex;
+    align-items: center;
     gap: 10px;
     padding: 6px 0;
     border-bottom: 1px solid var(--border);

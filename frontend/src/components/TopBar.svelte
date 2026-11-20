@@ -47,8 +47,8 @@
   }
   async function report() {
     try {
-      const r = await api.SaveReport(server.ID);
-      toast('ok', `Отчёт сохранён в файл ${r.markdown}`, 8000);
+      const p = await api.SavePDFReport(server.ID);
+      toast('ok', `PDF-отчёт сохранён: ${p}`, 8000);
     } catch (e) {
       toast('error', errText(e));
     }
@@ -69,7 +69,7 @@
     {:else}
       <button class="btn sm primary" onclick={connect} disabled={server.state === 'connecting'}><Plug size={14} /> Подключить</button>
     {/if}
-    <button class="btn sm ghost" title="Сохранить отчёт о безопасности" onclick={report}><FileText size={14} /></button>
+    <button class="btn sm ghost" title="PDF-отчёт о безопасности" onclick={report}><FileText size={14} /></button>
     <button class="btn sm ghost" title="В избранное" onclick={() => api.ToggleFavorite(server.ID)}><Star size={14} fill={server.Fav ? 'currentColor' : 'none'} /></button>
     <button class="btn sm ghost" title="Изменить" onclick={() => (app.wizard = { edit: server })}><Pencil size={14} /></button>
     <button class="btn sm ghost" title="Удалить" onclick={() => (confirmDelete = true)}><Trash2 size={14} /></button>

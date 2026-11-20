@@ -540,7 +540,16 @@
       } catch {
         /* no storage */
       }
-      void load(want);
+      void (async () => {
+        await load(want);
+        // A file path (from the command palette): open its folder and the file.
+        if (want && error) {
+          error = '';
+          await load(dirOf(want));
+          const e = (listing as any)?.entries?.find((x: Entry) => x.path === want);
+          if (e) await open(e);
+        }
+      })();
     }
     if (server.state !== 'online') {
       listing = null;

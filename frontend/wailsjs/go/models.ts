@@ -106,6 +106,179 @@ export namespace desktop {
 		    return a;
 		}
 	}
+	export class AuthKey {
+	    user: string;
+	    file: string;
+	    line: number;
+	    type: string;
+	    bits?: number;
+	    fp: string;
+	    comment: string;
+	    options?: string;
+	    weak?: string;
+	    bastion: boolean;
+	    local?: string;
+	    // Go type: time
+	    last_use?: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new AuthKey(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.user = source["user"];
+	        this.file = source["file"];
+	        this.line = source["line"];
+	        this.type = source["type"];
+	        this.bits = source["bits"];
+	        this.fp = source["fp"];
+	        this.comment = source["comment"];
+	        this.options = source["options"];
+	        this.weak = source["weak"];
+	        this.bastion = source["bastion"];
+	        this.local = source["local"];
+	        this.last_use = this.convertValues(source["last_use"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BannedIP {
+	    ip: string;
+	    // Go type: time
+	    until?: any;
+	    you?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BannedIP(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.until = this.convertValues(source["until"], null);
+	        this.you = source["you"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Jail {
+	    name: string;
+	    banned: BannedIP[];
+	    total_banned: number;
+	    failed: number;
+	    total_failed: number;
+	    ignore: string[];
+	    ban_time?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Jail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.banned = this.convertValues(source["banned"], BannedIP);
+	        this.total_banned = source["total_banned"];
+	        this.failed = source["failed"];
+	        this.total_failed = source["total_failed"];
+	        this.ignore = source["ignore"];
+	        this.ban_time = source["ban_time"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BansView {
+	    installed: boolean;
+	    running: boolean;
+	    error?: string;
+	    jails: Jail[];
+	    seen_ip?: string;
+	    via_tor: boolean;
+	    // Go type: time
+	    at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new BansView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.installed = source["installed"];
+	        this.running = source["running"];
+	        this.error = source["error"];
+	        this.jails = this.convertValues(source["jails"], Jail);
+	        this.seen_ip = source["seen_ip"];
+	        this.via_tor = source["via_tor"];
+	        this.at = this.convertValues(source["at"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CacheReport {
 	    servers: number;
 	
@@ -380,6 +553,159 @@ export namespace desktop {
 		    return a;
 		}
 	}
+	export class DriftChange {
+	    path: string;
+	    title: string;
+	    kind: string;
+	    diff?: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DriftChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.title = source["title"];
+	        this.kind = source["kind"];
+	        this.diff = source["diff"];
+	        this.note = source["note"];
+	    }
+	}
+	export class DriftView {
+	    // Go type: time
+	    baseline_at: any;
+	    fresh: boolean;
+	    watched: number;
+	    changes: DriftChange[];
+	    // Go type: time
+	    at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new DriftView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.baseline_at = this.convertValues(source["baseline_at"], null);
+	        this.fresh = source["fresh"];
+	        this.watched = source["watched"];
+	        this.changes = this.convertValues(source["changes"], DriftChange);
+	        this.at = this.convertValues(source["at"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ExposedPort {
+	    proto: string;
+	    port: number;
+	    addr: string;
+	    process: string;
+	    pid?: number;
+	    verdict: string;
+	    reason: string;
+	    docker: boolean;
+	    ssh: boolean;
+	    can_close: boolean;
+	    risk?: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExposedPort(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.proto = source["proto"];
+	        this.port = source["port"];
+	        this.addr = source["addr"];
+	        this.process = source["process"];
+	        this.pid = source["pid"];
+	        this.verdict = source["verdict"];
+	        this.reason = source["reason"];
+	        this.docker = source["docker"];
+	        this.ssh = source["ssh"];
+	        this.can_close = source["can_close"];
+	        this.risk = source["risk"];
+	        this.note = source["note"];
+	    }
+	}
+	export class ExposureView {
+	    firewall: string;
+	    active: boolean;
+	    policy: string;
+	    note?: string;
+	    ports: ExposedPort[];
+	    open: number;
+	    danger: number;
+	    // Go type: time
+	    at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExposureView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.firewall = source["firewall"];
+	        this.active = source["active"];
+	        this.policy = source["policy"];
+	        this.note = source["note"];
+	        this.ports = this.convertValues(source["ports"], ExposedPort);
+	        this.open = source["open"];
+	        this.danger = source["danger"];
+	        this.at = this.convertValues(source["at"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class FailedSource {
+	    ip: string;
+	    count: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new FailedSource(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.count = source["count"];
+	    }
+	}
 	export class FileContent {
 	    path: string;
 	    text: string;
@@ -420,6 +746,102 @@ export namespace desktop {
 	        this.addr = source["addr"];
 	        this.note = source["note"];
 	    }
+	}
+	
+	export class LoginEvent {
+	    // Go type: time
+	    at: any;
+	    user: string;
+	    ip: string;
+	    port: number;
+	    method: string;
+	    method_raw: string;
+	    key_type?: string;
+	    key_fp?: string;
+	    key_name?: string;
+	    origin: string;
+	    local: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoginEvent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.at = this.convertValues(source["at"], null);
+	        this.user = source["user"];
+	        this.ip = source["ip"];
+	        this.port = source["port"];
+	        this.method = source["method"];
+	        this.method_raw = source["method_raw"];
+	        this.key_type = source["key_type"];
+	        this.key_fp = source["key_fp"];
+	        this.key_name = source["key_name"];
+	        this.origin = source["origin"];
+	        this.local = source["local"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LoginsView {
+	    events: LoginEvent[];
+	    failed: FailedSource[];
+	    failed_total: number;
+	    source: string;
+	    // Go type: time
+	    tracked_from?: any;
+	    others: number;
+	    // Go type: time
+	    at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoginsView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.events = this.convertValues(source["events"], LoginEvent);
+	        this.failed = this.convertValues(source["failed"], FailedSource);
+	        this.failed_total = source["failed_total"];
+	        this.source = source["source"];
+	        this.tracked_from = this.convertValues(source["tracked_from"], null);
+	        this.others = source["others"];
+	        this.at = this.convertValues(source["at"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class PlanStepView {
 	    id: string;
@@ -607,6 +1029,24 @@ export namespace desktop {
 		    return a;
 		}
 	}
+	export class RebootInfo {
+	    required: boolean;
+	    packages: string[];
+	    kernel?: string;
+	    newest_kernel?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RebootInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.required = source["required"];
+	        this.packages = source["packages"];
+	        this.kernel = source["kernel"];
+	        this.newest_kernel = source["newest_kernel"];
+	    }
+	}
 	export class ReportResult {
 	    markdown: string;
 	    json: string;
@@ -725,6 +1165,22 @@ export namespace desktop {
 		    return a;
 		}
 	}
+	export class SaveLogResult {
+	    path: string;
+	    bytes: number;
+	    cut: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SaveLogResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.bytes = source["bytes"];
+	        this.cut = source["cut"];
+	    }
+	}
 	export class SaveResult {
 	    backup?: string;
 	    check?: string;
@@ -744,6 +1200,130 @@ export namespace desktop {
 	        this.check_output = source["check_output"];
 	        this.restored = source["restored"];
 	    }
+	}
+	export class ScheduledTask {
+	    kind: string;
+	    source: string;
+	    user?: string;
+	    schedule: string;
+	    when: string;
+	    command: string;
+	    next?: string;
+	    last?: string;
+	    origin: string;
+	    suspect?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScheduledTask(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.source = source["source"];
+	        this.user = source["user"];
+	        this.schedule = source["schedule"];
+	        this.when = source["when"];
+	        this.command = source["command"];
+	        this.next = source["next"];
+	        this.last = source["last"];
+	        this.origin = source["origin"];
+	        this.suspect = source["suspect"];
+	    }
+	}
+	export class ScheduledView {
+	    tasks: ScheduledTask[];
+	    suspects: number;
+	    // Go type: time
+	    at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScheduledView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tasks = this.convertValues(source["tasks"], ScheduledTask);
+	        this.suspects = source["suspects"];
+	        this.at = this.convertValues(source["at"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ScoreChange {
+	    check_id: string;
+	    title: string;
+	    from: string;
+	    to: string;
+	    points: number;
+	    evidence?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScoreChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.check_id = source["check_id"];
+	        this.title = source["title"];
+	        this.from = source["from"];
+	        this.to = source["to"];
+	        this.points = source["points"];
+	        this.evidence = source["evidence"];
+	    }
+	}
+	export class ScorePoint {
+	    // Go type: time
+	    at: any;
+	    total: number;
+	    delta: number;
+	    changes: ScoreChange[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ScorePoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.at = this.convertValues(source["at"], null);
+	        this.total = source["total"];
+	        this.delta = source["delta"];
+	        this.changes = this.convertValues(source["changes"], ScoreChange);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class SearchResult {
 	    entries: FileEntry[];
@@ -852,6 +1432,104 @@ export namespace desktop {
 	        this.connected_at = this.convertValues(source["connected_at"], null);
 	        this.route_info = this.convertValues(source["route_info"], RouteInfo);
 	        this.key_changed = source["key_changed"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class UserView {
+	    name: string;
+	    uid: number;
+	    home: string;
+	    shell: string;
+	    system: boolean;
+	    shell_ok: boolean;
+	    password: string;
+	    sudo: boolean;
+	    nopasswd: boolean;
+	    keys: AuthKey[];
+	    can_ssh: boolean;
+	    ssh_how: string;
+	    flags: string[];
+	    bad: boolean;
+	    last_login?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UserView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.uid = source["uid"];
+	        this.home = source["home"];
+	        this.shell = source["shell"];
+	        this.system = source["system"];
+	        this.shell_ok = source["shell_ok"];
+	        this.password = source["password"];
+	        this.sudo = source["sudo"];
+	        this.nopasswd = source["nopasswd"];
+	        this.keys = this.convertValues(source["keys"], AuthKey);
+	        this.can_ssh = source["can_ssh"];
+	        this.ssh_how = source["ssh_how"];
+	        this.flags = source["flags"];
+	        this.bad = source["bad"];
+	        this.last_login = source["last_login"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class UsersView {
+	    users: UserView[];
+	    hidden: number;
+	    sshd: Record<string, string>;
+	    problems: number;
+	    // Go type: time
+	    at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new UsersView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.users = this.convertValues(source["users"], UserView);
+	        this.hidden = source["hidden"];
+	        this.sshd = source["sshd"];
+	        this.problems = source["problems"];
+	        this.at = this.convertValues(source["at"], null);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

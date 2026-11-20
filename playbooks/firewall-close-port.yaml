@@ -1,0 +1,71 @@
+id: firewall-close-port
+title: Закрыть порт в фаерволе
+description: >
+  Добавляет в ufw запрещающее правило для выбранного порта первым в списке
+  (ufw prepend) и убирает разрешающие правила для этого порта. Порт SSH
+  закрыть нельзя.
+explain:
+  what: >
+    Закрывает один порт на фаерволе: программа на сервере продолжит работать, но
+    из интернета до неё будет не достучаться.
+  why: >
+    Базы данных, панели управления и тестовые сайты часто слушают внешний адрес
+    по ошибке. Каждый такой порт — ещё одна дверь, через которую сервер могут
+    взломать.
+  changes: >
+    Выбранный порт перестанет быть виден снаружи. Программы на самом сервере
+    по-прежнему смогут к нему подключаться.
+  risk: >
+    Если этим портом пользуется сайт или приложение снаружи, оно перестанет
+    работать. Если вы не подтвердите, что всё в порядке, правило снимется само.
+version: "1.0"
+category: firewall
+danger: true
+distros: [ubuntu, debian]
+requires: [root]
+files:
+  - /etc/ufw/user.rules
+  - /etc/ufw/user6.rules
+rollback:
+  - ufw reload
+vars:
+  port: ""
+  proto: "tcp"
+form:
+  - var: port
+    label: Порт
+    hint: Номер порта, который нужно закрыть снаружи.
+    placeholder: "6379"
+    pattern: "[0-9]{1,5}"
+    error: нужен номер порта, например 6379
+    required: true
+  - var: proto
+    label: Протокол
+    options:
+      - value: tcp
+        label: TCP
+      - value: udp
+        label: UDP
+steps:
+  - id: active
+    name: Проверить, что фаервол ufw включён
+    check: "ufw status | grep -q '^Status: active'"
+    apply: "echo 'ufw выключен — сначала включите фаервол плейбуком «Фаервол ufw»' >&2; exit 1"
+  - id: not-ssh
+    name: Убедиться, что это не порт SSH ({{.ssh_port}})
+    check: test {{.vars.port | quote}} != '{{.ssh_port}}'
+    apply: "echo 'Это порт SSH — закрыв его, вы потеряете доступ к серверу' >&2; exit 1"
+  - id: drop-allow
+    name: Убрать разрешающие правила для этого порта
+    check: "! ufw status | grep -Eq '^{{.vars.port}}(/{{.vars.proto}})?(\\s+\\(v6\\))?\\s+(ALLOW|LIMIT)'"
+    apply: |
+      for r in "allow {{.vars.port}}/{{.vars.proto}}" "allow {{.vars.port}}" "limit {{.vars.port}}/{{.vars.proto}}" "limit {{.vars.port}}"; do
+        ufw --force delete $r >/dev/null 2>&1 || true
+      done
+  - id: deny
+    name: Запретить порт первым правилом фаервола
+    danger: true
+    check: "ufw status | grep -Eq '^{{.vars.port}}/{{.vars.proto}}\\s+DENY'"
+    apply: |
+      c='Bastion: закрыт'
+      ufw prepend deny {{.vars.port}}/{{.vars.proto}} comment "$c" || ufw insert 1 deny {{.vars.port}}/{{.vars.proto}} comment "$c" || ufw deny {{.vars.port}}/{{.vars.proto}} comment "$c"

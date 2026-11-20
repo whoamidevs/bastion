@@ -11,7 +11,9 @@ import (
 	"github.com/pkg/sftp"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -52,6 +54,9 @@ type App struct {
 	xfers    map[string]context.CancelFunc // running Files uploads/downloads by server
 	seq      int
 	ipc      ipCache
+	own      ownConns   // connections Bastion opened, as the servers saw them
+	geo      geoCache   // country lookups for login addresses
+	baseMu   sync.Mutex // serialises baseline (config watch) files
 }
 
 type session struct {
@@ -71,8 +76,10 @@ type session struct {
 	connected  time.Time
 	routeInfo  *RouteInfo
 	sftp       *sftp.Client
-	home       string // remote $HOME, cached for the Files tab
-	keyChanged bool   // last connect failed because the host key differs from the pinned one
+	home       string   // remote $HOME, cached for the Files tab
+	keyChanged bool     // last connect failed because the host key differs from the pinned one
+	drift      []string // watched files changed outside Bastion (last check), not yet accepted
+	rebooting  bool     // RebootServer is waiting for the server to come back
 }
 
 type runState struct {
@@ -482,7 +489,7 @@ func (a *App) Connect(id string) error {
 	if s.client != nil {
 		a.disconnectLocked(s)
 	}
-	s.state, s.err, s.keyChanged = "connecting", "", false
+	s.state, s.err, s.keyChanged, s.rebooting = "connecting", "", false, false
 	sv, rt := s.server, s.route
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel, s.ctx, s.routeInfo = cancel, ctx, nil
@@ -519,6 +526,7 @@ func (a *App) Connect(id string) error {
 		go a.collectRoute(ctx, s, c)
 		go a.pollLoop(ctx, s, c)
 		go a.refreshEnv(ctx, s, c)
+		go a.checkDriftQuietly(id)
 	}()
 	return nil
 }
@@ -894,7 +902,11 @@ func (a *App) Assess(id string) (Assessment, error) {
 	s.findings, s.score, s.assessed = findings, &score, time.Now()
 	s.server.LastScore = score.Total
 	_, _ = a.store.Upsert(s.server)
+	at := s.assessed
 	a.mu.Unlock()
+	if !partial {
+		a.recordScore(id, findings, score, at)
+	}
 	a.emitServers()
 	return Assessment{Findings: findings, Score: score, Priority: security.Prioritized(findings), At: s.assessed, Partial: partial}, nil
 }
@@ -938,10 +950,23 @@ func (a *App) SaveReport(id string) (ReportResult, error) {
 	return ReportResult{Markdown: md, JSON: js, Preview: report.Markdown(r)}, nil
 }
 
-// OpenPath reveals a file in the OS file manager / default app.
+// OpenPath opens a local file with its default app (a PDF in the viewer).
+// The webview refuses file:// URLs, so the OS opener is used.
 func (a *App) OpenPath(path string) {
-	if a.ctx != nil {
-		runtime.BrowserOpenURL(a.ctx, "file://"+path)
+	if path == "" {
+		return
+	}
+	var cmd *exec.Cmd
+	switch goruntime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", path)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
+	default:
+		cmd = exec.Command("xdg-open", path)
+	}
+	if err := cmd.Start(); err == nil {
+		go func() { _ = cmd.Wait() }()
 	}
 }
 

@@ -67,9 +67,18 @@ export function bootstrap() {
   EventsOn('info', (msg: string) => {
     app.infoLine = msg;
   });
+  EventsOn('notice', (msg: string) => toast('ok', msg, 8000));
   EventsOn('server:stage', (ev: StageEvent) => {
     const list = app.stages[ev.id] ?? (app.stages[ev.id] = []);
     list.push(ev);
+  });
+  EventsOn('server:drift', (ev: { id: string; paths: string[] }) => {
+    const before = app.drift[ev.id]?.length ?? 0;
+    app.drift[ev.id] = ev.paths ?? [];
+    if ((ev.paths?.length ?? 0) > before) {
+      const s = app.servers.find((x) => x.ID === ev.id);
+      toast('warn', `${s?.Name ?? 'Сервер'}: важные настройки изменены не через Bastion — посмотрите «Безопасность → Изменения»`, 9000);
+    }
   });
   EventsOn('server:route', (info: any) => {
     app.routes[info.server_id] = info;

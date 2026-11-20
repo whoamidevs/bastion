@@ -58,6 +58,11 @@ func main() {
 		switch {
 		case strings.Contains(s, "Bastion security audit collector"):
 			return secFx, 0, true
+		}
+		if out, ok := auditFixture(s); ok {
+			return out, 0, true
+		}
+		switch {
 		case strings.Contains(s, "@@@ meminfo") || strings.Contains(s, "sec meminfo") || strings.Contains(s, "meminfo"):
 			if strings.Contains(s, "os_release") {
 				return envFx, 0, true

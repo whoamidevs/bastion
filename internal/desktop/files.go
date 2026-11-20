@@ -302,6 +302,7 @@ func (a *App) ReadFile(id, p string) (FileContent, error) {
 
 // WriteFile replaces a text file atomically (temp file + rename), keeping its mode.
 func (a *App) WriteFile(id, p, text string) error {
+	defer a.touchWatched(id, cleanRemote(p))
 	c, s, err := a.sftpFor(id)
 	if err != nil {
 		return err
@@ -356,6 +357,7 @@ func (a *App) MakeDir(id, p string) error {
 
 // RenamePath renames or moves a file or directory.
 func (a *App) RenamePath(id, from, to string) error {
+	defer a.touchWatched(id, cleanRemote(from), cleanRemote(to))
 	c, s, err := a.sftpFor(id)
 	if err != nil {
 		return err
@@ -372,6 +374,7 @@ func (a *App) RenamePath(id, from, to string) error {
 
 // DeletePath removes a file, or a directory (recursively when asked).
 func (a *App) DeletePath(id, p string, recursive bool) error {
+	defer a.touchWatched(id, cleanRemote(p))
 	c, s, err := a.sftpFor(id)
 	if err != nil {
 		return err

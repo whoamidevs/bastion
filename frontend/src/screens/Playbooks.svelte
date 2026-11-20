@@ -92,6 +92,13 @@
         const p = items.find((x) => x.id === want);
         if (p) {
           select(p);
+          try {
+            const pre = sessionStorage.getItem('bastion.playbook.vars');
+            sessionStorage.removeItem('bastion.playbook.vars');
+            if (pre) vars = { ...vars, ...JSON.parse(pre) };
+          } catch {
+            /* ignore */
+          }
           // A playbook with a settings form opens on the form; others go straight to the plan.
           if (server.state === 'online' && !((p as any).form?.length)) await doPlan();
         }

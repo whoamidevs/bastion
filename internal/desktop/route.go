@@ -116,15 +116,20 @@ func torExit(ctx context.Context, hops []inventory.Hop, opt transport.Options) (
 	return v.IP, &v.IsTor, ""
 }
 
-// seenByServer returns the client address as the server sees it.
-func seenByServer(ctx context.Context, c *sshx.Client) (string, string) {
+// seenByServer returns the client address as the server sees it, plus the
+// whole $SSH_CONNECTION ("ip port server-ip server-port") when available.
+func seenByServer(ctx context.Context, c *sshx.Client) (string, string, string) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	r, err := c.Run(cctx, `printf '%s' "${SSH_CONNECTION%% *}"`)
+	r, err := c.Run(cctx, `printf '%s' "$SSH_CONNECTION"`)
 	if err != nil {
-		return "", err.Error()
+		return "", "", err.Error()
 	}
-	ip := strings.TrimSpace(r.Stdout)
+	conn := strings.TrimSpace(r.Stdout)
+	ip := ""
+	if f := strings.Fields(conn); len(f) > 0 {
+		ip = f[0]
+	}
 	if ip == "" {
 		// Fallback for shells without SSH_CONNECTION (rare): who am i.
 		r, err = c.Run(cctx, `who am i 2>/dev/null | sed -n 's/.*(\(.*\)).*/\1/p'`)
@@ -133,9 +138,9 @@ func seenByServer(ctx context.Context, c *sshx.Client) (string, string) {
 		}
 	}
 	if ip == "" {
-		return "", "сервер не сообщил адрес клиента"
+		return "", "", "сервер не сообщил адрес клиента"
 	}
-	return ip, ""
+	return ip, conn, ""
 }
 
 // hopViews renders the route as a human path.
@@ -176,7 +181,9 @@ func (a *App) collectRoute(ctx context.Context, s *session, c *sshx.Client) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		info.SeenIP, info.SeenErr = seenByServer(ctx, c)
+		var conn string
+		info.SeenIP, conn, info.SeenErr = seenByServer(ctx, c)
+		a.noteOwnConn(sv.ID, conn)
 	}()
 	go func() {
 		defer wg.Done()
