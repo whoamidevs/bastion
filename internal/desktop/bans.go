@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"bastion/internal/inventory"
 	"bastion/internal/journal"
 	"bastion/internal/sshx"
 )
@@ -234,8 +235,13 @@ func (a *App) WhitelistIP(id, ip string) error {
 	if pip == nil {
 		return fmt.Errorf("%q — не IP-адрес", ip)
 	}
+	ip = pip.String()
 	a.mu.Lock()
 	s := a.sess(id)
+	if s == nil {
+		a.mu.Unlock()
+		return inventory.ErrNotFound
+	}
 	viaTor := s.route.UsesTor()
 	seen := ""
 	if s.routeInfo != nil {
@@ -265,13 +271,14 @@ func (a *App) WhitelistIP(id, ip string) error {
 		}
 		ips = append(ips, ip)
 		// keep what was in our file before for this jail, plus the new address
-		fmt.Fprintf(&b, "  echo '[%s]'; echo \"ignoreip = %s\"; echo\n", j.Name, strings.Join(ips, " "))
+		// Jail names and addresses come from the server: quoted, never expanded.
+		fmt.Fprintf(&b, "  echo %s; echo %s; echo\n", sshx.ShellQuote("["+j.Name+"]"), sshx.ShellQuote("ignoreip = "+strings.Join(ips, " ")))
 	}
 	b.WriteString("} > \"$f.new\"\nmv \"$f.new\" \"$f\"\n")
 	b.WriteString("if ! fail2ban-client -t >/dev/null 2>&1; then mv \"$f.bak\" \"$f\"; echo 'проверка настроек fail2ban не прошла, файл возвращён' >&2; exit 4; fi\nrm -f \"$f.bak\"\n")
 	for _, j := range v.Jails {
-		fmt.Fprintf(&b, "fail2ban-client set %s addignoreip %s >/dev/null\n", j.Name, ip)
-		fmt.Fprintf(&b, "fail2ban-client set %s unbanip %s >/dev/null 2>&1 || true\n", j.Name, ip)
+		fmt.Fprintf(&b, "fail2ban-client set %s addignoreip %s >/dev/null\n", sshx.ShellQuote(j.Name), ip)
+		fmt.Fprintf(&b, "fail2ban-client set %s unbanip %s >/dev/null 2>&1 || true\n", sshx.ShellQuote(j.Name), ip)
 	}
 	c, err := a.client(id)
 	if err != nil {

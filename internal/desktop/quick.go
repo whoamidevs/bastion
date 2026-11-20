@@ -277,7 +277,7 @@ func safeName(s string) string {
 	if s == "" {
 		return "server"
 	}
-	return s
+	return localName(s)
 }
 
 const bundleScript = `

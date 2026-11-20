@@ -85,7 +85,10 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 18px 16px 10px 84px; /* room for macOS traffic lights */
+    padding: 18px 16px 10px 16px;
+  }
+  :global(html[data-os='mac']) .brand {
+    padding-left: 84px; /* room for the macOS traffic lights */
     height: var(--topbar-h);
   }
   .logo {

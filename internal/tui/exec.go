@@ -4,8 +4,6 @@ import (
 	"context"
 	"io"
 	"os"
-	"os/signal"
-	"syscall"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/term"
@@ -38,21 +36,10 @@ func (s *shellCmd) Run() error {
 		}
 	}
 	resize := make(chan [2]int, 1)
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGWINCH)
-	defer signal.Stop(sig)
+	defer sshx.WatchTerminalSize(fd, resize)()
+	defer sshx.EnableConsoleVT()()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() {
-		for range sig {
-			if cw, ch, err := term.GetSize(fd); err == nil {
-				select {
-				case resize <- [2]int{cw, ch}:
-				default:
-				}
-			}
-		}
-	}()
 	return s.client.Shell(ctx, s.stdin, s.stdout, s.stderr, w, h, resize)
 }
 

@@ -9,7 +9,17 @@ SSH через Tor / SOCKS5 / HTTP-прокси / jump-host и харденин�
 ```
 wails dev        # окно + http://localhost:34115 для отладки в браузере
 wails build      # build/bin/Bastion.app (macOS), .exe / linux-бинарник на других ОС
+wails build -platform windows/amd64,windows/arm64   # .exe для Windows прямо с Mac (без CGO)
 ```
+
+### Windows и macOS
+
+- **Tor.** По умолчанию `127.0.0.1:9050` (tor из brew/apt/Expert Bundle). Если там пусто, а слушает Tor Browser (`127.0.0.1:9150`), Bastion берёт его сам — на Windows это обычный способ иметь Tor.
+- **ssh-agent.** macOS/Linux — `SSH_AUTH_SOCK`. Windows — служба «OpenSSH Authentication Agent» (`\\.\pipe\openssh-ssh-agent`), Pageant с OpenSSH-совместимостью, агенты 1Password/Bitwarden; `SSH_AUTH_SOCK` тоже учитывается.
+- **Пароли** хранятся в связке ключей macOS / диспетчере учётных данных Windows.
+- **Файлы.** При скачивании на Windows имена с `\ : * ? " < > |`, «CON», «NUL» и т.п. переименовываются (символы → `_`), имена, отличающиеся только регистром (`README` и `readme`), не затирают друг друга (так же на macOS). При загрузке с Windows права файла на сервере не копируются (Windows отдаёт 0666) — остаётся 0644 сервера.
+- **Сочетания клавиш** показываются как ⌘ на macOS и Ctrl+ на Windows; заголовок окна Windows следует теме приложения.
+- **CLI/TUI** собирается и под Windows (`go build ./cmd/bastion`); размер окна терминала отслеживается опросом, цвета включаются через VT-режим консоли.
 
 Экраны: список серверов с живыми статусами и score, карточка с вкладками Обзор / Статистика / Безопасность / Сервисы / Логи / Плейбуки / Плагины (дополнительные программы для сервера со статусом «установлен»; установка и удаление идут как плейбуки) / Файлы (SFTP: просмотр, правка текстовых файлов, загрузка и скачивание, папки, переименование, удаление) / Терминал (xterm.js поверх SSH PTY) / Журнал, мастер сервера с пошаговой диагностикой, настройки с маршрутами, модальные окна для TOFU и паролей. Тёмная и светлая темы.
 
@@ -70,7 +80,7 @@ bastion import-ssh-config                 # хосты из ~/.ssh/config
 
 ## Файлы
 
-`~/.config/bastion/` (или `$BASTION_HOME`): `inventory.yaml`, `settings.yaml`, `known_hosts`, `journal.jsonl`, `playbooks/` (свои YAML), `reports/`.
+`~/.config/bastion/` на macOS/Linux, `%AppData%\Bastion` на Windows (или `$BASTION_HOME`): `inventory.yaml`, `settings.yaml`, `known_hosts`, `journal.jsonl`, `playbooks/` (свои YAML), `reports/`.
 
 ## Разработка
 

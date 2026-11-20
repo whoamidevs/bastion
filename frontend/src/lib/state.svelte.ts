@@ -1,4 +1,6 @@
 import type { desktop, stats, inventory } from '../../wailsjs/go/models';
+import { WindowSetDarkTheme, WindowSetLightTheme } from '../../wailsjs/runtime/runtime';
+import { os } from './platform';
 
 export type Prompt = {
   id: string;
@@ -60,6 +62,15 @@ export function setTheme(t: 'dark' | 'light') {
   app.theme = t;
   localStorage.setItem('bastion.theme', t);
   document.documentElement.dataset.theme = t;
+  // Windows draws its own title bar: keep it in the app's theme.
+  if (os === 'windows') {
+    try {
+      if (t === 'dark') WindowSetDarkTheme();
+      else WindowSetLightTheme();
+    } catch {
+      /* browser preview: no Wails runtime */
+    }
+  }
 }
 
 export function openServer(id: string, tab?: Tab) {

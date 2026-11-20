@@ -3,7 +3,8 @@
   import { toast, errText, openSecurity } from '../../lib/state.svelte';
   import { api } from '../../lib/events';
   import { createLoader } from '../../lib/load.svelte';
-  import { flag, when } from '../../lib/format';
+  import { when } from '../../lib/format';
+  import Flag from '../../components/Flag.svelte';
   import Waiting from '../../components/Waiting.svelte';
   import SecHead from '../../components/SecHead.svelte';
   import { Globe } from 'lucide-svelte';
@@ -88,7 +89,7 @@
                   <tr class:alarm={e.origin === 'other'}>
                     <td class="nowrap">{when(e.at as any)}</td>
                     <td><b>{e.user}</b></td>
-                    <td class="mono nowrap">{#if countries[e.ip]}<span title={countries[e.ip]}>{flag(countries[e.ip])}</span> {/if}{e.ip}{#if e.local}<span class="muted"> · локальный</span>{/if}</td>
+                    <td class="mono nowrap">{#if countries[e.ip]}<Flag cc={countries[e.ip]} /> {/if}{e.ip}{#if e.local}<span class="muted"> · локальный</span>{/if}</td>
                     <td>{method(e)}{#if e.key_name}<div class="muted small">«{e.key_name}»</div>{:else if e.key_fp}<div class="muted mono small" title={e.key_fp}>{e.key_fp.slice(7, 19)}…</div>{/if}</td>
                     <td><span class="pill {o.cls}" title={o.hint}>{o.label}</span></td>
                   </tr>
@@ -104,7 +105,7 @@
             <div class="fails">
               {#each v.failed as f}
                 <div class="fail">
-                  <span class="mono">{#if countries[f.ip]}{flag(countries[f.ip])} {/if}{f.ip}</span>
+                  <span class="mono">{#if countries[f.ip]}<Flag cc={countries[f.ip]} /> {/if}{f.ip}</span>
                   <div class="track"><div class="bar" style="width:{(f.count / maxFailed) * 100}%"></div></div>
                   <span class="mono muted">{f.count}</span>
                 </div>

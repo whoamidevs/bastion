@@ -126,21 +126,15 @@ func localKeys(sv inventory.Server) map[string]string {
 			readPub(m)
 		}
 	}
-	if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
-		if conn, err := net.DialTimeout("unix", sock, 2*time.Second); err == nil {
-			_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
-			if keys, err := agent.NewClient(conn).List(); err == nil {
-				for _, k := range keys {
-					if pk, err := ssh.ParsePublicKey(k.Blob); err == nil {
-						label := k.Comment
-						if label == "" {
-							label = "ssh-agent"
-						}
-						add(pk, label)
-					}
+	if keys, err := sshx.AgentKeys(3 * time.Second); err == nil {
+		for _, k := range keys {
+			if pk, err := ssh.ParsePublicKey(k.Blob); err == nil {
+				label := k.Comment
+				if label == "" {
+					label = "ssh-agent"
 				}
+				add(pk, label)
 			}
-			conn.Close()
 		}
 	}
 	return out
@@ -182,11 +176,4 @@ func loginKeys(sv inventory.Server) map[string]bool {
 	return out
 }
 
-func expandHome(p string) string {
-	if strings.HasPrefix(p, "~/") {
-		if h, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(h, p[2:])
-		}
-	}
-	return p
-}
+func expandHome(p string) string { return sshx.ExpandHome(p) }

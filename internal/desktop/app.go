@@ -50,8 +50,10 @@ type App struct {
 	sessions map[string]*session
 	prompts  map[string]chan promptAnswer
 	runs     map[string]*runState
+	applying map[string]string // serverID → title of the playbook being applied right now
 	shells   map[string]*shell
-	xfers    map[string]context.CancelFunc // running Files uploads/downloads by server
+	xfers    map[string]map[uint64]context.CancelFunc // running Files uploads/downloads by server
+	xferSeq  uint64
 	seq      int
 	ipc      ipCache
 	own      ownConns   // connections Bastion opened, as the servers saw them
@@ -194,7 +196,9 @@ func (a *App) SaveSettings(s config.Settings) error {
 	if s.TorSocks == "" {
 		s.TorSocks = d.TorSocks
 	}
+	a.mu.Lock()
 	a.settings = s
+	a.mu.Unlock()
 	return config.Save(a.paths, s)
 }
 
@@ -498,9 +502,14 @@ func (a *App) Connect(id string) error {
 	a.emitState(s)
 	go func() {
 		if rt.UsesTor() {
+			torSocks = transport.ResolveTorSocks(torSocks)
 			// Fail fast with a clear message when the local Tor is not running.
 			if err := checkTorSocks(torSocks); err != nil {
 				a.mu.Lock()
+				if s.ctx != ctx { // cancelled or replaced by a newer attempt
+					a.mu.Unlock()
+					return
+				}
 				s.state, s.err = "error", err.Error()
 				a.mu.Unlock()
 				a.emitState(s)
@@ -510,6 +519,15 @@ func (a *App) Connect(id string) error {
 		}
 		c, err := sshx.Connect(ctx, sv, a.sshConfig(sv, rt, false))
 		a.mu.Lock()
+		if s.ctx != ctx || ctx.Err() != nil {
+			// The user disconnected (or connected again) while this attempt
+			// was still running: its result belongs to nobody.
+			a.mu.Unlock()
+			if c != nil {
+				c.Close()
+			}
+			return
+		}
 		if err != nil {
 			var hk *sshx.HostKeyChangedError
 			s.state, s.err, s.keyChanged = "error", err.Error(), errors.As(err, &hk)
@@ -570,7 +588,7 @@ func (a *App) ForgetHostKey(id string) error {
 func checkTorSocks(addr string) error {
 	c, err := net.DialTimeout("tcp", addr, 3*time.Second)
 	if err != nil {
-		return &sshx.UserError{Msg: "Tor не запущен на " + addr + ".", Hint: "Запустите Tor (например, brew services start tor) или укажите другой адрес Tor SOCKS в настройках.", Raw: err.Error()}
+		return &sshx.UserError{Msg: "Tor не запущен на " + addr + ".", Hint: transport.TorStartHint(), Raw: err.Error()}
 	}
 	c.Close()
 	return nil
@@ -886,6 +904,10 @@ func (a *App) Assess(id string) (Assessment, error) {
 	}
 	a.mu.Lock()
 	s := a.sess(id)
+	if s == nil {
+		a.mu.Unlock()
+		return Assessment{}, inventory.ErrNotFound
+	}
 	env, rt := s.env, s.route
 	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -901,14 +923,16 @@ func (a *App) Assess(id string) (Assessment, error) {
 	a.mu.Lock()
 	s.findings, s.score, s.assessed = findings, &score, time.Now()
 	s.server.LastScore = score.Total
-	_, _ = a.store.Upsert(s.server)
+	if a.sessions[id] == s { // not deleted while the checks ran
+		_, _ = a.store.Upsert(s.server)
+	}
 	at := s.assessed
 	a.mu.Unlock()
 	if !partial {
 		a.recordScore(id, findings, score, at)
 	}
 	a.emitServers()
-	return Assessment{Findings: findings, Score: score, Priority: security.Prioritized(findings), At: s.assessed, Partial: partial}, nil
+	return Assessment{Findings: findings, Score: score, Priority: security.Prioritized(findings), At: at, Partial: partial}, nil
 }
 
 // LastAssessment returns the cached result, if any.

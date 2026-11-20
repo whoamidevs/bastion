@@ -1077,6 +1077,14 @@ export namespace desktop {
 	    leak: boolean;
 	    // Go type: time
 	    checked_at: any;
+	    local_cc?: string;
+	    exit_cc?: string;
+	    seen_cc?: string;
+	    server_ip?: string;
+	    server_cc?: string;
+	    circuit?: transport.TorRelay[];
+	    circuit_note?: string;
+	    geo_source?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new RouteInfo(source);
@@ -1096,6 +1104,14 @@ export namespace desktop {
 	        this.seen_err = source["seen_err"];
 	        this.leak = source["leak"];
 	        this.checked_at = this.convertValues(source["checked_at"], null);
+	        this.local_cc = source["local_cc"];
+	        this.exit_cc = source["exit_cc"];
+	        this.seen_cc = source["seen_cc"];
+	        this.server_ip = source["server_ip"];
+	        this.server_cc = source["server_cc"];
+	        this.circuit = this.convertValues(source["circuit"], transport.TorRelay);
+	        this.circuit_note = source["circuit_note"];
+	        this.geo_source = source["geo_source"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2431,6 +2447,26 @@ export namespace transport {
 	        this.Err = source["Err"];
 	        this.Took = source["Took"];
 	        this.Detail = source["Detail"];
+	    }
+	}
+	export class TorRelay {
+	    role: string;
+	    nick?: string;
+	    fp?: string;
+	    ip?: string;
+	    country?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TorRelay(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.role = source["role"];
+	        this.nick = source["nick"];
+	        this.fp = source["fp"];
+	        this.ip = source["ip"];
+	        this.country = source["country"];
 	    }
 	}
 

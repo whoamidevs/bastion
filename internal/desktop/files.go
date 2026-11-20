@@ -308,6 +308,9 @@ func (a *App) WriteFile(id, p, text string) error {
 		return err
 	}
 	p = cleanRemote(p)
+	// A link (sites-enabled/x → sites-available/x) is edited where it points:
+	// renaming the temp file over the link itself would turn it into a copy.
+	p = resolveRemoteLink(c, p)
 	mode := os.FileMode(0o644)
 	if st, err := c.Stat(p); err == nil {
 		if st.IsDir() {
@@ -331,11 +334,15 @@ func (a *App) WriteFile(id, p, text string) error {
 	}
 	_ = c.Chmod(tmp, mode)
 	if err := c.PosixRename(tmp, p); err != nil {
-		// Servers without posix-rename: fall back to remove + rename.
-		_ = c.Remove(p)
-		if err2 := c.Rename(tmp, p); err2 != nil {
+		// Servers without posix-rename: fall back to remove + rename. Once the
+		// old file is gone the temp copy is the only one left, so it is never
+		// deleted here — the error says where it is.
+		if err := c.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			_ = c.Remove(tmp)
-			return humanFS(err2)
+			return humanFS(err)
+		}
+		if err2 := c.Rename(tmp, p); err2 != nil {
+			return fmt.Errorf("не удалось заменить файл, новое содержимое лежит в %s: %w", tmp, humanFS(err2))
 		}
 	}
 	a.fileJournal(s, "запись файла "+p)
@@ -418,7 +425,7 @@ func (a *App) DownloadFile(id, remote, local string) (string, error) {
 		return "", errors.New("скачать можно только файл")
 	}
 	if local == "" {
-		local, err = runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Сохранить " + path.Base(remote), DefaultFilename: path.Base(remote)})
+		local, err = runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Сохранить " + path.Base(remote), DefaultFilename: localName(path.Base(remote))})
 		if err != nil {
 			return "", err
 		}
@@ -482,7 +489,9 @@ func (a *App) UploadFile(id, remoteDir, local string) (string, error) {
 	if err := a.copyWithProgress(context.Background(), dst, src, &ev); err != nil {
 		return "", err
 	}
-	_ = c.Chmod(remote, lst.Mode().Perm())
+	if mode, ok := uploadMode(local); ok {
+		_ = c.Chmod(remote, mode)
+	}
 	a.fileJournal(s, fmt.Sprintf("загружен %s (%d байт)", remote, lst.Size()))
 	return remote, nil
 }
@@ -553,4 +562,25 @@ func humanFS(err error) error {
 		return errors.New("нет прав: сервер не разрешает это пользователю сессии")
 	}
 	return err
+}
+
+// resolveRemoteLink follows symlinks (up to 16 hops) and returns the path of
+// the file they lead to; p itself when it is not a link. ReadLink is used
+// rather than RealPath: not every SFTP server resolves links in realpath.
+func resolveRemoteLink(c *sftp.Client, p string) string {
+	for i := 0; i < 16; i++ {
+		lst, err := c.Lstat(p)
+		if err != nil || lst.Mode()&os.ModeSymlink == 0 {
+			return p
+		}
+		t, err := c.ReadLink(p)
+		if err != nil || t == "" {
+			return p
+		}
+		if !path.IsAbs(t) {
+			t = path.Join(path.Dir(p), t)
+		}
+		p = path.Clean(t)
+	}
+	return p
 }

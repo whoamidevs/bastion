@@ -99,10 +99,34 @@ type FormOption struct {
 	Label string `yaml:"label" json:"label"`
 }
 
+// unsafeVarChars can break out of the shell commands a value is pasted into.
+const unsafeVarChars = "'\"`$\\;&|<>\n\r\x00"
+
 // CheckVars validates vars (merged over defaults) against the form. It returns
-// one human-readable message per bad field.
+// one human-readable message per bad field. Variables without a pattern or a
+// list of options in the form are free text that lands in root shell
+// commands: there quotes, $, ;, |, & and line breaks are refused.
 func (p *Playbook) CheckVars(vars map[string]string) []string {
 	var bad []string
+	strict := map[string]bool{}
+	for _, f := range p.Form {
+		if f.Pattern != "" || len(f.Options) > 0 {
+			strict[f.Var] = true
+		}
+	}
+	keys := make([]string, 0, len(vars))
+	for k := range vars {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if strict[k] {
+			continue
+		}
+		if strings.ContainsAny(vars[k], unsafeVarChars) {
+			bad = append(bad, fmt.Sprintf("«%s»: недопустимые символы — кавычки, $, ;, |, &, <, >, \\ и переводы строки не принимаются.", p.varLabel(k)))
+		}
+	}
 	for _, f := range p.Form {
 		v, ok := vars[f.Var]
 		if !ok {
@@ -141,6 +165,15 @@ func (p *Playbook) CheckVars(vars map[string]string) []string {
 		}
 	}
 	return bad
+}
+
+func (p *Playbook) varLabel(v string) string {
+	for _, f := range p.Form {
+		if f.Var == v && f.Label != "" {
+			return f.Label
+		}
+	}
+	return v
 }
 
 // Secrets returns the non-empty values of secret form fields, for masking.

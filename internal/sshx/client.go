@@ -10,13 +10,13 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/agent"
 
 	"bastion/internal/inventory"
 	"bastion/internal/transport"
@@ -437,28 +437,16 @@ func keyFileAuth(path string, cfg Config, mark func()) ssh.AuthMethod {
 	})
 }
 
-func agentAuth(mark func()) ssh.AuthMethod {
-	sock := os.Getenv("SSH_AUTH_SOCK")
-	if sock == "" {
-		return nil
-	}
-	conn, err := net.Dial("unix", sock)
-	if err != nil {
-		return nil
-	}
-	ag := agent.NewClient(conn)
-	return ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
-		if mark != nil {
-			mark()
-		}
-		return ag.Signers()
-	})
-}
+func expandHome(p string) string { return ExpandHome(p) }
 
-func expandHome(p string) string {
-	if strings.HasPrefix(p, "~/") {
+// ExpandHome turns "~/x" (or "~\\x" on Windows) into a path under the home folder.
+func ExpandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
 		if h, err := os.UserHomeDir(); err == nil {
-			return h + p[1:]
+			if p == "~" {
+				return h
+			}
+			return filepath.Join(h, filepath.FromSlash(p[2:]))
 		}
 	}
 	return p
@@ -496,7 +484,9 @@ func (c *Client) RunInput(ctx context.Context, cmd string, stdin []byte) (Result
 		return Result{}, err
 	}
 	defer sess.Close()
-	var out, errb bytes.Buffer
+	// The output buffers are locked: on timeout we read what arrived so far
+	// while the session's copy goroutines may still be writing.
+	var out, errb lockedBuffer
 	sess.Stdout = &out
 	sess.Stderr = &errb
 	if stdin != nil {
@@ -507,6 +497,11 @@ func (c *Client) RunInput(ctx context.Context, cmd string, stdin []byte) (Result
 	select {
 	case <-ctx.Done():
 		_ = sess.Signal(ssh.SIGKILL)
+		_ = sess.Close()
+		select { // let the copiers flush what is already here
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
 		return Result{Stdout: out.String(), Stderr: errb.String(), Code: -1, Took: time.Since(t0)}, ctx.Err()
 	case err = <-done:
 	}
@@ -671,4 +666,22 @@ func hostKeyAlgorithms(addr string, cfg Config) []string {
 		ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521,
 		ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256,
 	}
+}
+
+// lockedBuffer is a bytes.Buffer safe for one writer and concurrent readers.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }

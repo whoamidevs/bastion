@@ -505,27 +505,36 @@ type xferItem struct {
 	size          int64
 }
 
-// beginTransfer registers a cancellable transfer for the server.
+// beginTransfer registers a cancellable transfer for the server. Several may
+// run at once (a download while an upload is going); each removes only itself.
 func (a *App) beginTransfer(id string) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.mu.Lock()
 	if a.xfers == nil {
-		a.xfers = map[string]context.CancelFunc{}
+		a.xfers = map[string]map[uint64]context.CancelFunc{}
 	}
-	a.xfers[id] = cancel
+	if a.xfers[id] == nil {
+		a.xfers[id] = map[uint64]context.CancelFunc{}
+	}
+	a.xferSeq++
+	n := a.xferSeq
+	a.xfers[id][n] = cancel
 	a.mu.Unlock()
 	return ctx, func() {
 		cancel()
 		a.mu.Lock()
-		delete(a.xfers, id)
+		delete(a.xfers[id], n)
+		if len(a.xfers[id]) == 0 {
+			delete(a.xfers, id)
+		}
 		a.mu.Unlock()
 	}
 }
 
-// CancelTransfer stops the running upload or download for the server.
+// CancelTransfer stops every running upload or download for the server.
 func (a *App) CancelTransfer(id string) {
 	a.mu.Lock()
-	if cancel := a.xfers[id]; cancel != nil {
+	for _, cancel := range a.xfers[id] {
 		cancel()
 	}
 	a.mu.Unlock()
@@ -560,13 +569,15 @@ func (a *App) DownloadPaths(id string, paths []string, localDir string) (string,
 	// Plan first: the total size makes the progress bar honest.
 	var items []xferItem
 	var dirs []string
+	planned := map[string]bool{} // local paths already taken by this download
 	skipped := 0
 	for _, p := range ps {
 		st, err := c.Stat(p)
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", p, humanFS(err))
 		}
-		top := freeLocal(localDir, path.Base(p))
+		top := freeLocalPlanned(localDir, localName(path.Base(p)), planned)
+		planned[fsKey(top)] = true
 		if !st.IsDir() {
 			items = append(items, xferItem{remote: p, local: top, size: st.Size()})
 			continue
@@ -582,12 +593,24 @@ func (a *App) DownloadPaths(id string, paths []string, localDir string) (string,
 			if rel == "" {
 				continue
 			}
-			local := filepath.Join(top, filepath.FromSlash(rel))
+			comps := localRel(rel)
+			if len(comps) == 0 {
+				continue
+			}
 			fi := w.Stat()
 			switch {
 			case fi.IsDir():
-				dirs = append(dirs, local)
+				// Folders that differ only in case merge into one on
+				// Windows/macOS; the files inside are kept apart below.
+				dirs = append(dirs, filepath.Join(append([]string{top}, comps...)...))
 			case fi.Mode().IsRegular():
+				parent := filepath.Join(append([]string{top}, comps[:len(comps)-1]...)...)
+				local := filepath.Join(parent, comps[len(comps)-1])
+				if planned[fsKey(local)] {
+					// "Readme" and "README" in one folder: the second gets " (копия)".
+					local = freeLocalPlanned(parent, comps[len(comps)-1], planned)
+				}
+				planned[fsKey(local)] = true
 				items = append(items, xferItem{remote: w.Path(), local: local, size: fi.Size()})
 			default:
 				skipped++ // links, sockets, devices
@@ -623,7 +646,16 @@ func (a *App) DownloadPaths(id string, paths []string, localDir string) (string,
 
 // freeLocal is freeName for the local disk.
 func freeLocal(dir, base string) string {
-	return filepath.FromSlash(freeName(func(p string) bool { return localExists(filepath.FromSlash(p)) }, filepath.ToSlash(dir), base))
+	return freeLocalPlanned(dir, base, nil)
+}
+
+// freeLocalPlanned is freeLocal that also avoids names this batch has already
+// claimed but not yet written.
+func freeLocalPlanned(dir, base string, planned map[string]bool) string {
+	return filepath.FromSlash(freeName(func(p string) bool {
+		lp := filepath.FromSlash(p)
+		return planned[fsKey(lp)] || localExists(lp)
+	}, filepath.ToSlash(dir), base))
 }
 
 func (a *App) downloadOne(ctx context.Context, c *sftp.Client, it xferItem, ev *TransferEvent) error {
@@ -746,8 +778,8 @@ func (a *App) uploadOne(ctx context.Context, c *sftp.Client, it xferItem, ev *Tr
 	if err := dst.Close(); err != nil {
 		return humanFS(err)
 	}
-	if fi, err := os.Stat(it.local); err == nil {
-		_ = c.Chmod(it.remote, fi.Mode().Perm())
+	if mode, ok := uploadMode(it.local); ok {
+		_ = c.Chmod(it.remote, mode)
 	}
 	return nil
 }

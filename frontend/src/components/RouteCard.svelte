@@ -3,7 +3,8 @@
   import { app, toast, errText } from '../lib/state.svelte';
   import { api } from '../lib/events';
   import { time } from '../lib/format';
-  import { RefreshCw, Laptop, Server, Shield, Shuffle, ArrowRight, Globe } from 'lucide-svelte';
+  import { RefreshCw, Laptop, Server, Shield, Shuffle, ArrowRight, Globe, ChevronRight } from 'lucide-svelte';
+  import Flag, { countryName } from './Flag.svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
   const info = $derived(app.routes[server.ID] ?? (server as any).route_info ?? null);
@@ -21,6 +22,24 @@
   }
 
   const viaTor = $derived(server.uses_tor);
+  const isOnion = $derived(/\.onion$/i.test(server.Host ?? ''));
+  type Relay = { role: string; nick?: string; ip?: string; country?: string };
+  const circuit = $derived((info?.circuit ?? []) as Relay[]);
+  const roleName: Record<string, string> = { guard: 'вход', middle: 'середина', exit: 'выход', rend: 'точка встречи' };
+
+  // The whole path as countries: you → Tor relays → server.
+  const strip = $derived.by(() => {
+    if (!info) return [];
+    const out: { cc?: string; label: string; what: string }[] = [];
+    out.push({ cc: info.local_cc, label: countryName(info.local_cc) || '?', what: 'вы' });
+    if (circuit.length) {
+      for (const r of circuit) out.push({ cc: r.country, label: countryName(r.country) || '?', what: `Tor: ${roleName[r.role] ?? r.role}` });
+    } else if (viaTor && info.seen_cc) {
+      out.push({ cc: info.seen_cc, label: countryName(info.seen_cc), what: 'выход Tor' });
+    }
+    out.push({ cc: info.server_cc, label: countryName(info.server_cc) || (isOnion ? '.onion' : '?'), what: 'сервер' });
+    return out.some((x) => x.cc) ? out : [];
+  });
   const seenIsLocal = $derived(!!info?.seen_ip && !!info?.local_ip && info.seen_ip === info.local_ip);
 </script>
 
@@ -34,7 +53,8 @@
     <div class="node you">
       <Laptop size={18} />
       <b>Ваш компьютер</b>
-      <span class="mono addr">{info?.local_ip ?? (info?.local_err ? '—' : '…')}</span>
+      <span class="mono addr"><Flag cc={info?.local_cc} /> {info?.local_ip ?? (info?.local_err ? '—' : '…')}</span>
+      {#if info?.local_cc}<span class="note country">{countryName(info.local_cc)}</span>{/if}
       <span class="note">{info?.local_err ? info.local_err : 'ваш настоящий адрес в интернете'}</span>
     </div>
     {#each (info?.hops ?? []).filter((h: any) => h.kind !== 'you' && h.kind !== 'server') as h}
@@ -43,7 +63,21 @@
         {#if h.kind === 'tor'}<Shield size={18} />{:else}<Shuffle size={18} />{/if}
         <b>{h.label}</b>
         <span class="mono addr">{h.addr ?? ''}</span>
-        <span class="note">{h.note ?? ''}</span>
+        {#if h.kind === 'tor' && circuit.length}
+          <ul class="relays">
+            {#each circuit as r}
+              <li title={`узел ${r.nick ?? ''}, адрес ${r.ip ?? 'неизвестен'}`}>
+                <span class="role">{roleName[r.role] ?? r.role}</span>
+                <Flag cc={r.country} />
+                <span class="cn">{countryName(r.country) || 'страна неизвестна'}</span>
+              </li>
+            {/each}
+          </ul>
+          <span class="note">{isOnion ? 'До .onion-сервера идут две цепочки Tor, они сходятся в точке встречи. Ваш адрес серверу не виден.' : 'Сервер видит только выходной узел.'}</span>
+        {:else}
+          <span class="note">{h.note ?? ''}</span>
+          {#if h.kind === 'tor' && info?.circuit_note}<span class="note hint">{info.circuit_note}</span>{/if}
+        {/if}
       </div>
     {/each}
     {#if viaTor}
@@ -51,7 +85,7 @@
       <div class="node exit">
         <Globe size={18} />
         <b>Выход из Tor (проверка)</b>
-        <span class="mono addr">{info?.exit_ip ?? (info?.exit_err ? '—' : '…')}</span>
+        <span class="mono addr"><Flag cc={info?.exit_cc} /> {info?.exit_ip ?? (info?.exit_err ? '—' : '…')}</span>
         <span class="note">
           {#if info?.is_tor === true}check.torproject.org подтверждает: это сеть Tor. К серверу Tor ведёт отдельную цепочку, поэтому сервер может видеть другой выходной адрес{:else if info?.is_tor === false}check.torproject.org: это не Tor!{:else if info?.exit_err}{info.exit_err}{:else}проверяю через check.torproject.org…{/if}
         </span>
@@ -61,10 +95,20 @@
     <div class="node srv">
       <Server size={18} />
       <b>{server.Name}</b>
-      <span class="mono addr">{server.Host}:{server.Port}</span>
-      <span class="note">сервер видит вас как <b class="mono">{info?.seen_ip ?? (info?.seen_err ? '—' : '…')}</b></span>
+      <span class="mono addr"><Flag cc={info?.server_cc} /> {server.Host}:{server.Port}</span>
+      {#if info?.server_cc}<span class="note country">{countryName(info.server_cc)}</span>{:else if isOnion}<span class="note country">скрытый сервис Tor — страна неизвестна</span>{/if}
+      <span class="note">сервер видит вас как <b class="mono">{#if info?.seen_cc}<Flag cc={info.seen_cc} size={12} /> {/if}{info?.seen_ip ?? (info?.seen_err ? '—' : '…')}</b></span>
     </div>
   </div>
+
+  {#if strip.length}
+    <div class="strip" title={info?.geo_source === 'tor' ? 'Страны по базе самого Tor — без внешних запросов' : 'Страны по данным country.is'}>
+      {#each strip as x, i}
+        {#if i > 0}<ChevronRight size={13} class="sep" />{/if}
+        <span class="step"><Flag cc={x.cc} size={13} /><span class="cn">{x.label}</span><span class="what">{x.what}</span></span>
+      {/each}
+    </div>
+  {/if}
 
   {#if !info}
     <p class="muted small">Проверяю адреса: что видит сервер и каким путём идёт соединение…</p>
@@ -143,6 +187,62 @@
   .small {
     font-size: 12px;
     margin-top: 10px;
+  }
+  .note.hint {
+    margin-top: 4px;
+    color: var(--text-4, var(--text-3));
+  }
+  .relays {
+    list-style: none;
+    margin: 4px 0 2px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .relays li {
+    display: grid;
+    grid-template-columns: 64px auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    min-width: 0;
+  }
+  .relays .role {
+    color: var(--text-3);
+    font-size: 11px;
+  }
+  .relays .cn {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .note.country {
+    color: var(--text-2);
+  }
+  .strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin-top: 12px;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+  }
+  .strip :global(.sep) {
+    color: var(--text-4, var(--text-3));
+  }
+  .strip .step {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .strip .what {
+    color: var(--text-3);
+    font-size: 11px;
   }
   .dim.small {
     margin-top: 4px;

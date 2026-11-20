@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromFileManager, isMac, mod } from '../lib/platform';
   import type { desktop } from '../../wailsjs/go/models';
   import { EventsOn, OnFileDrop, OnFileDropOff } from '../../wailsjs/runtime/runtime';
   import { api } from '../lib/events';
@@ -513,7 +514,7 @@
   onMount(() => {
     loadPins();
     try {
-      // Native window only: files dropped from Finder onto the list are uploaded.
+      // Native window only: files dropped from Finder/Explorer onto the list are uploaded.
       OnFileDrop((_x, _y, paths) => {
         if (paths?.length && listing) void upload(paths);
       }, true);
@@ -593,7 +594,7 @@
       <div class="toolbar actions">
         <button class="btn sm" onclick={() => (ask = { kind: 'folder', value: '' })}><FolderPlus size={14} /> Папка</button>
         <button class="btn sm" onclick={() => (ask = { kind: 'file', value: '' })}><FilePlus size={14} /> Файл</button>
-        <button class="btn sm primary" onclick={() => upload([])} title="Можно выбрать несколько файлов. Ещё можно перетащить файлы из Finder прямо в список."><Upload size={14} /> Загрузить файлы</button>
+        <button class="btn sm primary" onclick={() => upload([])} title="Можно выбрать несколько файлов. Ещё можно перетащить файлы {fromFileManager} прямо в список."><Upload size={14} /> Загрузить файлы</button>
         <button class="btn sm" onclick={() => upload([], true)}><FolderUp size={14} /> Папку</button>
         <form class="filter" onsubmit={(e) => { e.preventDefault(); void deepSearch(); }}>
           <Search size={13} class="fico" />
@@ -624,8 +625,8 @@
         <div class="bar selbar">
           <span class="grow">Выбрано: <b>{picked.length}</b>{#if pickedBytes} · {bytes(pickedBytes)}{/if}</span>
           <button class="btn sm" onclick={() => download(picked)}><Download size={13} /> Скачать</button>
-          <button class="btn sm" onclick={() => toClip('copy', picked)} title="⌘C"><Copy size={13} /> Копировать</button>
-          <button class="btn sm" onclick={() => toClip('cut', picked)} title="⌘X"><Scissors size={13} /> Вырезать</button>
+          <button class="btn sm" onclick={() => toClip('copy', picked)} title="{mod}C"><Copy size={13} /> Копировать</button>
+          <button class="btn sm" onclick={() => toClip('cut', picked)} title="{mod}X"><Scissors size={13} /> Вырезать</button>
           <button class="btn sm" onclick={() => askArchive(picked)}><Package size={13} /> В архив</button>
           <button class="btn sm" onclick={() => openChmod(picked)}><Lock size={13} /> Права</button>
           <button class="btn sm danger" onclick={() => (confirmDel = [...picked])}><Trash2 size={13} /> Удалить</button>
@@ -732,13 +733,13 @@
               {:else}
                 <tr><td colspan="7" class="muted">
                   {#if filter}Нет имён, где есть «{filter}». Нажмите «Искать глубже», чтобы поискать во вложенных папках.
-                  {:else}Папка пуста{#if !showHidden && entries.length} (скрытые файлы спрятаны){/if}. Перетащите сюда файлы из Finder, чтобы загрузить их.{/if}
+                  {:else}Папка пуста{#if !showHidden && entries.length} (скрытые файлы спрятаны){/if}. Перетащите сюда файлы {fromFileManager}, чтобы загрузить их.{/if}
                 </td></tr>
               {/each}
             </tbody>
           </table>
         </div>
-        <p class="hint muted">Щелчок открывает, ⌘ или Shift + щелчок — выделяет. Правая кнопка — все действия. ⌘C / ⌘X / ⌘V — копировать, вырезать, вставить; Delete — удалить; F2 — переименовать.</p>
+        <p class="hint muted">Щелчок открывает, {isMac ? '⌘' : 'Ctrl'} или Shift + щелчок — выделяет. Правая кнопка — все действия. {mod}C / {mod}X / {mod}V — копировать, вырезать, вставить; Delete — удалить; F2 — переименовать.</p>
       {/if}
     </div>
 
@@ -750,7 +751,7 @@
             <span class="muted small">{bytes(content?.size ?? opened.size)} · {content?.perms ?? opened.perms}{#if content && !content.binary} · строк: {draft.split('\n').length}{/if}{#if content?.truncated} · показаны первые 512 КБ{/if}</span>
           </div>
           {#if content && !content.binary && !content.truncated}
-            <button class="btn sm primary" onclick={save} disabled={!dirty || busy} title="⌘S"><Save size={14} /> Сохранить</button>
+            <button class="btn sm primary" onclick={save} disabled={!dirty || busy} title="{mod}S"><Save size={14} /> Сохранить</button>
           {/if}
           <button class="btn sm ghost" title="Скачать" onclick={() => download([opened!.path])}><Download size={14} /></button>
           <button class="btn sm ghost" title="Закрыть" onclick={() => { if (!dirty || confirm('Закрыть без сохранения?')) closeViewer(); }}><X size={14} /></button>
@@ -778,7 +779,7 @@
         {:else}
           <textarea class="mono editor" bind:value={draft} spellcheck="false" readonly={content.truncated} onkeydown={editorKey} aria-label="Содержимое файла"></textarea>
           {#if content.truncated}<p class="warn small">Файл большой, редактирование отключено, чтобы не обрезать его. Скачайте и правьте локально.</p>{/if}
-          {#if dirty}<p class="warn small">Есть несохранённые изменения (⌘S — сохранить). Прежняя версия будет сохранена в ~/.bastion-backups на сервере; настройки nginx, SSH, sudo, JSON и YAML проверяются после сохранения.</p>{/if}
+          {#if dirty}<p class="warn small">Есть несохранённые изменения ({mod}S — сохранить). Прежняя версия будет сохранена в ~/.bastion-backups на сервере; настройки nginx, SSH, sudo, JSON и YAML проверяются после сохранения.</p>{/if}
         {/if}
       </div>
     {/if}
@@ -795,9 +796,9 @@
         <button onclick={() => act(() => download(t))}><Download size={13} /> Скачать</button>
         {#if t.length === 1}<button onclick={() => act(() => (renaming = { entry: e, name: e.name }))}><Pencil size={13} /> Переименовать <kbd>F2</kbd></button>{/if}
         <hr />
-        <button onclick={() => act(() => toClip('copy', t))}><Copy size={13} /> Копировать <kbd>⌘C</kbd></button>
-        <button onclick={() => act(() => toClip('cut', t))}><Scissors size={13} /> Вырезать <kbd>⌘X</kbd></button>
-        {#if clip}<button onclick={() => act(paste)}><ClipboardPaste size={13} /> Вставить сюда <kbd>⌘V</kbd></button>{/if}
+        <button onclick={() => act(() => toClip('copy', t))}><Copy size={13} /> Копировать <kbd>{mod}C</kbd></button>
+        <button onclick={() => act(() => toClip('cut', t))}><Scissors size={13} /> Вырезать <kbd>{mod}X</kbd></button>
+        {#if clip}<button onclick={() => act(paste)}><ClipboardPaste size={13} /> Вставить сюда <kbd>{mod}V</kbd></button>{/if}
         <hr />
         <button onclick={() => act(() => openChmod(t))}><Lock size={13} /> Права доступа…</button>
         {#if e.is_dir && t.length === 1}<button onclick={() => act(() => dirSize(e))}><Sigma size={13} /> Посчитать размер</button>{/if}
@@ -811,7 +812,7 @@
         <button onclick={() => act(() => (ask = { kind: 'folder', value: '' }))}><FolderPlus size={13} /> Новая папка</button>
         <button onclick={() => act(() => (ask = { kind: 'file', value: '' }))}><FilePlus size={13} /> Новый файл</button>
         <button onclick={() => act(() => upload([]))}><Upload size={13} /> Загрузить файлы</button>
-        {#if clip}<button onclick={() => act(paste)}><ClipboardPaste size={13} /> Вставить сюда <kbd>⌘V</kbd></button>{/if}
+        {#if clip}<button onclick={() => act(paste)}><ClipboardPaste size={13} /> Вставить сюда <kbd>{mod}V</kbd></button>{/if}
         <button onclick={() => act(() => listing && copyPath(listing.path))}><ClipboardCopy size={13} /> Скопировать путь</button>
         <button onclick={() => act(reload)}><RefreshCw size={13} /> Обновить</button>
       {/if}

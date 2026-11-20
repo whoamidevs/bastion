@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keychainFrom } from '../lib/platform';
   import type { desktop } from '../../wailsjs/go/models';
   import { app, toast, errText } from '../lib/state.svelte';
   import { api } from '../lib/events';
@@ -24,7 +25,7 @@
   async function forgetPasswords() {
     try {
       await api.ForgetPasswords(server.ID);
-      toast('ok', 'Сохранённый пароль удалён из связки ключей');
+      toast('ok', `Сохранённый пароль удалён ${keychainFrom}`);
     } catch (e) {
       toast('error', errText(e));
     }

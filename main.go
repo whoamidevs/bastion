@@ -9,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
 	"bastion/internal/desktop"
 )
@@ -40,6 +41,13 @@ func main() {
 		OnStartup:   app.Startup,
 		OnShutdown:  app.Shutdown,
 		Bind:        []interface{}{app},
+		Windows: &windows.Options{
+			// The title bar follows the app's theme (the frontend switches it
+			// with WindowSetLightTheme/DarkTheme); dark matches the default.
+			Theme:                windows.Dark,
+			WebviewIsTransparent: false,
+			WindowIsTranslucent:  false,
+		},
 		Mac: &mac.Options{
 			TitleBar:             mac.TitleBarHiddenInset(),
 			WebviewIsTransparent: false,

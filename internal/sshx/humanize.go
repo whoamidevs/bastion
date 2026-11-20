@@ -3,6 +3,8 @@ package sshx
 import (
 	"errors"
 	"strings"
+
+	"bastion/internal/transport"
 )
 
 // UserError is an error with a plain-language explanation for the UI.
@@ -58,7 +60,7 @@ func Humanize(err error, viaTor bool) error {
 		return &UserError{Msg: "Нечем войти на сервер.", Hint: "Укажите файл ключа, запустите ssh-agent с ключом или включите вход по паролю в настройках сервера.", Raw: err.Error(), Err: err}
 	}
 	raw := err.Error()
-	low := strings.ToLower(raw)
+	low := normalizeOSErr(strings.ToLower(raw))
 	has := func(s ...string) bool {
 		for _, x := range s {
 			if strings.Contains(low, x) {
@@ -79,7 +81,7 @@ func Humanize(err error, viaTor bool) error {
 		}
 		return &UserError{Msg: "Сервер не принял ключ или пароль.", Hint: hint, Raw: raw, Err: err}
 	case has("tor не запущен"), viaTor && has("connection refused") && has("127.0.0.1:9050", "127.0.0.1:9150", "socks"):
-		return &UserError{Msg: "Tor не запущен.", Hint: "Запустите Tor (brew services start tor) или укажите другой адрес Tor SOCKS в настройках.", Raw: raw, Err: err}
+		return &UserError{Msg: "Tor не запущен.", Hint: transport.TorStartHint(), Raw: raw, Err: err}
 	case has("general socks server failure"):
 		hint := "Через Tor такое бывает: подождите минуту и попробуйте снова."
 		if has(".onion") {
@@ -110,4 +112,28 @@ func Humanize(err error, viaTor bool) error {
 		return &UserError{Msg: "Не удалось установить SSH-соединение.", Hint: "Сервер ответил, но рукопожатие не состоялось: возможно, на порту не SSH или не совпали алгоритмы.", Raw: raw, Err: err}
 	}
 	return &UserError{Msg: "Не удалось подключиться (" + route + ").", Raw: raw, Err: err}
+}
+
+// windowsPhrases maps Winsock / Win32 error texts to the POSIX wording the
+// rules above look for, so the same explanation shows on Windows.
+var windowsPhrases = [][2]string{
+	{"actively refused", "connection refused"},
+	{"forcibly closed by the remote host", "connection reset"},
+	{"established connection was aborted", "connection reset"},
+	{"did not properly respond after a period of time", "i/o timeout"},
+	{"attempted to an unreachable network", "network is unreachable"},
+	{"attempted to an unreachable host", "no route to host"},
+	{"the system cannot find the file specified", "no such file"},
+	{"the system cannot find the path specified", "no such file"},
+	{"access is denied", "permission denied"},
+	{"no such host is known", "no such host"},
+}
+
+func normalizeOSErr(low string) string {
+	for _, p := range windowsPhrases {
+		if strings.Contains(low, p[0]) {
+			low += " " + p[1]
+		}
+	}
+	return low
 }

@@ -46,6 +46,18 @@ type RouteInfo struct {
 	SeenErr   string    `json:"seen_err,omitempty"`
 	Leak      bool      `json:"leak"` // non-direct route, yet the server sees the real address
 	CheckedAt time.Time `json:"checked_at"`
+
+	// Countries (ISO codes, "" when unknown) of every address on the path.
+	LocalCC  string `json:"local_cc,omitempty"`
+	ExitCC   string `json:"exit_cc,omitempty"`
+	SeenCC   string `json:"seen_cc,omitempty"`
+	ServerIP string `json:"server_ip,omitempty"` // the server's public address, when known without a DNS lookup
+	ServerCC string `json:"server_cc,omitempty"`
+	// Circuit lists the Tor relays that carry this SSH session (from Tor's
+	// control port); CircuitNote says why it is empty.
+	Circuit     []transport.TorRelay `json:"circuit,omitempty"`
+	CircuitNote string               `json:"circuit_note,omitempty"`
+	GeoSource   string               `json:"geo_source,omitempty"` // "tor" (Tor's own base) | "country.is"
 }
 
 // ipCache remembers the user's public address for a while: it is a direct
@@ -153,7 +165,7 @@ func hopViews(rt inventory.Route, sv inventory.Server, torSocks string) []HopVie
 			if addr == "" {
 				addr = torSocks
 			}
-			out = append(out, HopView{Kind: "tor", Label: "Сеть Tor", Addr: addr, Note: "3 узла Tor; их адреса знает только Tor, сервер видит адрес последнего (выходного) узла"})
+			out = append(out, HopView{Kind: "tor", Label: "Сеть Tor", Addr: addr, Note: "3 узла Tor: вход, середина, выход. Сервер видит только адрес выходного узла"})
 		case inventory.HopSocks5:
 			out = append(out, HopView{Kind: "socks5", Label: "SOCKS5-прокси", Addr: h.Addr})
 		case inventory.HopHTTP:
@@ -171,6 +183,7 @@ func (a *App) collectRoute(ctx context.Context, s *session, c *sshx.Client) {
 	a.mu.Lock()
 	sv, rt := s.server, s.route
 	torSocks := a.settings.TorSocks
+	torControl := a.settings.TorControl
 	timeout := a.settings.ConnectTimeout
 	a.mu.Unlock()
 
@@ -184,6 +197,7 @@ func (a *App) collectRoute(ctx context.Context, s *session, c *sshx.Client) {
 		var conn string
 		info.SeenIP, conn, info.SeenErr = seenByServer(ctx, c)
 		a.noteOwnConn(sv.ID, conn)
+		info.ServerIP = serverPublicIP(sv.Host, conn)
 	}()
 	go func() {
 		defer wg.Done()
@@ -205,6 +219,98 @@ func (a *App) collectRoute(ctx context.Context, s *session, c *sshx.Client) {
 	info.Leak = rt.Kind() != "direct" && info.LocalIP != "" && info.SeenIP == info.LocalIP
 	info.CheckedAt = time.Now()
 	a.publishRoute(s, info)
+
+	// Countries: from Tor itself when its control port answers (no request
+	// leaves the computer), otherwise from country.is.
+	a.routeCountries(ctx, &info, sv, rt, transport.Options{TorSocks: torSocks, ConnectTimeout: timeout, IsolationKey: sv.ID + "-geo"}, torControl)
+	if ctx.Err() != nil {
+		return
+	}
+	a.publishRoute(s, info)
+}
+
+// serverPublicIP is the server's address for the country flag: the host when
+// it is an IP, else the server-side address of $SSH_CONNECTION when public.
+// No DNS lookup is made here (through Tor that would leak the name).
+func serverPublicIP(host, sshConn string) string {
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.String()
+	}
+	if f := strings.Fields(sshConn); len(f) >= 3 && net.ParseIP(f[2]) != nil && !isLocalAddr(f[2]) {
+		return f[2]
+	}
+	return ""
+}
+
+func (a *App) routeCountries(ctx context.Context, info *RouteInfo, sv inventory.Server, rt inventory.Route, opt transport.Options, torControl string) {
+	if rt.UsesTor() {
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		tc, err := transport.DialTorControl(cctx, transport.ControlAddrFor(opt.TorSocks, torControl))
+		if err == nil {
+			defer tc.Close()
+			info.GeoSource = "tor"
+			if hasJump(rt) {
+				info.CircuitNote = "цепочка ведёт к промежуточному серверу"
+			} else if relays, err := tc.CircuitFor(sv.Address(), info.ServerIP, info.SeenIP); err == nil {
+				info.Circuit = relays
+			} else {
+				info.CircuitNote = err.Error()
+			}
+			info.LocalCC = tc.Country(info.LocalIP)
+			info.ExitCC = tc.Country(info.ExitIP)
+			info.SeenCC = tc.Country(info.SeenIP)
+			info.ServerCC = tc.Country(info.ServerIP)
+			return
+		}
+		info.CircuitNote = "Чтобы видеть страны трёх узлов Tor, включите в Tor порт управления: строки «ControlPort 9051» и «CookieAuthentication 1» в torrc, затем перезапустите Tor. Tor Browser показывает их сам."
+	}
+	// country.is: the user's own address directly (like the address lookup
+	// itself), everything else through the route, so the two never meet.
+	info.GeoSource = "country.is"
+	direct := &http.Client{Timeout: 15 * time.Second}
+	via := direct
+	if rt.Kind() != "direct" && !hasJump(rt) {
+		if hc, err := transport.HTTPClient(rt.Hops, opt); err == nil {
+			via = hc
+		}
+	}
+	var wg sync.WaitGroup
+	look := func(dst *string, client *http.Client, ip string) {
+		if ip == "" || net.ParseIP(ip) == nil || isLocalAddr(ip) {
+			return
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			*dst = a.cachedCountry(client, ip)
+		}()
+	}
+	look(&info.LocalCC, direct, info.LocalIP)
+	look(&info.ExitCC, via, info.ExitIP)
+	look(&info.SeenCC, via, info.SeenIP)
+	look(&info.ServerCC, via, info.ServerIP)
+	wg.Wait()
+}
+
+// cachedCountry looks an address up in country.is, remembering the answer.
+func (a *App) cachedCountry(client *http.Client, ip string) string {
+	a.geo.mu.Lock()
+	if a.geo.m == nil {
+		a.geo.m = map[string]string{}
+	}
+	cc, ok := a.geo.m[ip]
+	a.geo.mu.Unlock()
+	if ok {
+		return cc
+	}
+	cc = lookupCountry(client, ip)
+	if cc != "" {
+		a.geo.mu.Lock()
+		a.geo.m[ip] = cc
+		a.geo.mu.Unlock()
+	}
+	return cc
 }
 
 func hasJump(rt inventory.Route) bool {

@@ -5,6 +5,9 @@ import './style.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { bootstrap } from './lib/events';
+import { os } from './lib/platform';
+
+document.documentElement.dataset.os = os;
 
 const app = mount(App, { target: document.getElementById('app')! });
 bootstrap();

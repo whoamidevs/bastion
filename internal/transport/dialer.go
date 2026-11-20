@@ -169,7 +169,7 @@ func Build(hops []inventory.Hop, opt Options) (ContextDialer, int, error) {
 		case inventory.HopTor:
 			addr := h.Addr
 			if addr == "" {
-				addr = opt.TorSocks
+				addr = ResolveTorSocks(opt.TorSocks)
 			}
 			var auth *proxy.Auth
 			if h.Isolate {
@@ -248,7 +248,7 @@ func Probe(ctx context.Context, hops []inventory.Hop, target string, opt Options
 		}
 		addr := h.Addr
 		if h.Kind == inventory.HopTor && addr == "" {
-			addr = opt.TorSocks
+			addr = ResolveTorSocks(opt.TorSocks)
 		}
 		name := fmt.Sprintf("%s %s отвечает", kindLabel(h.Kind), addr)
 		if h.Kind == inventory.HopJump {

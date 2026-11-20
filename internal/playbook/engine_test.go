@@ -432,3 +432,15 @@ func TestBuiltinPlaybooksExplained(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckVarsRefusesShellInFreeText(t *testing.T) {
+	p := &Playbook{ID: "x", Title: "x", Vars: map[string]string{"port": "2222", "users": ""}}
+	if bad := p.CheckVars(map[string]string{"port": "2222", "users": "alice bob"}); len(bad) != 0 {
+		t.Fatalf("plain values refused: %v", bad)
+	}
+	for _, v := range []string{"2222'; rm -rf /; '", "$(id)", "a\nb", "x|y"} {
+		if bad := p.CheckVars(map[string]string{"port": v}); len(bad) != 1 {
+			t.Errorf("%q accepted: %v", v, bad)
+		}
+	}
+}

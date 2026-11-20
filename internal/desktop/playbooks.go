@@ -314,9 +314,28 @@ func (a *App) Apply(serverID, playbookID string, vars map[string]string) (RunVie
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	if busy := a.activeRun(serverID); busy != "" {
+	// Checked and claimed under one lock: a double click (or the same plugin
+	// from two screens) must not run two playbooks on one server at once.
+	a.mu.Lock()
+	busy := a.applying[serverID]
+	if busy == "" {
+		busy = a.activeRunLocked(serverID)
+	}
+	if busy == "" {
+		if a.applying == nil {
+			a.applying = map[string]string{}
+		}
+		a.applying[serverID] = p.Title
+	}
+	a.mu.Unlock()
+	if busy != "" {
 		return RunView{}, fmt.Errorf("на этом сервере уже идёт применение плейбука «%s» — дождитесь его подтверждения или отката", busy)
 	}
+	defer func() {
+		a.mu.Lock()
+		delete(a.applying, serverID)
+		a.mu.Unlock()
+	}()
 	eng, s, err := a.newEngine(ctx, serverID)
 	if err != nil {
 		return RunView{}, err
@@ -350,6 +369,10 @@ func (a *App) Apply(serverID, playbookID string, vars map[string]string) (RunVie
 func (a *App) activeRun(serverID string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.activeRunLocked(serverID)
+}
+
+func (a *App) activeRunLocked(serverID string) string {
 	for _, rs := range a.runs {
 		if rs.serverID == serverID && rs.run != nil && rs.run.Watchdog != "" && rs.run.Watchdog != "none" && !rs.run.Confirmed && !rs.run.RolledBack {
 			return rs.playbook.Title
@@ -365,8 +388,11 @@ func (a *App) ConfirmRun(runID string) (RunView, error) {
 	var sv inventory.Server
 	var rt inventory.Route
 	if ok {
-		s := a.sess(rs.serverID)
-		sv, rt = s.server, s.route
+		if s := a.sess(rs.serverID); s != nil {
+			sv, rt = s.server, s.route
+		} else {
+			ok = false // the server was deleted meanwhile
+		}
 	}
 	a.mu.Unlock()
 	if !ok {
@@ -443,8 +469,10 @@ func (a *App) RollbackRun(runID string) (RunView, error) {
 	defer cancel()
 	rs.engine.RollbackRun(ctx, rs.run)
 	a.mu.Lock()
-	s := a.sess(rs.serverID)
-	name := s.server.Name
+	name := rs.serverID
+	if s := a.sess(rs.serverID); s != nil {
+		name = s.server.Name
+	}
 	a.mu.Unlock()
 	_ = a.journal.Append(journal.Entry{Server: name, ServerID: rs.serverID, Playbook: rs.playbook.ID, RunID: runID, Event: "rollback", Detail: "manual"})
 	return a.runView(rs, nil), nil

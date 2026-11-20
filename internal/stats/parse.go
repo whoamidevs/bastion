@@ -445,7 +445,7 @@ func parseProcs(sec string) []Proc {
 
 func (s *Snapshot) parseFailed(sec string) {
 	for _, line := range lines(sec) {
-		line = strings.TrimLeft(line, "●*x ")
+		line = strings.TrimLeft(line, "●×* ") // status markers, not the letter x (xrdp, xinetd)
 		f := strings.Fields(line)
 		if len(f) < 4 {
 			continue

@@ -88,7 +88,7 @@ func (p *prompter) Secret(ctx context.Context, prompt string) (string, error) {
 		// Replace it when the user wants it remembered, drop it otherwise.
 		if a.remember {
 			if err := vault.Set(key, a.text); err != nil {
-				p.app.emit("info", "Не удалось сохранить пароль в связке ключей: "+err.Error())
+				p.app.emit("info", "Не удалось сохранить пароль "+vault.In()+": "+err.Error())
 			} else {
 				p.app.noteSecret(p.serverID, prompt, true)
 			}
@@ -186,7 +186,7 @@ func (a *App) forgetSecrets(sv inventory.Server) error {
 		}
 	}
 	if firstErr != nil {
-		return &sshx.UserError{Msg: "Не удалось удалить пароль из связки ключей.", Raw: firstErr.Error(), Err: firstErr}
+		return &sshx.UserError{Msg: "Не удалось удалить пароль " + vault.From() + ".", Raw: firstErr.Error(), Err: firstErr}
 	}
 	if len(sv.SavedSecrets) > 0 {
 		sv.SavedSecrets = nil

@@ -311,3 +311,26 @@ func TestDiskUsageLive(t *testing.T) {
 		t.Fatalf("%+v %v", u, err)
 	}
 }
+
+// Saving through a symlink edits the target and keeps the link.
+func TestWriteFileFollowsSymlink(t *testing.T) {
+	a, root := filesApp(t)
+	target := filepath.Join(root, "remote", "sites-available", "site")
+	mustWrite(t, target, "old")
+	link := filepath.Join(root, "remote", "sites-enabled", "site")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../sites-available/site", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.WriteFile("t", link, "new"); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link was replaced by a file: %v", err)
+	}
+	if got := mustRead(t, target); got != "new" {
+		t.Fatalf("target = %q", got)
+	}
+}

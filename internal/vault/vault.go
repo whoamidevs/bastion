@@ -6,6 +6,7 @@ package vault
 
 import (
 	"errors"
+	"runtime"
 
 	"github.com/zalando/go-keyring"
 )
@@ -34,4 +35,26 @@ func Delete(key string) error {
 		return nil
 	}
 	return err
+}
+
+// In names the store in the prepositional case for messages: "в связке ключей".
+func In() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "в связке ключей macOS"
+	case "windows":
+		return "в диспетчере учётных данных Windows"
+	}
+	return "в системном хранилище паролей"
+}
+
+// From names the store in the genitive case: "из связки ключей".
+func From() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "из связки ключей macOS"
+	case "windows":
+		return "из диспетчера учётных данных Windows"
+	}
+	return "из системного хранилища паролей"
 }

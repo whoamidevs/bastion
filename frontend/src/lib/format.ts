@@ -282,12 +282,6 @@ export function b64decode(s: string): Uint8Array {
   return out;
 }
 
-/** Flag emoji for an ISO country code. */
-export function flag(cc?: string): string {
-  if (!cc || cc.length !== 2) return '';
-  return String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 127397 + c.charCodeAt(0)));
-}
-
 /** Date and time without seconds: "20.11 14:05", with the year when it is not this year. */
 export function when(iso: string | undefined | null): string {
   if (!iso) return '—';

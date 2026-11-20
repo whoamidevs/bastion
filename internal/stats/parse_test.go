@@ -323,3 +323,11 @@ func hasWarning(s *Snapshot, substr string) bool {
 	}
 	return false
 }
+
+func TestParseFailedKeepsLeadingX(t *testing.T) {
+	var s Snapshot
+	s.parseFailed("× xrdp.service loaded failed failed xrdp daemon\nxinetd.service loaded failed failed xinetd\n")
+	if len(s.FailedUnits) != 2 || s.FailedUnits[0].Name != "xrdp.service" || s.FailedUnits[1].Name != "xinetd.service" {
+		t.Fatalf("failed = %+v", s.FailedUnits)
+	}
+}
