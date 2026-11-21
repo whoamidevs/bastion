@@ -1,8 +1,50 @@
-# Bastion
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Bastion — SSH через Tor и защита серверов без риска потерять доступ" width="100%">
+</p>
+
+<p align="center">
+  <img alt="Go" src="https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&logo=go&logoColor=white">
+  <img alt="Svelte" src="https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white">
+  <img alt="Wails" src="https://img.shields.io/badge/Wails-v2-DF0000?style=flat-square">
+  <img alt="Tor" src="https://img.shields.io/badge/Tor-SOCKS5%20%C2%B7%20.onion-7D4698?style=flat-square&logo=torproject&logoColor=white">
+  <img alt="Платформы" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-1d2230?style=flat-square">
+</p>
 
 SSH через Tor / SOCKS5 / HTTP-прокси / jump-host и харденинг серверов **без риска залочиться**. Десктоп-приложение (Wails: Go + Svelte) с собственным дизайном, плюс CLI/TUI тем же бэкендом. Без агента на сервере.
 
 Техническое задание: [tz-bastion.md](tz-bastion.md).
+
+## Как это выглядит
+
+<p align="center">
+  <img src="docs/images/overview-tor.png" alt="Обзор сервера: путь подключения через три узла Tor до .onion-сервера, нагрузка и диски" width="100%">
+  <br><sub>Подключение к .onion-серверу через Tor: видно каждый узел цепочки и что сервер не знает ваш настоящий адрес.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/security.png" alt="Проверка безопасности: оценка 0–100 и список проблем по важности">
+      <p align="center"><sub><b>Проверка безопасности</b>: 28 проверок, оценка 0–100 и что исправить первым</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/playbooks.png" alt="Плейбук fail2ban с объяснением простыми словами и планом шагов">
+      <p align="center"><sub><b>Плейбуки</b>: что изменится простыми словами, план на копиях файлов и автооткат</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/stats.png" alt="Статистика: место на дисках, процессор, память, сеть и процессы">
+      <p align="center"><sub><b>Статистика</b>: диски, память, сеть и самые прожорливые процессы</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/light.png" alt="Светлая тема приложения">
+      <p align="center"><sub><b>Светлая тема</b>: переключается одной кнопкой</sub></p>
+    </td>
+  </tr>
+</table>
+
+<sub>Скриншоты сняты на демо-серверах; IP-адреса заменены на адреса из документационных диапазонов.</sub>
 
 ## Десктоп-приложение
 
