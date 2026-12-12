@@ -375,6 +375,7 @@ func (a *App) DeleteServer(id string) error {
 	for _, p := range sv.SavedSecrets {
 		_ = vault.Delete(secretKey(sv.ID, p))
 	}
+	_ = vault.Delete(secretKey(sv.ID, coolifyTokenPrompt))
 	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "delete"})
 	a.emitServers()
 	return nil
@@ -749,6 +750,11 @@ func (a *App) emitState(s *session) {
 func (a *App) refreshEnv(ctx context.Context, s *session, c *sshx.Client) {
 	a.mu.Lock()
 	fresh := s.env != nil && time.Since(s.env.CheckedAt) < time.Hour
+	// Facts saved before Bastion knew about Coolify say nothing about it: look
+	// again on servers where it could be, so its tab appears on this connect.
+	if fresh && s.env.Docker && !s.env.Coolify {
+		fresh = false
+	}
 	a.mu.Unlock()
 	if fresh {
 		return

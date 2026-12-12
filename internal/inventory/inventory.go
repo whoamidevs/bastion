@@ -179,6 +179,7 @@ type Environment struct {
 	Firewall   string    `yaml:"firewall"` // ufw, firewalld, nftables, iptables, none
 	Fail2ban   bool      `yaml:"fail2ban"`
 	Docker     bool      `yaml:"docker"`
+	Coolify    bool      `yaml:"coolify,omitempty"` // the Coolify panel is installed here
 	Sudo       bool      `yaml:"sudo"`
 	IsRoot     bool      `yaml:"is_root"`
 	SSHPort    int       `yaml:"ssh_port"`

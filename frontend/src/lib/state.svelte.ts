@@ -17,7 +17,7 @@ export type StageEvent = { id: string; stage: string; detail?: string; at: numbe
 
 export type View = 'welcome' | 'server' | 'settings';
 export type SecTab = 'checks' | 'logins' | 'bans' | 'ports' | 'users' | 'scheduled' | 'drift';
-export type Tab = 'overview' | 'stats' | 'security' | 'services' | 'docker' | 'logs' | 'playbooks' | 'plugins' | 'files' | 'terminal' | 'journal';
+export type Tab = 'overview' | 'stats' | 'security' | 'services' | 'docker' | 'coolify' | 'logs' | 'playbooks' | 'plugins' | 'files' | 'terminal' | 'journal';
 
 export const app = $state({
   ready: false,

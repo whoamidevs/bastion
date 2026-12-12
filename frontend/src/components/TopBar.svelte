@@ -15,6 +15,7 @@
     { id: 'security', label: 'Безопасность' },
     { id: 'services', label: 'Сервисы' },
     ...(server.Env?.Docker ? [{ id: 'docker' as Tab, label: 'Docker' }] : []),
+    ...(server.Env?.Coolify ? [{ id: 'coolify' as Tab, label: 'Coolify' }] : []),
     { id: 'logs', label: 'Логи' },
     { id: 'playbooks', label: 'Плейбуки' },
     { id: 'plugins', label: 'Плагины' },

@@ -293,6 +293,40 @@ export namespace desktop {
 	        this.servers = source["servers"];
 	    }
 	}
+	export class CoolifyDeployLog {
+	    status: string;
+	    log: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoolifyDeployLog(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.log = source["log"];
+	    }
+	}
+	export class CoolifyDeployment {
+	    uuid: string;
+	    app: string;
+	    status: string;
+	    commit?: string;
+	    started?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoolifyDeployment(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uuid = source["uuid"];
+	        this.app = source["app"];
+	        this.status = source["status"];
+	        this.commit = source["commit"];
+	        this.started = source["started"];
+	    }
+	}
 	export class CoolifyLimits {
 	    can: boolean;
 	    why?: string;
@@ -314,6 +348,79 @@ export namespace desktop {
 	        this.cpus = source["cpus"];
 	        this.same = source["same"];
 	    }
+	}
+	export class CoolifyResource {
+	    kind: string;
+	    uuid: string;
+	    name: string;
+	    state: string;
+	    health?: string;
+	    status?: string;
+	    url?: string;
+	    detail?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoolifyResource(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.uuid = source["uuid"];
+	        this.name = source["name"];
+	        this.state = source["state"];
+	        this.health = source["health"];
+	        this.status = source["status"];
+	        this.url = source["url"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class CoolifyView {
+	    installed: boolean;
+	    has_token: boolean;
+	    ok: boolean;
+	    problem?: string;
+	    error?: string;
+	    version?: string;
+	    resources: CoolifyResource[];
+	    deployments: CoolifyDeployment[];
+	    // Go type: time
+	    at: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoolifyView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.installed = source["installed"];
+	        this.has_token = source["has_token"];
+	        this.ok = source["ok"];
+	        this.problem = source["problem"];
+	        this.error = source["error"];
+	        this.version = source["version"];
+	        this.resources = this.convertValues(source["resources"], CoolifyResource);
+	        this.deployments = this.convertValues(source["deployments"], CoolifyDeployment);
+	        this.at = this.convertValues(source["at"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class DiagnoseStep {
 	    name: string;
@@ -1666,6 +1773,7 @@ export namespace inventory {
 	    Firewall: string;
 	    Fail2ban: boolean;
 	    Docker: boolean;
+	    Coolify: boolean;
 	    Sudo: boolean;
 	    IsRoot: boolean;
 	    SSHPort: number;
@@ -1689,6 +1797,7 @@ export namespace inventory {
 	        this.Firewall = source["Firewall"];
 	        this.Fail2ban = source["Fail2ban"];
 	        this.Docker = source["Docker"];
+	        this.Coolify = source["Coolify"];
 	        this.Sudo = source["Sudo"];
 	        this.IsRoot = source["IsRoot"];
 	        this.SSHPort = source["SSHPort"];

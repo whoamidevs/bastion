@@ -34,6 +34,18 @@ export function ConfirmRun(arg1:string):Promise<desktop.RunView>;
 
 export function Connect(arg1:string):Promise<void>;
 
+export function Coolify(arg1:string):Promise<desktop.CoolifyView>;
+
+export function CoolifyAction(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
+
+export function CoolifyDeployLog(arg1:string,arg2:string):Promise<desktop.CoolifyDeployLog>;
+
+export function CoolifyForgetToken(arg1:string):Promise<void>;
+
+export function CoolifyLogs(arg1:string,arg2:string,arg3:number):Promise<string>;
+
+export function CoolifySetToken(arg1:string,arg2:string):Promise<void>;
+
 export function CopyPaths(arg1:string,arg2:Array<string>,arg3:string):Promise<void>;
 
 export function CreateFile(arg1:string,arg2:string):Promise<void>;

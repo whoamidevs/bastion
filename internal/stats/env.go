@@ -56,6 +56,9 @@ has fail2ban-client && echo have
 sec docker
 has docker && echo have
 
+sec coolify
+[ -e /data/coolify/source/docker-compose.yml ] && echo have
+
 sec sudo
 has sudo && echo have
 [ -n "$SUDO_OK" ] && echo ok
@@ -132,6 +135,7 @@ func ParseEnv(raw string) inventory.Environment {
 	e.Firewall = parseFirewall(secs["firewall"])
 	e.Fail2ban = hasLine(secs["fail2ban"], "have")
 	e.Docker = hasLine(secs["docker"], "have")
+	e.Coolify = hasLine(secs["coolify"], "have")
 	e.Sudo = hasLine(secs["sudo"], "ok")
 	e.IsRoot = firstLine(secs["id"]) == "0"
 	e.SSHPort = parseSSHPort(secs["sshport"])

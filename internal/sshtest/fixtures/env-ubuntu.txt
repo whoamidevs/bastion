@@ -27,6 +27,8 @@ ufw Status: active
 have
 @@@ docker
 have
+@@@ coolify
+have
 @@@ sudo
 have
 ok

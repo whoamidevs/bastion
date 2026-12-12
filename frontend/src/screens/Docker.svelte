@@ -521,6 +521,14 @@
     justify-content: flex-end;
     gap: 2px;
   }
+  /* Without this the narrow column squeezes the buttons until their icons
+     have no width at all. */
+  .acts .btn {
+    flex: none;
+  }
+  .acts .btn :global(svg) {
+    flex: none;
+  }
   .actions .btn.active {
     color: var(--accent);
   }

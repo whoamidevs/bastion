@@ -54,6 +54,30 @@ export function Connect(arg1) {
   return window['go']['desktop']['App']['Connect'](arg1);
 }
 
+export function Coolify(arg1) {
+  return window['go']['desktop']['App']['Coolify'](arg1);
+}
+
+export function CoolifyAction(arg1, arg2, arg3, arg4) {
+  return window['go']['desktop']['App']['CoolifyAction'](arg1, arg2, arg3, arg4);
+}
+
+export function CoolifyDeployLog(arg1, arg2) {
+  return window['go']['desktop']['App']['CoolifyDeployLog'](arg1, arg2);
+}
+
+export function CoolifyForgetToken(arg1) {
+  return window['go']['desktop']['App']['CoolifyForgetToken'](arg1);
+}
+
+export function CoolifyLogs(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['CoolifyLogs'](arg1, arg2, arg3);
+}
+
+export function CoolifySetToken(arg1, arg2) {
+  return window['go']['desktop']['App']['CoolifySetToken'](arg1, arg2);
+}
+
 export function CopyPaths(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['CopyPaths'](arg1, arg2, arg3);
 }

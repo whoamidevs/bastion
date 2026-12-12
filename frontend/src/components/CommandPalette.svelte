@@ -57,6 +57,7 @@
         else out.push({ id: 'tab-' + t, group: sv.Name, label, hint: 'вкладка', run: () => (app.tab = t) });
       }
       if (sv.Env?.Docker) out.push({ id: 'tab-docker', group: sv.Name, label: 'Docker', hint: 'вкладка', run: () => (app.tab = 'docker') });
+      if (sv.Env?.Coolify) out.push({ id: 'tab-coolify', group: sv.Name, label: 'Coolify', hint: 'вкладка', run: () => (app.tab = 'coolify') });
       for (const [t, label, kw] of secTabs) out.push({ id: 'sec-' + t, group: sv.Name, label, hint: 'безопасность · ' + kw, run: () => openSecurity(t) });
       out.push({ id: 'reboot', group: sv.Name, label: 'Перезагрузить сервер', hint: 'с подтверждением', run: () => { app.tab = 'overview'; app.ask = 'reboot'; } });
       out.push({ id: 'updates', group: sv.Name, label: 'Обновить пакеты', run: () => openPlaybook('updates', { all: 'yes' }) });
