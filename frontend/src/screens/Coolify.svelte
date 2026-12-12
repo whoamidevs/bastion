@@ -5,7 +5,12 @@
   import { keychainIn, keychainFrom } from '../lib/platform';
   import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
   import Waiting from '../components/Waiting.svelte';
-  import { RefreshCw, Play, Square, RotateCw, Rocket, ScrollText, KeyRound, AppWindow, Database, Boxes, ExternalLink, Hammer } from 'lucide-svelte';
+  import Resource from './coolify/Resource.svelte';
+  import Projects from './coolify/Projects.svelte';
+  import Servers from './coolify/Servers.svelte';
+  import Create from './coolify/Create.svelte';
+  import type { Kind } from '../lib/coolify';
+  import { RefreshCw, Play, Square, RotateCw, Rocket, ScrollText, KeyRound, AppWindow, Database, Boxes, ExternalLink, Hammer, Plus, FolderTree, Server as ServerIcon, LayoutList } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
 
@@ -18,6 +23,11 @@
   let token = $state('');
   let savingToken = $state(false);
   let changeToken = $state(false);
+  // What the tab shows: the list of resources, projects or servers; one
+  // resource opened in full; the form that creates a new one.
+  let section = $state<'resources' | 'projects' | 'servers'>('resources');
+  let opened = $state<{ kind: Kind; uuid: string; name: string } | null>(null);
+  let creating = $state(false);
   // Panel under a row: an application's output or the progress of a deploy.
   let panel = $state<{ uuid: string; kind: 'logs' | 'deploy'; deploy?: string; title: string; text: string; status?: string; busy: boolean } | null>(null);
 
@@ -93,6 +103,7 @@
       const dep = await api.CoolifyAction(server.ID, r.kind, r.uuid, action);
       toast('ok', `${done[action]} «${r.name}».`);
       if (dep) void showDeploy(r.uuid, dep, r.name);
+      else if (action !== 'deploy' && action !== 'rebuild') setTimeout(() => void load(true), 3000);
       await load(true);
     } catch (e) {
       toast('error', errText(e), 9000);
@@ -154,13 +165,15 @@
       loadedFor = '';
       view = null;
       panel = null;
+      opened = null;
+      creating = false;
     }
   });
   // Statuses change on their own (deploys, health checks): refresh quietly.
   $effect(() => {
     if (server.state !== 'online') return;
     const t = setInterval(() => {
-      if (view?.ok && !busy && !acting && !confirm) void load(true);
+      if (view?.ok && !busy && !acting && !confirm && !opened && !creating && section === 'resources') void load(true);
     }, 20000);
     const d = setInterval(() => {
       if (panel?.kind === 'deploy' && !depEnded(panel.status)) void pollDeploy();
@@ -196,14 +209,14 @@
       <button class="btn primary" onclick={createToken} disabled={minting || savingToken}><KeyRound size={14} /> {minting ? 'Создаю токен…' : 'Создать токен автоматически'}</button>
       {#if changeToken}<button class="btn" onclick={() => ((changeToken = false), (token = ''))} disabled={minting}>Отмена</button>{/if}
     </div>
-    <p class="muted small">Bastion через ваше SSH-соединение попросит сам Coolify выпустить токен с именем «Bastion» для его первого администратора, с правами на чтение, запись и деплой, и включит в Coolify доступ по API, если он выключен. Токен сразу попадёт в хранилище, копировать ничего не нужно. Отозвать его можно в панели Coolify, в разделе «Keys &amp; Tokens».</p>
+    <p class="muted small">Bastion через ваше SSH-соединение попросит сам Coolify выпустить токен с именем «Bastion» для его первого администратора и включит в Coolify доступ по API, если он выключен. У токена будут полные права: читать настройки и секреты, менять, удалять и деплоить — без них управлять всем отсюда нельзя. Прежний токен «Bastion» будет отозван. Новый сразу попадёт в хранилище, копировать ничего не нужно. Отозвать его можно в панели Coolify, в разделе «Keys &amp; Tokens».</p>
     <details>
       <summary class="muted small">Или создать токен самому и вставить</summary>
       <ol class="muted">
         <li>Откройте панель Coolify в браузере.</li>
         <li>В меню слева выберите «Keys &amp; Tokens», затем «API tokens».</li>
         <li>Если там написано, что API выключен, включите «API Access» в настройках Coolify.</li>
-        <li>Создайте токен с правами <span class="mono">read</span>, <span class="mono">write</span> и <span class="mono">deploy</span> и скопируйте его: Coolify показывает токен один раз.</li>
+        <li>Создайте токен со всеми правами (<span class="mono">read</span>, <span class="mono">read:sensitive</span>, <span class="mono">write</span>, <span class="mono">delete</span>, <span class="mono">deploy</span>) и скопируйте его: Coolify показывает токен один раз.</li>
       </ol>
       <div class="row tokenrow">
         <input class="mono" type="password" placeholder="токен Coolify" autocomplete="off" bind:value={token} onkeydown={(e) => e.key === 'Enter' && token.trim() && saveToken()} />
@@ -231,15 +244,47 @@
       <button class="btn ghost" onclick={() => (changeToken = true)}>сменить токен</button>
     </div>
   </div>
+{:else if opened}
+  {#key opened.uuid}
+    <Resource server={server.ID} kind={opened.kind} uuid={opened.uuid} name={opened.name} onclose={() => ((opened = null), void load(true))} onchanged={() => void load(true)} />
+  {/key}
+{:else if creating}
+  <Create
+    server={server.ID}
+    onclose={() => (creating = false)}
+    oncreated={(kind, uuid, name) => {
+      creating = false;
+      section = 'resources';
+      if (uuid) opened = { kind, uuid, name };
+      void load(true);
+    }}
+  />
 {:else}
   <div class="head fade-in">
     <p class="muted">Coolify {view.version} · {view.resources.length === 0 ? 'ресурсов нет' : `ресурсов ${view.resources.length}, работает ${view.resources.filter((r) => r.state === 'running').length}`}</p>
     <div class="row">
+      <button class="btn sm primary" onclick={() => (creating = true)}><Plus size={13} /> создать</button>
       <button class="btn sm ghost" onclick={() => (changeToken = true)}><KeyRound size={13} /> токен</button>
       <button class="btn sm ghost" onclick={() => load()} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /> обновить</button>
     </div>
   </div>
+  {#if !view.full_token}
+    <div class="cf-confirm calm fade-in">
+      <span>Этот токен создан с неполными правами или вставлен вручную. Удаление, логи и значения переменных могут не работать. Создайте токен с полными правами — прежний токен «Bastion» будет отозван.</span>
+      <button class="btn sm primary" onclick={createToken} disabled={minting}>{minting ? 'Создаю…' : 'Выдать полный доступ'}</button>
+    </div>
+  {/if}
+  <nav class="cf-subnav fade-in">
+    <button class="cf-sub" class:active={section === 'resources'} onclick={() => (section = 'resources')}><LayoutList size={14} /> Приложения и сервисы</button>
+    <button class="cf-sub" class:active={section === 'projects'} onclick={() => (section = 'projects')}><FolderTree size={14} /> Проекты</button>
+    <button class="cf-sub" class:active={section === 'servers'} onclick={() => (section = 'servers')}><ServerIcon size={14} /> Серверы</button>
+  </nav>
 
+  {#if section === 'projects'}
+    <Projects server={server.ID} />
+  {:else if section === 'servers'}
+    <Servers server={server.ID} />
+  {:else}
   {#if view.deployments.length > 0}
     <div class="card fade-in">
       <div class="cardhead"><h3><Rocket size={15} /> Деплои сейчас</h3></div>
@@ -273,7 +318,7 @@
           <tbody>
             {#each g.items as r (r.uuid)}
               <tr class:dimrow={r.state === 'stopped'}>
-                <td class="name"><b>{r.name}</b>{#if r.detail}<div class="muted small mono">{r.detail}</div>{/if}</td>
+                <td class="name"><button class="open" onclick={() => (opened = { kind: r.kind as Kind, uuid: r.uuid, name: r.name })} title="Открыть настройки, переменные, логи"><b>{r.name}</b></button>{#if r.detail}<div class="muted small mono">{r.detail}</div>{/if}</td>
                 <td class="nowrap"><span class="pill {stateClass(r.state)}">{stateLabel(r)}</span></td>
                 <td class="url">{#if r.url}<button class="link mono small" onclick={() => BrowserOpenURL(r.url!)} title="Открыть в браузере">{r.url.replace(/^https?:\/\//, '')} <ExternalLink size={11} /></button>{:else}<span class="muted">—</span>{/if}</td>
                 <td class="actions"><div class="acts">
@@ -302,7 +347,8 @@
       </div>
     </div>
   {/each}
-  <p class="muted small" style="margin-top:12px">Каждое действие записывается в «Журнал». Создание приложений, домены и переменные окружения настраиваются в самой панели Coolify.</p>
+  <p class="muted small" style="margin-top:12px">Нажмите на название, чтобы открыть настройки, переменные окружения, деплои и логи. Каждое действие записывается в «Журнал».</p>
+  {/if}
 {/if}
 
 {#snippet panelBox()}
@@ -391,6 +437,13 @@
   }
   .url {
     min-width: 140px;
+  }
+  .open {
+    text-align: left;
+  }
+  .open:hover b {
+    color: var(--accent);
+    text-decoration: underline;
   }
   .link {
     display: inline-flex;

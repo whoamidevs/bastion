@@ -47,6 +47,7 @@ type CoolifyDeployment struct {
 type CoolifyView struct {
 	Installed   bool                `json:"installed"`
 	HasToken    bool                `json:"has_token"`
+	FullToken   bool                `json:"full_token"`        // made by Bastion with every right
 	OK          bool                `json:"ok"`                // the API answered with this token
 	Problem     string              `json:"problem,omitempty"` // token | disabled | forbidden | down | curl
 	Error       string              `json:"error,omitempty"`   // what Coolify said
@@ -62,7 +63,12 @@ type CoolifyDeployLog struct {
 	Log    string `json:"log"`
 }
 
-const coolifyTokenPrompt = "coolify-token"
+const (
+	coolifyTokenPrompt = "coolify-token"
+	// coolifyScopePrompt remembers that the token was made by Bastion with
+	// every right; a token pasted by hand has unknown rights.
+	coolifyScopePrompt = "coolify-token-scope"
+)
 
 var (
 	coolifyTokenRe = regexp.MustCompile(`^[A-Za-z0-9|._~+/=-]{8,512}$`)
@@ -83,17 +89,35 @@ func (a *App) CoolifySetToken(id, token string) error {
 	if err := vault.Set(secretKey(id, coolifyTokenPrompt), token); err != nil {
 		return &sshx.UserError{Msg: "Не удалось сохранить токен " + vault.In() + ".", Raw: err.Error(), Err: err}
 	}
+	_ = vault.Delete(secretKey(id, coolifyScopePrompt))
 	return nil
 }
 
 // CoolifyForgetToken removes the remembered API token.
 func (a *App) CoolifyForgetToken(id string) error {
+	_ = vault.Delete(secretKey(id, coolifyScopePrompt))
 	return vault.Delete(secretKey(id, coolifyTokenPrompt))
 }
 
-// coolifyCalls builds the script that asks the API for each path. Every answer
-// is printed as "@@@ <name>", the body, then "@@@code <http status>".
-func coolifyCalls(token string, calls [][2]string) string {
+// coolifyCall is one request to the API.
+type coolifyCall struct {
+	name   string // label of the answer
+	method string // "" means GET
+	path   string // below /api/v1
+	body   string // JSON, for requests that change something
+}
+
+// curlQuote writes s as a quoted value of a curl config file.
+func curlQuote(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`)
+	return `"` + r.Replace(s) + `"`
+}
+
+// coolifyCalls builds the script that sends each request. Every answer is
+// printed as "@@@ <name>", the body, then "@@@code <http status>". The token
+// and the request bodies reach curl on its standard input (a config file), so
+// neither shows up in the server's process list.
+func coolifyCalls(token string, calls []coolifyCall) string {
 	var b strings.Builder
 	b.WriteString(`export LC_ALL=C
 PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin:/usr/local/bin"
@@ -102,20 +126,22 @@ command -v curl >/dev/null 2>&1 || { echo '@@@ nocurl'; exit 0; }
 port=$(docker port coolify 8080/tcp 2>/dev/null | sed -n '1s/.*://p')
 [ -n "$port" ] || port=8000
 base="http://127.0.0.1:$port/api/v1"
-get() {
-printf '@@@ %s\n' "$1"
-curl -sS -m 30 -K - -X "${3:-GET}" -H 'Accept: application/json' -w '\n@@@code %{http_code}\n' "$base$2" 2>&1 <<'BASTION_K'
-header = "Authorization: Bearer ` + token + `"
-BASTION_K
-}
 `)
 	for _, c := range calls {
-		// "POST /path" sends a command; a bare path only reads.
-		method, path := "GET", c[1]
-		if rest, ok := strings.CutPrefix(path, "POST "); ok {
-			method, path = "POST", rest
+		method := c.method
+		if method == "" {
+			method = "GET"
 		}
-		b.WriteString("get " + sshx.ShellQuote(c[0]) + " " + sshx.ShellQuote(path) + " " + method + "\n")
+		b.WriteString("printf '@@@ %s\\n' " + sshx.ShellQuote(c.name) + "\n")
+		b.WriteString("curl -sS -m 60 -K - -X " + method + ` -H 'Accept: application/json' -w '\n@@@code %{http_code}\n' "$base"` + sshx.ShellQuote(c.path) + " 2>&1 <<'BASTION_K'\n")
+		b.WriteString("header = " + curlQuote("Authorization: Bearer "+token) + "\n")
+		if method != "GET" {
+			// An empty body still sets Content-Length, which some proxies
+			// insist on for POST.
+			b.WriteString("header = \"Content-Type: application/json\"\n")
+			b.WriteString("data-binary = " + curlQuote(c.body) + "\n")
+		}
+		b.WriteString("BASTION_K\n")
 	}
 	return b.String()
 }
@@ -146,7 +172,7 @@ func parseCoolifyAnswers(out string) (map[string]coolifyAnswer, string) {
 	return res, ""
 }
 
-func (a *App) coolifyAsk(ctx context.Context, id string, calls [][2]string) (map[string]coolifyAnswer, string, error) {
+func (a *App) coolifyAsk(ctx context.Context, id string, calls []coolifyCall) (map[string]coolifyAnswer, string, error) {
 	c, err := a.client(id)
 	if err != nil {
 		return nil, "", err
@@ -339,12 +365,16 @@ func parseCoolifyDeployments(body string) []CoolifyDeployment {
 func (a *App) Coolify(id string) (CoolifyView, error) {
 	v := CoolifyView{Resources: []CoolifyResource{}, Deployments: []CoolifyDeployment{}, At: time.Now()}
 	_, v.HasToken = coolifyToken(id)
+	if scope, ok, _ := vault.Get(secretKey(id, coolifyScopePrompt)); ok && scope == "full" {
+		v.FullToken = v.HasToken
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	calls := [][2]string{{"version", "/version"}}
+	calls := []coolifyCall{{name: "version", path: "/version"}}
 	if v.HasToken {
-		calls = append(calls, [2]string{"applications", "/applications"}, [2]string{"databases", "/databases"},
-			[2]string{"services", "/services"}, [2]string{"deployments", "/deployments"})
+		for _, k := range []string{"applications", "databases", "services", "deployments"} {
+			calls = append(calls, coolifyCall{name: k, path: "/" + k})
+		}
 	}
 	res, flag, err := a.coolifyAsk(ctx, id, calls)
 	if err != nil {
@@ -437,10 +467,12 @@ func (a *App) CoolifyAction(id, kind, uuid, action string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	// Current Coolify takes commands only as POST; older releases only as GET.
-	res, _, err := a.coolifyAsk(ctx, id, [][2]string{{"act", "POST " + path}})
-	if err == nil && (res["act"].code == 405 || res["act"].code == 404) {
-		res, _, err = a.coolifyAsk(ctx, id, [][2]string{{"act", path}})
+	// Current Coolify takes commands only as POST; old releases only as GET.
+	res, _, err := a.coolifyAsk(ctx, id, []coolifyCall{{name: "act", method: "POST", path: path}})
+	if err == nil && res["act"].code == 405 {
+		if old, _, err2 := a.coolifyAsk(ctx, id, []coolifyCall{{name: "act", path: path}}); err2 == nil && old["act"].code != 405 {
+			res = old
+		}
 	}
 	if err != nil {
 		return "", err
@@ -480,7 +512,7 @@ func (a *App) CoolifyLogs(id, uuid string, lines int) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	res, _, err := a.coolifyAsk(ctx, id, [][2]string{{"logs", "/applications/" + uuid + "/logs?lines=" + strconv.Itoa(lines)}})
+	res, _, err := a.coolifyAsk(ctx, id, []coolifyCall{{name: "logs", path: "/applications/" + uuid + "/logs?lines=" + strconv.Itoa(lines)}})
 	if err != nil {
 		return "", err
 	}
@@ -541,7 +573,7 @@ func (a *App) CoolifyDeployLog(id, uuid string) (CoolifyDeployLog, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	res, _, err := a.coolifyAsk(ctx, id, [][2]string{{"dep", "/deployments/" + uuid}})
+	res, _, err := a.coolifyAsk(ctx, id, []coolifyCall{{name: "dep", path: "/deployments/" + uuid}})
 	if err != nil {
 		return CoolifyDeployLog{}, err
 	}
@@ -555,7 +587,10 @@ func (a *App) CoolifyDeployLog(id, uuid string) (CoolifyDeployLog, error) {
 // coolifyMintScript asks Coolify itself (its own PHP console inside the
 // coolify container) to issue an API token for the first administrator, the
 // same way the "Keys & Tokens" page does, and switches the API on. The token
-// is printed once on standard output and goes straight to the keychain.
+// carries every right the API knows (reading secrets, changing, deleting,
+// deploying), because the tab manages everything; an earlier token named
+// "Bastion" is revoked. The new one is printed once on standard output and
+// goes straight to the keychain.
 const coolifyMintScript = `export LC_ALL=C
 PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin:/usr/local/bin"
 docker inspect --type container coolify >/dev/null 2>&1 || { echo 'BASTION_NO_COOLIFY'; exit 0; }
@@ -564,7 +599,8 @@ $u = \App\Models\User::orderBy("id")->first();
 $team = $u->teams()->orderBy("id")->first();
 session(["currentTeam" => $team]);
 try { $s = \App\Models\InstanceSettings::query()->first(); if ($s && ! $s->is_api_enabled) { $s->is_api_enabled = true; $s->save(); } } catch (\Throwable $e) { echo "BASTION_API_NOTE=" . $e->getMessage() . PHP_EOL; }
-$t = $u->createToken("Bastion", ["read", "write", "deploy"]);
+$u->tokens()->where("name", "Bastion")->delete();
+$t = $u->createToken("Bastion", ["read", "read:sensitive", "write", "write:sensitive", "delete", "deploy"]);
 echo "BASTION_TOKEN=" . $t->plainTextToken . PHP_EOL;
 BASTION_PHP
 )
@@ -612,6 +648,134 @@ func (a *App) CoolifyCreateToken(id string) error {
 	if err := vault.Set(secretKey(id, coolifyTokenPrompt), m[1]); err != nil {
 		return &sshx.UserError{Msg: "Токен создан, но сохранить его " + vault.In() + " не удалось.", Hint: "Удалите токен «Bastion» в панели Coolify и попробуйте снова.", Raw: err.Error(), Err: err}
 	}
-	_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "coolify", Detail: "создан токен «Bastion» (чтение, запись, деплой), доступ по API включён"})
+	_ = vault.Set(secretKey(id, coolifyScopePrompt), "full")
+	_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "coolify", Detail: "создан токен «Bastion» с полными правами, прежний отозван, доступ по API включён"})
 	return nil
+}
+
+// coolifyWhat says in plain words what a changing request does, for the
+// journal, and keeps the request itself after it for whoever needs the detail.
+func coolifyWhat(method, path string) string {
+	p := strings.Split(strings.Trim(path, "/"), "/")
+	at := func(i int) string {
+		if i < len(p) {
+			return p[i]
+		}
+		return ""
+	}
+	kinds := map[string]string{"applications": "приложение", "databases": "база данных", "services": "сервис"}
+	verbs := map[string]string{"start": "запуск", "stop": "остановка", "restart": "перезапуск"}
+	said := ""
+	switch kind := kinds[at(0)]; {
+	case at(0) == "projects" && at(2) == "environments" && method == "POST":
+		said = "создано окружение проекта"
+	case at(0) == "projects" && at(2) == "environments" && method == "DELETE":
+		said = "удалено окружение проекта"
+	case at(0) == "projects" && method == "POST":
+		said = "создан проект"
+	case at(0) == "projects" && method == "PATCH":
+		said = "изменён проект"
+	case at(0) == "projects" && method == "DELETE":
+		said = "удалён проект"
+	case at(0) == "servers" && at(2) == "validate":
+		said = "проверка связи с сервером"
+	case at(0) == "servers" && at(2) == "proxy":
+		said = "перезапуск прокси"
+	case at(0) == "servers" && at(2) == "docker-cleanup":
+		said = "очистка Docker"
+	case at(0) == "deployments" && at(2) == "cancel":
+		said = "отменён деплой"
+	case at(0) == "databases" && at(2) == "backups" && method == "POST":
+		said = "создано расписание резервных копий"
+	case at(0) == "databases" && at(2) == "backups" && method == "DELETE":
+		said = "удалено расписание резервных копий"
+	case at(0) == "databases" && at(2) == "backups":
+		said = "изменено расписание резервных копий"
+	case kind != "" && at(2) == "envs" && method == "POST":
+		said = "добавлена переменная окружения"
+	case kind != "" && at(2) == "envs" && method == "DELETE":
+		said = "удалена переменная окружения"
+	case kind != "" && at(2) == "envs":
+		said = "изменены переменные окружения"
+	case at(0) == "services" && verbs[at(4)] != "":
+		said = verbs[at(4)] + " части сервиса"
+	case kind != "" && len(p) == 2 && method == "POST" && at(0) != "services":
+		said = "создано: " + kind
+	case at(0) == "services" && len(p) == 1 && method == "POST":
+		said = "создан сервис"
+	case kind != "" && len(p) == 2 && method == "PATCH":
+		said = "изменены настройки: " + kind
+	case kind != "" && len(p) == 2 && method == "DELETE":
+		said = "удалено: " + kind
+	}
+	if said == "" {
+		return method + " " + path
+	}
+	return said + " (" + method + " " + path + ")"
+}
+
+// CoolifyReply is Coolify's raw answer to CoolifyCall.
+type CoolifyReply struct {
+	Code int    `json:"code"` // HTTP status; 0 when Coolify did not answer
+	Body string `json:"body"`
+}
+
+var coolifyPathRe = regexp.MustCompile(`^/[A-Za-z0-9/_.:?&=%,+~@-]{1,600}$`)
+
+// CoolifyCall sends one request to Coolify's API and returns the answer as
+// is. The screens of the Coolify tab are built on it: reading and changing
+// settings, variables, deploys, projects, servers. Anything that changes
+// something is noted in the journal (the address only, never the body: it may
+// hold secrets).
+func (a *App) CoolifyCall(id, method, path, body string) (CoolifyReply, error) {
+	method = strings.ToUpper(strings.TrimSpace(method))
+	switch method {
+	case "GET", "POST", "PATCH", "PUT", "DELETE":
+	default:
+		return CoolifyReply{}, fmt.Errorf("неизвестный метод %q", method)
+	}
+	if !coolifyPathRe.MatchString(path) || strings.Contains(path, "..") || strings.Contains(path, "//") {
+		return CoolifyReply{}, errors.New("некорректный адрес запроса к Coolify")
+	}
+	if method == "GET" {
+		body = ""
+	} else if strings.TrimSpace(body) != "" {
+		if len(body) > 2<<20 {
+			return CoolifyReply{}, errors.New("слишком большой запрос к Coolify")
+		}
+		var compact strings.Builder
+		var v any
+		if err := json.Unmarshal([]byte(body), &v); err != nil {
+			return CoolifyReply{}, errors.New("тело запроса к Coolify не является JSON")
+		}
+		enc := json.NewEncoder(&compact)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(v)
+		body = strings.TrimSpace(compact.String())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	res, flag, err := a.coolifyAsk(ctx, id, []coolifyCall{{name: "r", method: method, path: path, body: body}})
+	if err != nil {
+		return CoolifyReply{}, err
+	}
+	if flag != "" {
+		return CoolifyReply{}, errors.New("Coolify на сервере недоступен")
+	}
+	ans := res["r"]
+	if method != "GET" {
+		a.mu.Lock()
+		server := ""
+		if s := a.sess(id); s != nil {
+			server = s.server.Name
+		}
+		a.mu.Unlock()
+		what, _, _ := strings.Cut(path, "?")
+		detail := coolifyWhat(method, what)
+		if coolifyProblem(ans) != "" {
+			detail += fmt.Sprintf(": ошибка %d: %s", ans.code, coolifyMessage(ans.body))
+		}
+		_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "coolify", Detail: detail})
+	}
+	return CoolifyReply{Code: ans.code, Body: ans.body}, nil
 }

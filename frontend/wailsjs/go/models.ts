@@ -349,6 +349,20 @@ export namespace desktop {
 	        this.same = source["same"];
 	    }
 	}
+	export class CoolifyReply {
+	    code: number;
+	    body: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoolifyReply(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.code = source["code"];
+	        this.body = source["body"];
+	    }
+	}
 	export class CoolifyResource {
 	    kind: string;
 	    uuid: string;
@@ -378,6 +392,7 @@ export namespace desktop {
 	export class CoolifyView {
 	    installed: boolean;
 	    has_token: boolean;
+	    full_token: boolean;
 	    ok: boolean;
 	    problem?: string;
 	    error?: string;
@@ -395,6 +410,7 @@ export namespace desktop {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.installed = source["installed"];
 	        this.has_token = source["has_token"];
+	        this.full_token = source["full_token"];
 	        this.ok = source["ok"];
 	        this.problem = source["problem"];
 	        this.error = source["error"];

@@ -47,21 +47,38 @@ func TestCoolifyAnswers(t *testing.T) {
 }
 
 func TestCoolifyScriptAndLog(t *testing.T) {
-	// The token travels on curl's standard input, never as an argument.
-	s := coolifyCalls("3|secrettoken", [][2]string{{"act", "/deploy?uuid=abc123&force=true"}})
+	// The token and the body travel on curl's standard input, never as arguments.
+	s := coolifyCalls("3|secrettoken", []coolifyCall{
+		{name: "act", method: "POST", path: "/deploy?uuid=abc123&force=true"},
+		{name: "env", method: "PATCH", path: "/applications/abc123/envs", body: `{"key":"A","value":"p\"q\\n secretvalue"}`},
+		{name: "list", path: "/applications"},
+	})
 	for _, ln := range strings.Split(s, "\n") {
-		if strings.Contains(ln, "secrettoken") && !strings.HasPrefix(ln, "header = ") {
-			t.Fatalf("token outside the curl config: %q", ln)
+		if (strings.Contains(ln, "secrettoken") && !strings.HasPrefix(ln, "header = ")) ||
+			(strings.Contains(ln, "secretvalue") && !strings.HasPrefix(ln, "data-binary = ")) {
+			t.Fatalf("secret outside the curl config: %q", ln)
 		}
 	}
-	if !strings.Contains(coolifyCalls("t", [][2]string{{"act", "POST /applications/abc123/start"}}), "get 'act' '/applications/abc123/start' POST\n") {
-		t.Fatal("a command is not sent as POST")
+	for _, want := range []string{
+		`curl -sS -m 60 -K - -X POST -H 'Accept: application/json' -w '\n@@@code %{http_code}\n' "$base"'/deploy?uuid=abc123&force=true' 2>&1 <<'BASTION_K'`,
+		`data-binary = ""`,
+		`data-binary = "{\"key\":\"A\",\"value\":\"p\\\"q\\\\n secretvalue\"}"`,
+		`-X GET -H`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("script lacks %q:\n%s", want, s)
+		}
 	}
-	if !strings.Contains(s, "get 'act' '/deploy?uuid=abc123&force=true' GET\n") {
-		t.Fatalf("call not quoted:\n%s", s)
+	if strings.Count(s, "data-binary") != 2 {
+		t.Fatal("a read request carries a body")
 	}
 	if !coolifyTokenRe.MatchString("12|AbCdEf0123456789") || coolifyTokenRe.MatchString("a\"\nb c d e f g") {
 		t.Fatal("token check is wrong")
+	}
+	for _, bad := range []string{"applications", "/a/../b", "/a//b", "/a b", "/a'b", "/a$(x)", "/a\nb"} {
+		if coolifyPathRe.MatchString(bad) && !strings.Contains(bad, "..") && !strings.Contains(bad, "//") {
+			t.Fatalf("path %q accepted", bad)
+		}
 	}
 
 	l := parseCoolifyDeployLog(`{"status":"finished","logs":"[{\"output\":\"Building\",\"hidden\":false},{\"output\":\"secret step\",\"hidden\":true},{\"output\":\"Done\\n\"}]"}`)
@@ -81,5 +98,27 @@ func TestCoolifyMintedToken(t *testing.T) {
 	}
 	if coolifyMinted.MatchString("Error: Attempt to read property \"id\" on null") {
 		t.Fatal("an error was taken for a token")
+	}
+}
+
+func TestCoolifyWhat(t *testing.T) {
+	for _, c := range []struct{ method, path, want string }{
+		{"DELETE", "/databases/abc", "удалено: база данных (DELETE /databases/abc)"},
+		{"PATCH", "/applications/abc", "изменены настройки: приложение (PATCH /applications/abc)"},
+		{"POST", "/applications/public", "создано: приложение (POST /applications/public)"},
+		{"POST", "/databases/postgresql", "создано: база данных (POST /databases/postgresql)"},
+		{"POST", "/services", "создан сервис (POST /services)"},
+		{"PATCH", "/applications/abc/envs/bulk", "изменены переменные окружения (PATCH /applications/abc/envs/bulk)"},
+		{"DELETE", "/services/abc/envs/e1", "удалена переменная окружения (DELETE /services/abc/envs/e1)"},
+		{"POST", "/services/abc/databases/d1/stop", "остановка части сервиса (POST /services/abc/databases/d1/stop)"},
+		{"PATCH", "/databases/abc/backups/b1", "изменено расписание резервных копий (PATCH /databases/abc/backups/b1)"},
+		{"POST", "/projects/p1/environments", "создано окружение проекта (POST /projects/p1/environments)"},
+		{"POST", "/servers/s1/proxy/restart", "перезапуск прокси (POST /servers/s1/proxy/restart)"},
+		{"POST", "/deployments/d1/cancel", "отменён деплой (POST /deployments/d1/cancel)"},
+		{"PUT", "/something/new", "PUT /something/new"},
+	} {
+		if got := coolifyWhat(c.method, c.path); got != c.want {
+			t.Errorf("coolifyWhat(%s %s) = %q, want %q", c.method, c.path, got, c.want)
+		}
 	}
 }

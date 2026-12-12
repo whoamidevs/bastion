@@ -62,6 +62,10 @@ export function CoolifyAction(arg1, arg2, arg3, arg4) {
   return window['go']['desktop']['App']['CoolifyAction'](arg1, arg2, arg3, arg4);
 }
 
+export function CoolifyCall(arg1, arg2, arg3, arg4) {
+  return window['go']['desktop']['App']['CoolifyCall'](arg1, arg2, arg3, arg4);
+}
+
 export function CoolifyCreateToken(arg1) {
   return window['go']['desktop']['App']['CoolifyCreateToken'](arg1);
 }

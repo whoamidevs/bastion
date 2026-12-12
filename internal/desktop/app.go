@@ -376,6 +376,7 @@ func (a *App) DeleteServer(id string) error {
 		_ = vault.Delete(secretKey(sv.ID, p))
 	}
 	_ = vault.Delete(secretKey(sv.ID, coolifyTokenPrompt))
+	_ = vault.Delete(secretKey(sv.ID, coolifyScopePrompt))
 	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "delete"})
 	a.emitServers()
 	return nil

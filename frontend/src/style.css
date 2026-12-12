@@ -457,3 +457,128 @@ input::placeholder {
   color: var(--text-3);
   text-align: center;
 }
+
+/* ---- Coolify tab: pieces its screens share ---------------------------- */
+
+.cf-subnav {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.cf-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-s);
+  color: var(--text-3);
+  font-weight: 500;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.cf-sub:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.cf-sub.active {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+.cf-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.cf-bar .grow {
+  flex: 1;
+}
+.cf-box {
+  margin: 6px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-0);
+}
+.cf-boxhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.cf-boxhead .grow {
+  flex: 1;
+}
+.cf-pre {
+  margin: 0;
+  padding: 10px;
+  max-height: 420px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cf-actions {
+  width: 1%;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-align: right;
+}
+.cf-acts {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.cf-acts .btn,
+.cf-acts .btn svg {
+  flex: none;
+}
+.cf-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin: 6px 0;
+  border: 1px solid var(--rose);
+  border-radius: var(--radius);
+  background: var(--rose-bg);
+  font-size: 12.5px;
+}
+.cf-confirm.calm {
+  border-color: var(--border);
+  background: var(--bg-2);
+}
+.cf-confirm > span {
+  flex: 1;
+  min-width: 200px;
+}
+.cf-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+  margin: 8px 0 0;
+}
+.cf-spin {
+  width: 18px;
+  height: 18px;
+  margin: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-3);
+  border-top-color: var(--accent);
+  animation: cf-spin 0.9s linear infinite;
+}
+@keyframes cf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.cf-nowrap {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
