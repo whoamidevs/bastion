@@ -104,13 +104,18 @@ port=$(docker port coolify 8080/tcp 2>/dev/null | sed -n '1s/.*://p')
 base="http://127.0.0.1:$port/api/v1"
 get() {
 printf '@@@ %s\n' "$1"
-curl -sS -m 30 -K - -H 'Accept: application/json' -w '\n@@@code %{http_code}\n' "$base$2" 2>&1 <<'BASTION_K'
+curl -sS -m 30 -K - -X "${3:-GET}" -H 'Accept: application/json' -w '\n@@@code %{http_code}\n' "$base$2" 2>&1 <<'BASTION_K'
 header = "Authorization: Bearer ` + token + `"
 BASTION_K
 }
 `)
 	for _, c := range calls {
-		b.WriteString("get " + sshx.ShellQuote(c[0]) + " " + sshx.ShellQuote(c[1]) + "\n")
+		// "POST /path" sends a command; a bare path only reads.
+		method, path := "GET", c[1]
+		if rest, ok := strings.CutPrefix(path, "POST "); ok {
+			method, path = "POST", rest
+		}
+		b.WriteString("get " + sshx.ShellQuote(c[0]) + " " + sshx.ShellQuote(path) + " " + method + "\n")
 	}
 	return b.String()
 }
@@ -432,7 +437,11 @@ func (a *App) CoolifyAction(id, kind, uuid, action string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	res, _, err := a.coolifyAsk(ctx, id, [][2]string{{"act", path}})
+	// Current Coolify takes commands only as POST; older releases only as GET.
+	res, _, err := a.coolifyAsk(ctx, id, [][2]string{{"act", "POST " + path}})
+	if err == nil && (res["act"].code == 405 || res["act"].code == 404) {
+		res, _, err = a.coolifyAsk(ctx, id, [][2]string{{"act", path}})
+	}
 	if err != nil {
 		return "", err
 	}

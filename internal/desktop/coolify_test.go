@@ -54,7 +54,10 @@ func TestCoolifyScriptAndLog(t *testing.T) {
 			t.Fatalf("token outside the curl config: %q", ln)
 		}
 	}
-	if !strings.Contains(s, "get 'act' '/deploy?uuid=abc123&force=true'") {
+	if !strings.Contains(coolifyCalls("t", [][2]string{{"act", "POST /applications/abc123/start"}}), "get 'act' '/applications/abc123/start' POST\n") {
+		t.Fatal("a command is not sent as POST")
+	}
+	if !strings.Contains(s, "get 'act' '/deploy?uuid=abc123&force=true' GET\n") {
 		t.Fatalf("call not quoted:\n%s", s)
 	}
 	if !coolifyTokenRe.MatchString("12|AbCdEf0123456789") || coolifyTokenRe.MatchString("a\"\nb c d e f g") {
