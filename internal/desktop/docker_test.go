@@ -1,6 +1,9 @@
 package desktop
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseDocker(t *testing.T) {
 	out := "@@@ version\n24.0.7\n@@@ ps\n" +
@@ -23,5 +26,53 @@ func TestParseDocker(t *testing.T) {
 	}
 	if v := parseDocker("@@@ version\nCannot connect to the Docker daemon at unix:///var/run/docker.sock\n@@@ ps\n@@@ end\n"); v.Available || v.Error == "" {
 		t.Fatalf("daemon down: %+v", v)
+	}
+}
+
+func TestDockerLimits(t *testing.T) {
+	host := "\n4\t8321499136\n"
+	// 512 MiB with as much swap again, two CPUs, 200 processes, run by Coolify.
+	st, err := parseLimits(`{"Memory":536870912,"MemorySwap":1073741824,"NanoCpus":2000000000,"CpuQuota":0,"CpuPeriod":0,"PidsLimit":200}` +
+		"\t" + `{"coolify.managed":"true","com.docker.compose.project":"x"}` + host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Limits != (DockerLimits{MemoryMB: 512, SwapMB: 512, CPUs: 2, Pids: 200}) || st.HostCPUs != 4 || st.HostMemMB != 7936 || st.Managed != "coolify" {
+		t.Fatalf("bad limits: %+v", st)
+	}
+
+	// Raising memory only touches memory flags.
+	args, _, err := limitArgs(st, DockerLimits{MemoryMB: 2048, SwapMB: 0, CPUs: 2, Pids: 200})
+	if err != nil || strings.Join(args, " ") != "--memory 2048m --memory-swap 2048m" {
+		t.Fatalf("raise memory: %v %v", args, err)
+	}
+	// Lifting everything: memory goes to the whole server, CPU to all cores.
+	args, _, err = limitArgs(st, DockerLimits{})
+	if err != nil || strings.Join(args, " ") != "--memory 8321499136 --memory-swap -1 --cpus 4.00 --pids-limit -1" {
+		t.Fatalf("lift: %v %v", args, err)
+	}
+	// Nothing changed, nothing to run.
+	if args, _, _ := limitArgs(st, st.Limits); len(args) != 0 {
+		t.Fatalf("no-op produced %v", args)
+	}
+	for _, bad := range []DockerLimits{{MemoryMB: 3, SwapMB: -1}, {CPUs: 5, SwapMB: -1}, {Pids: -1, SwapMB: -1}} {
+		if _, _, err := limitArgs(st, bad); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+
+	// No limits at all; a quota-based CPU limit keeps using the quota.
+	st, err = parseLimits(`{"Memory":0,"MemorySwap":0,"NanoCpus":0,"CpuQuota":50000,"CpuPeriod":100000,"PidsLimit":null}` + "\tnull" + host)
+	if err != nil || st.Limits != (DockerLimits{SwapMB: -1, CPUs: 0.5}) || st.Managed != "" {
+		t.Fatalf("bad unlimited: %+v %v", st, err)
+	}
+	args, _, err = limitArgs(st, DockerLimits{MemoryMB: 1024, SwapMB: -1, CPUs: 1.5})
+	if err != nil || strings.Join(args, " ") != "--memory 1024m --memory-swap -1 --cpu-quota 150000" {
+		t.Fatalf("quota: %v %v", args, err)
+	}
+	// A limit equal to the whole server reads back as no limit.
+	st, _ = parseLimits(`{"Memory":8321499136,"MemorySwap":-1,"NanoCpus":4000000000}` + "\t{}" + host)
+	if st.Limits != (DockerLimits{SwapMB: -1}) {
+		t.Fatalf("lifted limit reads as %+v", st.Limits)
 	}
 }

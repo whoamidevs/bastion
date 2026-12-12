@@ -106,8 +106,16 @@ export function DockerAction(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['DockerAction'](arg1, arg2, arg3);
 }
 
+export function DockerLimits(arg1, arg2) {
+  return window['go']['desktop']['App']['DockerLimits'](arg1, arg2);
+}
+
 export function DockerLogs(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['DockerLogs'](arg1, arg2, arg3);
+}
+
+export function DockerSetLimits(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['DockerSetLimits'](arg1, arg2, arg3);
 }
 
 export function DownloadFile(arg1, arg2, arg3) {

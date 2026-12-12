@@ -3,7 +3,7 @@
   import { api } from '../lib/events';
   import { app, toast, errText } from '../lib/state.svelte';
   import Waiting from '../components/Waiting.svelte';
-  import { RefreshCw, Play, Square, RotateCw, Pause, Trash2, ScrollText, Container, Box, Eraser } from 'lucide-svelte';
+  import { RefreshCw, Play, Square, RotateCw, Pause, Trash2, ScrollText, Container, Box, Eraser, SlidersHorizontal } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
 
@@ -35,6 +35,7 @@
       const out = await api.DockerAction(server.ID, action, target);
       if (action === 'prune-containers' || action === 'prune-images') toast('ok', out ? out.split('\n').pop() ?? 'Готово' : 'Удалять было нечего');
       if (logsFor === target && (action === 'remove')) (logsFor = ''), (logs = '');
+      if (limFor === target && action === 'remove') limFor = '';
       await load(true);
     } catch (e) {
       toast('error', errText(e), 8000);
@@ -62,6 +63,100 @@
     } finally {
       logsBusy = false;
     }
+  }
+
+  // Limits editor: one container at a time, opened under its row.
+  type Swap = 'none' | 'same' | 'free' | 'keep';
+  let limFor = $state('');
+  let lim = $state<desktop.DockerLimitsView | null>(null);
+  let limBusy = $state(false);
+  let limSaving = $state(false);
+  let limErr = $state('');
+  let form = $state({ memOn: false, mem: 1, unit: 'gb' as 'mb' | 'gb', swap: 'none' as Swap, cpuOn: false, cpus: 1, pidsOn: false, pids: 512 });
+
+  function fillForm(v: desktop.DockerLimitsView) {
+    const l = v.limits;
+    const gb = l.memory_mb >= 1024 && l.memory_mb % 128 === 0;
+    form = {
+      memOn: l.memory_mb > 0,
+      mem: l.memory_mb > 0 ? (gb ? l.memory_mb / 1024 : l.memory_mb) : 1,
+      unit: l.memory_mb > 0 && !gb ? 'mb' : 'gb',
+      swap: l.memory_mb === 0 || l.swap_mb === 0 ? 'none' : l.swap_mb < 0 ? 'free' : l.swap_mb === l.memory_mb ? 'same' : 'keep',
+      cpuOn: l.cpus > 0,
+      cpus: l.cpus > 0 ? l.cpus : 1,
+      pidsOn: l.pids > 0,
+      pids: l.pids > 0 ? l.pids : 512,
+    };
+  }
+
+  const memMB = $derived(form.memOn ? Math.round((Number(form.mem) || 0) * (form.unit === 'gb' ? 1024 : 1)) : 0);
+  const want = $derived({
+    memory_mb: memMB,
+    swap_mb: !form.memOn || form.swap === 'free' ? -1 : form.swap === 'none' ? 0 : form.swap === 'same' ? memMB : (lim?.limits.swap_mb ?? 0),
+    cpus: form.cpuOn ? Number(form.cpus) || 0 : 0,
+    pids: form.pidsOn ? Math.round(Number(form.pids) || 0) : 0,
+  });
+  const limChanged = $derived(
+    !!lim && (want.memory_mb !== lim.limits.memory_mb || want.swap_mb !== lim.limits.swap_mb || Math.abs(want.cpus - lim.limits.cpus) > 0.005 || want.pids !== lim.limits.pids),
+  );
+  const limProblem = $derived.by(() => {
+    if (!lim) return '';
+    if (form.memOn && memMB < 6) return 'Память: укажите не меньше 6 МБ.';
+    if (form.cpuOn && want.cpus < 0.01) return 'Процессор: укажите число больше нуля, например 0.5 или 2.';
+    if (form.cpuOn && lim.host_cpus > 0 && want.cpus > lim.host_cpus) return `Процессор: на сервере только ${lim.host_cpus} ${cores(lim.host_cpus)}.`;
+    if (form.pidsOn && want.pids < 1) return 'Процессы: укажите число больше нуля.';
+    return '';
+  });
+
+  async function openLimits(name: string) {
+    if (limFor === name) {
+      limFor = '';
+      return;
+    }
+    limFor = name;
+    lim = null;
+    limErr = '';
+    limBusy = true;
+    try {
+      const v = await api.DockerLimits(server.ID, name);
+      if (limFor !== name) return;
+      lim = v;
+      fillForm(v);
+    } catch (e) {
+      if (limFor === name) limErr = errText(e);
+    } finally {
+      if (limFor === name) limBusy = false;
+    }
+  }
+
+  async function saveLimits(name: string) {
+    limSaving = true;
+    try {
+      await api.DockerSetLimits(server.ID, name, want as desktop.DockerLimits);
+      toast('ok', `Лимиты «${name}» изменены. Они уже действуют, контейнер не перезапускался.`, 6000);
+      if (limFor === name) limFor = '';
+      await load(true);
+    } catch (e) {
+      toast('error', errText(e), 8000);
+    } finally {
+      limSaving = false;
+    }
+  }
+
+  function cores(n: number) {
+    const a = n % 10;
+    const b = n % 100;
+    return a === 1 && b !== 11 ? 'ядро' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'ядра' : 'ядер';
+  }
+  function fmtMB(mb: number) {
+    return mb >= 1024 ? `${parseFloat((mb / 1024).toFixed(2))} ГБ` : `${mb} МБ`;
+  }
+  // "220MiB" from docker stats -> megabytes.
+  function usedMB(mem?: string) {
+    const m = (mem ?? '').split('/')[0].trim().match(/^([\d.]+)\s*([A-Za-z]+)$/);
+    if (!m) return 0;
+    const k: Record<string, number> = { B: 1 / 1048576, KiB: 1 / 1024, kB: 1 / 1024, MiB: 1, MB: 1, GiB: 1024, GB: 1024 };
+    return parseFloat(m[1]) * (k[m[2]] ?? 0);
   }
 
   function stateClass(s: string) {
@@ -174,12 +269,87 @@
                 {:else}
                   <button class="btn sm ghost icon" title="Запустить" onclick={() => run('start', c.name)} disabled={!!acting}><Play size={13} /></button>
                 {/if}
+                <button class="btn sm ghost icon" class:active={limFor === c.name} title="Лимиты: память, процессор" onclick={() => openLimits(c.name)}><SlidersHorizontal size={13} /></button>
                 <button class="btn sm ghost icon" class:active={logsFor === c.name} title="Логи" onclick={() => showLogs(c.name)}><ScrollText size={13} /></button>
                 <button class="btn sm ghost icon danger" title="Удалить контейнер" onclick={() => ask('remove', c.name, `Удалить контейнер «${c.name}»? ${c.state === 'running' ? 'Он работает и будет остановлен. ' : ''}Данные внутри контейнера пропадут, тома и образ останутся.`)} disabled={!!acting}><Trash2 size={13} /></button>
               </div></td>
             </tr>
             {#if confirm && confirm.target === c.name && confirm.action === 'remove'}
               <tr><td colspan="7"><div class="confirm"><span>{confirm.text}</span><button class="btn sm" onclick={() => (confirm = null)}>Отмена</button><button class="btn sm danger" onclick={() => run('remove', c.name)}>Удалить</button></div></td></tr>
+            {/if}
+            {#if limFor === c.name}
+              <tr><td colspan="7">
+                <div class="logs">
+                  <div class="logshead"><span class="muted small">сколько ресурсов сервера может занять · {c.name}</span><button class="btn sm ghost" onclick={() => openLimits(c.name)}>скрыть</button></div>
+                  {#if limBusy}
+                    <div class="spinner sm"></div>
+                  {:else if limErr}
+                    <p class="bad small selectable limpad">{limErr}</p>
+                  {:else if lim}
+                    {@const used = usedMB(c.mem)}
+                    <div class="limgrid">
+                      <div class="lim">
+                        <label class="limtitle"><input type="checkbox" bind:checked={form.memOn} /> Ограничить память</label>
+                        {#if form.memOn}
+                          <div class="limrow">
+                            <input class="mono" type="number" min="1" step="any" bind:value={form.mem} aria-label="Лимит памяти" />
+                            <select bind:value={form.unit} aria-label="Единица"><option value="mb">МБ</option><option value="gb">ГБ</option></select>
+                          </div>
+                          <label class="limsub"><span class="muted small">Подкачка с диска, когда память кончилась</span>
+                            <select bind:value={form.swap}>
+                              <option value="none">не давать</option>
+                              <option value="same">ещё столько же</option>
+                              <option value="free">без ограничения</option>
+                              {#if lim.limits.memory_mb > 0 && lim.limits.swap_mb > 0 && lim.limits.swap_mb !== lim.limits.memory_mb}<option value="keep">как сейчас: {fmtMB(lim.limits.swap_mb)}</option>{/if}
+                            </select>
+                          </label>
+                        {:else}
+                          <p class="muted small">Без лимита: может занять всю память сервера.</p>
+                        {/if}
+                        <p class="muted small">{[used > 0 ? `Сейчас занято ${fmtMB(Math.round(used))}.` : '', lim.host_mem_mb > 0 ? `На сервере всего ${fmtMB(lim.host_mem_mb)}.` : ''].join(' ')}</p>
+                        {#if form.memOn && memMB >= 6 && used > memMB}
+                          <p class="warn small">Контейнер сейчас занимает больше. Система начнёт отбирать у него память и может завершить его процессы.</p>
+                        {/if}
+                      </div>
+                      <div class="lim">
+                        <label class="limtitle"><input type="checkbox" bind:checked={form.cpuOn} /> Ограничить процессор</label>
+                        {#if form.cpuOn}
+                          <div class="limrow">
+                            <input class="mono" type="number" min="0.01" max={lim.host_cpus || undefined} step="0.25" bind:value={form.cpus} aria-label="Лимит процессора" />
+                            <span class="muted small">{lim.host_cpus > 0 ? `из ${lim.host_cpus} на сервере` : 'ядер'}</span>
+                          </div>
+                          <p class="muted small">1 — одно ядро целиком, 0.5 — половина ядра.</p>
+                        {:else}
+                          <p class="muted small">{`Без лимита: может занять все ядра сервера${lim.host_cpus > 0 ? ` (${lim.host_cpus})` : ''}.`}</p>
+                        {/if}
+                      </div>
+                      <div class="lim">
+                        <label class="limtitle"><input type="checkbox" bind:checked={form.pidsOn} /> Ограничить число процессов</label>
+                        {#if form.pidsOn}
+                          <div class="limrow">
+                            <input class="mono" type="number" min="1" step="1" bind:value={form.pids} aria-label="Лимит процессов" />
+                            <span class="muted small">одновременно</span>
+                          </div>
+                        {:else}
+                          <p class="muted small">Без лимита.</p>
+                        {/if}
+                        <p class="muted small">Защищает сервер, если программа в контейнере начнёт без остановки запускать новые процессы.</p>
+                      </div>
+                    </div>
+                    {#if lim.managed}
+                      <p class="warn small limpad">
+                        {#if lim.managed === 'coolify'}Этот контейнер создаёт Coolify. При следующем деплое он соберёт контейнер заново, и лимиты вернутся к тем, что заданы в Coolify. Чтобы изменение осталось надолго, укажите те же числа в настройках приложения в Coolify.
+                        {:else}Этот контейнер создан через Docker Compose. Когда его пересоздадут (<span class="mono">docker compose up</span>), лимиты вернутся к тем, что записаны в файле compose. Чтобы изменение осталось надолго, укажите те же числа и там.{/if}
+                      </p>
+                    {/if}
+                    <div class="limfoot">
+                      <span class="small {limProblem ? 'bad' : 'muted'}">{limProblem || 'Применяется сразу, контейнер не перезапускается.'}</span>
+                      <button class="btn sm" onclick={() => openLimits(c.name)} disabled={limSaving}>Отмена</button>
+                      <button class="btn sm primary" onclick={() => saveLimits(c.name)} disabled={!limChanged || !!limProblem || limSaving}>{limSaving ? 'Сохраняю…' : 'Сохранить'}</button>
+                    </div>
+                  {/if}
+                </div>
+              </td></tr>
             {/if}
             {#if logsFor === c.name}
               <tr><td colspan="7">
@@ -230,7 +400,7 @@
       <div class="confirm"><span>{confirm.text}</span><button class="btn sm" onclick={() => (confirm = null)}>Отмена</button><button class="btn sm danger" onclick={() => run('prune-images')}>Удалить</button></div>
     {/if}
   </div>
-  <p class="muted small" style="margin-top:12px">Каждое действие записывается в «Журнал». Загрузка образов и запуск новых контейнеров пока делаются в «Терминале».</p>
+  <p class="muted small" style="margin-top:12px">Каждое действие записывается в «Журнал». Лимиты памяти и процессора меняются кнопкой с ползунками в строке контейнера. Загрузка образов и запуск новых контейнеров пока делаются в «Терминале».</p>
 {/if}
 
 <style>
@@ -366,6 +536,61 @@
     align-items: center;
     padding: 4px 10px;
     border-bottom: 1px solid var(--border);
+  }
+  .limgrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 10px;
+    padding: 12px;
+  }
+  .lim {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-1);
+  }
+  .lim p {
+    margin: 0;
+    line-height: 1.45;
+  }
+  .limtitle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .limrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .limrow input {
+    width: 110px;
+  }
+  .limsub {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .limpad {
+    margin: 0;
+    padding: 0 12px 12px;
+    line-height: 1.45;
+  }
+  .limfoot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+  }
+  .limfoot span {
+    flex: 1;
   }
   pre {
     margin: 0;
