@@ -293,6 +293,28 @@ export namespace desktop {
 	        this.servers = source["servers"];
 	    }
 	}
+	export class CoolifyLimits {
+	    can: boolean;
+	    why?: string;
+	    memory?: string;
+	    swap?: string;
+	    cpus?: string;
+	    same: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoolifyLimits(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.can = source["can"];
+	        this.why = source["why"];
+	        this.memory = source["memory"];
+	        this.swap = source["swap"];
+	        this.cpus = source["cpus"];
+	        this.same = source["same"];
+	    }
+	}
 	export class DiagnoseStep {
 	    name: string;
 	    ok: boolean;
@@ -535,6 +557,7 @@ export namespace desktop {
 	    host_mem_mb: number;
 	    host_cpus: number;
 	    managed?: string;
+	    coolify?: CoolifyLimits;
 	
 	    static createFrom(source: any = {}) {
 	        return new DockerLimitsView(source);
@@ -546,6 +569,7 @@ export namespace desktop {
 	        this.host_mem_mb = source["host_mem_mb"];
 	        this.host_cpus = source["host_cpus"];
 	        this.managed = source["managed"];
+	        this.coolify = this.convertValues(source["coolify"], CoolifyLimits);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -72,6 +72,7 @@
   let limBusy = $state(false);
   let limSaving = $state(false);
   let limErr = $state('');
+  let coolifyOn = $state(true); // also store the limits in Coolify
   let form = $state({ memOn: false, mem: 1, unit: 'gb' as 'mb' | 'gb', swap: 'none' as Swap, cpuOn: false, cpus: 1, pidsOn: false, pids: 512 });
 
   function fillForm(v: desktop.DockerLimitsView) {
@@ -99,6 +100,9 @@
   const limChanged = $derived(
     !!lim && (want.memory_mb !== lim.limits.memory_mb || want.swap_mb !== lim.limits.swap_mb || Math.abs(want.cpus - lim.limits.cpus) > 0.005 || want.pids !== lim.limits.pids),
   );
+  // Coolify can keep these limits and does not hold them yet.
+  const coolifySave = $derived(!!lim?.coolify?.can && coolifyOn);
+  const limCanSave = $derived(limChanged || (coolifySave && !lim?.coolify?.same));
   const limProblem = $derived.by(() => {
     if (!lim) return '';
     if (form.memOn && memMB < 6) return 'Память: укажите не меньше 6 МБ.';
@@ -116,6 +120,7 @@
     limFor = name;
     lim = null;
     limErr = '';
+    coolifyOn = true;
     limBusy = true;
     try {
       const v = await api.DockerLimits(server.ID, name);
@@ -132,17 +137,26 @@
   async function saveLimits(name: string) {
     limSaving = true;
     try {
-      await api.DockerSetLimits(server.ID, name, want as desktop.DockerLimits);
-      toast('ok', `Лимиты «${name}» изменены. Они уже действуют, контейнер не перезапускался.`, 6000);
+      const changed = limChanged;
+      const v = await api.DockerSetLimits(server.ID, name, want as desktop.DockerLimits, coolifySave);
+      const kept = coolifySave && v.coolify?.same ? ' Coolify их запомнил: после деплоя они останутся.' : '';
+      toast('ok', changed ? `Лимиты «${name}» изменены. Они уже действуют, контейнер не перезапускался.${kept}` : `Лимиты «${name}» записаны в Coolify: после деплоя они останутся.`, 7000);
       if (limFor === name) limFor = '';
       await load(true);
     } catch (e) {
-      toast('error', errText(e), 8000);
+      toast('error', errText(e), 10000);
+      if (limFor === name) limFor = '';
+      void load(true);
     } finally {
       limSaving = false;
     }
   }
 
+  // Coolify's own field value in plain words: "0" is its "not limited".
+  function coolifyText(v?: string) {
+    const t = (v ?? '').trim();
+    return t === '' || t === '0' ? 'без лимита' : t;
+  }
   function cores(n: number) {
     const a = n % 10;
     const b = n % 100;
@@ -336,16 +350,22 @@
                         <p class="muted small">Защищает сервер, если программа в контейнере начнёт без остановки запускать новые процессы.</p>
                       </div>
                     </div>
-                    {#if lim.managed}
-                      <p class="warn small limpad">
-                        {#if lim.managed === 'coolify'}Этот контейнер создаёт Coolify. При следующем деплое он соберёт контейнер заново, и лимиты вернутся к тем, что заданы в Coolify. Чтобы изменение осталось надолго, укажите те же числа в настройках приложения в Coolify.
-                        {:else}Этот контейнер создан через Docker Compose. Когда его пересоздадут (<span class="mono">docker compose up</span>), лимиты вернутся к тем, что записаны в файле compose. Чтобы изменение осталось надолго, укажите те же числа и там.{/if}
-                      </p>
+                    {#if lim.coolify?.can}
+                      <div class="limpad coolify">
+                        <label class="limtitle"><input type="checkbox" bind:checked={coolifyOn} /> Записать эти лимиты и в Coolify</label>
+                        <p class="muted small">Этот контейнер создаёт Coolify и при каждом деплое собирает его заново со своими лимитами. С галочкой те же числа попадут в настройки приложения в Coolify и останутся после деплоя. Без неё лимиты продержатся только до следующего деплоя.</p>
+                        <p class="muted small">{`В Coolify сейчас записано: память ${coolifyText(lim.coolify.memory)}, процессор ${coolifyText(lim.coolify.cpus)}.`}{lim.coolify.same ? ' Это совпадает с контейнером.' : ''}</p>
+                        {#if form.pidsOn}<p class="warn small">Лимит числа процессов Coolify не хранит: после деплоя он сбросится.</p>{/if}
+                      </div>
+                    {:else if lim.managed === 'coolify'}
+                      <p class="warn small limpad">{lim.coolify?.why || 'Этот контейнер создаёт Coolify: после следующего деплоя лимиты вернутся к тем, что заданы в Coolify.'}</p>
+                    {:else if lim.managed}
+                      <p class="warn small limpad">Этот контейнер создан через Docker Compose. Когда его пересоздадут (<span class="mono">docker compose up</span>), лимиты вернутся к тем, что записаны в файле compose. Чтобы изменение осталось надолго, укажите те же числа и там.</p>
                     {/if}
                     <div class="limfoot">
                       <span class="small {limProblem ? 'bad' : 'muted'}">{limProblem || 'Применяется сразу, контейнер не перезапускается.'}</span>
                       <button class="btn sm" onclick={() => openLimits(c.name)} disabled={limSaving}>Отмена</button>
-                      <button class="btn sm primary" onclick={() => saveLimits(c.name)} disabled={!limChanged || !!limProblem || limSaving}>{limSaving ? 'Сохраняю…' : 'Сохранить'}</button>
+                      <button class="btn sm primary" onclick={() => saveLimits(c.name)} disabled={!limCanSave || !!limProblem || limSaving}>{limSaving ? 'Сохраняю…' : 'Сохранить'}</button>
                     </div>
                   {/if}
                 </div>
@@ -581,6 +601,14 @@
     margin: 0;
     padding: 0 12px 12px;
     line-height: 1.45;
+  }
+  .coolify {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .coolify p {
+    margin: 0;
   }
   .limfoot {
     display: flex;

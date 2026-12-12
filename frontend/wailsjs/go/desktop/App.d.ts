@@ -64,7 +64,7 @@ export function DockerLimits(arg1:string,arg2:string):Promise<desktop.DockerLimi
 
 export function DockerLogs(arg1:string,arg2:string,arg3:number):Promise<string>;
 
-export function DockerSetLimits(arg1:string,arg2:string,arg3:desktop.DockerLimits):Promise<desktop.DockerLimitsView>;
+export function DockerSetLimits(arg1:string,arg2:string,arg3:desktop.DockerLimits,arg4:boolean):Promise<desktop.DockerLimitsView>;
 
 export function DownloadFile(arg1:string,arg2:string,arg3:string):Promise<string>;
 

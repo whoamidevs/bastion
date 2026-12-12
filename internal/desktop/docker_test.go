@@ -76,3 +76,37 @@ func TestDockerLimits(t *testing.T) {
 		t.Fatalf("lifted limit reads as %+v", st.Limits)
 	}
 }
+
+func TestCoolifyLimits(t *testing.T) {
+	mem, swap, cpus := coolifyValues(DockerLimits{MemoryMB: 2048, SwapMB: 0, CPUs: 1.5})
+	if mem != "2048m" || swap != "2048m" || cpus != "1.5" {
+		t.Fatalf("values: %s %s %s", mem, swap, cpus)
+	}
+	if mem, swap, cpus = coolifyValues(DockerLimits{SwapMB: -1}); mem != "0" || swap != "0" || cpus != "0" {
+		t.Fatalf("unlimited: %s %s %s", mem, swap, cpus)
+	}
+	if _, swap, _ = coolifyValues(DockerLimits{MemoryMB: 512, SwapMB: -1}); swap != "-1" {
+		t.Fatalf("free swap: %s", swap)
+	}
+	for in, want := range map[string]int64{"512M": 512, "2g": 2048, "0": 0, "": 0, "-1": -1, "536870912": 512, "1024k": 1, "256mb": 256} {
+		if got, ok := coolifyMB(in); !ok || got != want {
+			t.Fatalf("coolifyMB(%q) = %d %v, want %d", in, got, ok, want)
+		}
+	}
+	if _, ok := coolifyMB("many"); ok {
+		t.Fatal("accepted a non-size")
+	}
+	same := func(m, s, c string, l DockerLimits) bool {
+		return coolifySame(CoolifyLimits{Memory: m, Swap: s, CPUs: c}, l)
+	}
+	if !same("0", "0", "0", DockerLimits{SwapMB: -1}) || // nothing limited on both sides
+		!same("512M", "0", "2", DockerLimits{MemoryMB: 512, SwapMB: 512, CPUs: 2}) || // swap unset = as much again
+		!same("1g", "-1", "", DockerLimits{MemoryMB: 1024, SwapMB: -1}) {
+		t.Fatal("equal limits reported as different")
+	}
+	if same("512M", "0", "0", DockerLimits{MemoryMB: 2048, SwapMB: 2048}) ||
+		same("512M", "512M", "0", DockerLimits{MemoryMB: 512, SwapMB: 512}) ||
+		same("0", "0", "1", DockerLimits{SwapMB: -1}) {
+		t.Fatal("different limits reported as equal")
+	}
+}

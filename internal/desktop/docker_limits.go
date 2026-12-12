@@ -31,12 +31,16 @@ type DockerLimitsView struct {
 	// Managed names the tool that recreates this container on deploy
 	// ("coolify" | "compose"), which resets limits set here.
 	Managed string `json:"managed,omitempty"`
+	// Coolify is set for Coolify's containers: whether the limits can also
+	// be stored there, so that a deploy keeps them.
+	Coolify *CoolifyLimits `json:"coolify,omitempty"`
 }
 
 // limitState adds what only the command builder needs.
 type limitState struct {
 	DockerLimitsView
 	hostMemBytes int64
+	labels       map[string]string
 	quota        bool  // CPU is limited by quota/period, not by NanoCpus
 	period       int64 // CPU period in microseconds
 }
@@ -70,9 +74,9 @@ func parseLimits(out string) (limitState, error) {
 	}
 	var st limitState
 	if len(parts) == 2 {
-		labels := map[string]string{}
-		_ = json.Unmarshal([]byte(parts[1]), &labels)
-		for k := range labels {
+		st.labels = map[string]string{}
+		_ = json.Unmarshal([]byte(parts[1]), &st.labels)
+		for k := range st.labels {
 			if strings.HasPrefix(k, "coolify.") {
 				st.Managed = "coolify"
 				break
@@ -231,17 +235,23 @@ func (a *App) DockerLimits(id, name string) (DockerLimitsView, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	st, err := a.readLimits(ctx, c, name)
+	if err == nil && st.Managed == "coolify" {
+		cl, _ := coolifyProbe(ctx, c, st.labels, name, st.Limits)
+		st.Coolify = &cl
+	}
 	return st.DockerLimitsView, err
 }
 
 // DockerSetLimits changes a container's limits in place (docker update): the
-// container keeps running. It returns the limits as Docker reports them after.
-func (a *App) DockerSetLimits(id, name string, want DockerLimits) (DockerLimitsView, error) {
+// container keeps running. With coolify set, the resulting limits are also
+// stored in Coolify so that its next deploy keeps them. It returns the limits
+// as Docker reports them after.
+func (a *App) DockerSetLimits(id, name string, want DockerLimits, coolify bool) (DockerLimitsView, error) {
 	c, err := a.client(id)
 	if err != nil {
 		return DockerLimitsView{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cur, err := a.readLimits(ctx, c, name)
 	if err != nil {
@@ -251,31 +261,50 @@ func (a *App) DockerSetLimits(id, name string, want DockerLimits) (DockerLimitsV
 	if err != nil {
 		return DockerLimitsView{}, err
 	}
-	if len(args) == 0 {
-		return cur.DockerLimitsView, nil
-	}
-	cmd := "docker update"
-	for _, s := range args {
-		cmd += " " + sshx.ShellQuote(s)
-	}
-	cmd += " " + sshx.ShellQuote(name)
-	r, err := c.Run(ctx, c.Sudo(cmd)+" 2>&1")
-
 	a.mu.Lock()
 	server := ""
 	if s := a.sess(id); s != nil {
 		server = s.server.Name
 	}
 	a.mu.Unlock()
-	if err != nil || r.Code != 0 {
-		detail := strings.TrimSpace(r.Stdout + r.Stderr)
-		if detail == "" && err != nil {
-			detail = err.Error()
-		}
-		_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "docker", Detail: "лимиты " + name + ": ошибка: " + detail})
-		return DockerLimitsView{}, &sshx.UserError{Msg: "Docker не принял новые лимиты.", Hint: "Прежние лимиты остались в силе.", Raw: detail}
+	note := func(detail string) {
+		_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "docker", Detail: "лимиты " + name + ": " + detail})
 	}
-	_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "docker", Detail: "лимиты " + name + ": " + said})
-	now, err := a.readLimits(ctx, c, name)
-	return now.DockerLimitsView, err
+
+	now := cur
+	if len(args) > 0 {
+		cmd := "docker update"
+		for _, s := range args {
+			cmd += " " + sshx.ShellQuote(s)
+		}
+		cmd += " " + sshx.ShellQuote(name)
+		r, err := c.Run(ctx, c.Sudo(cmd)+" 2>&1")
+		if err != nil || r.Code != 0 {
+			detail := strings.TrimSpace(r.Stdout + r.Stderr)
+			if detail == "" && err != nil {
+				detail = err.Error()
+			}
+			note("ошибка: " + detail)
+			return DockerLimitsView{}, &sshx.UserError{Msg: "Docker не принял новые лимиты.", Hint: "Прежние лимиты остались в силе.", Raw: detail}
+		}
+		note(said)
+		if now, err = a.readLimits(ctx, c, name); err != nil {
+			return DockerLimitsView{}, err
+		}
+	}
+	if now.Managed != "coolify" {
+		return now.DockerLimitsView, nil
+	}
+	cl, target := coolifyProbe(ctx, c, now.labels, name, now.Limits)
+	if coolify && cl.Can && !cl.Same {
+		if err := coolifyStore(ctx, c, target, now.Limits); err != nil {
+			note("в Coolify записать не удалось: " + err.Error())
+			return DockerLimitsView{}, &sshx.UserError{Msg: "Записать лимиты в Coolify не удалось.", Hint: "У самого контейнера они уже изменены, но после следующего деплоя вернутся прежние.", Raw: err.Error()}
+		}
+		cl.Memory, cl.Swap, cl.CPUs = coolifyValues(now.Limits)
+		cl.Same = true
+		note("записаны в Coolify: память " + cl.Memory + ", память с подкачкой " + cl.Swap + ", процессор " + cl.CPUs)
+	}
+	now.Coolify = &cl
+	return now.DockerLimitsView, nil
 }
