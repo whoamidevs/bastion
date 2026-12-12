@@ -76,6 +76,14 @@
   const off1 = EventsOn('playbook:event', (ev: any) => {
     if (ev.server_id !== server.ID) return;
     if (current && ev.playbook_id && ev.playbook_id !== current.id) return; // another playbook's run
+    // A finished step replaces its own "started" line instead of repeating it.
+    if (ev.kind === 'step_done') {
+      const i = events.findLastIndex((x) => x.kind === 'step_start' && x.step === ev.step);
+      if (i >= 0) {
+        events[i] = ev;
+        return;
+      }
+    }
     events.push(ev);
   });
   onDestroy(() => {

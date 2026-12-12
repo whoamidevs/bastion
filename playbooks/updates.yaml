@@ -28,6 +28,21 @@ requires: [root]
 vars:
   all: "no"        # yes — все обновления, no — только безопасность
   reboot: "no"     # yes — перезагрузить, если это требуется после обновления
+form:
+  - var: all
+    label: Что обновлять
+    required: true
+    options:
+      - { value: "no", label: "Только безопасность" }
+      - { value: "yes", label: "Все обновления" }
+    hint: «Только безопасность» ставит лишь исправления уязвимостей; обычные обновления программ останутся в списке ожидающих.
+  - var: reboot
+    label: Перезагрузка после обновления
+    required: true
+    options:
+      - { value: "no", label: "Не перезагружать" }
+      - { value: "yes", label: "Перезагрузить, если нужно" }
+    hint: Нужна только после обновления ядра; сервер уйдёт в перезагрузку через минуту после завершения.
 steps:
   - id: refresh
     name: Обновить индекс пакетов
@@ -38,16 +53,32 @@ steps:
       else echo 'no supported package manager' >&2; exit 1; fi
   - id: upgrade
     name: Установить обновления ({{if eq .vars.all "yes"}}все{{else}}только безопасность{{end}})
+    show: true
     apply: |
       export DEBIAN_FRONTEND=noninteractive
       if command -v apt-get >/dev/null; then
+        pending() { apt-get -s --with-new-pkgs upgrade 2>/dev/null | grep -c '^Inst '; }
+        before=$(pending)
         {{if eq .vars.all "yes"}}
-        apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
+        # --with-new-pkgs: иначе обновления ядра и пакеты с новыми зависимостями остаются «kept back».
+        apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade >/dev/null
         {{else}}
-        if command -v unattended-upgrade >/dev/null; then unattended-upgrade -v 2>&1 | tail -n 20;
-        else apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade; fi
+        if command -v unattended-upgrade >/dev/null; then unattended-upgrade >/dev/null 2>&1 || true;
+        else apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade >/dev/null; fi
         {{end}}
         apt-get -y -q autoremove >/dev/null 2>&1 || true
+        after=$(pending)
+        echo "Установлено обновлений: $((before - after)). Осталось ожидающих: $after."
+        {{if ne .vars.all "yes"}}
+        if [ "$after" -gt 0 ]; then
+          echo "Оставшиеся — обычные обновления, не связанные с безопасностью. Чтобы поставить и их, выберите «Все обновления»."
+        fi
+        {{else}}
+        if [ "$after" -gt 0 ]; then
+          echo "Эти пакеты система придерживает сама (зафиксированы или требуют удаления других пакетов):"
+          apt-get -s --with-new-pkgs upgrade 2>/dev/null | grep '^Inst ' | cut -d' ' -f2 | head -n 20
+        fi
+        {{end}}
       elif command -v dnf >/dev/null; then
         {{if eq .vars.all "yes"}}dnf -y -q upgrade{{else}}dnf -y -q upgrade --security{{end}}
       elif command -v apk >/dev/null; then

@@ -66,7 +66,7 @@
   {/if}
   <div class="btns">
     <button class="btn sm" class:primary={snap?.RebootRequired} onclick={() => (confirm = true)}><Power size={14} /> Перезагрузить</button>
-    <button class="btn sm" onclick={() => openPlaybook('updates')} title="Установить обновления пакетов: сначала покажет, что обновится"><PackageCheck size={14} /> Обновить пакеты{#if snap?.Updates?.Total} · {snap.Updates.Total}{/if}</button>
+    <button class="btn sm" onclick={() => openPlaybook('updates', { all: 'yes' })} title="Установить обновления пакетов: сначала покажет, что обновится"><PackageCheck size={14} /> Обновить пакеты{#if snap?.Updates?.Total} · {snap.Updates.Total}{/if}</button>
     <button class="btn sm" onclick={() => openSecurity('checks')}><ShieldCheck size={14} /> Проверить безопасность</button>
     <button class="btn sm" onclick={pdf} disabled={pdfBusy || !server.score} title={server.score ? 'Отчёт для заказчика или руководителя' : 'Сначала проверьте безопасность'}><FileDown size={14} /> PDF-отчёт</button>
   </div>

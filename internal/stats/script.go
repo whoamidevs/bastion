@@ -88,8 +88,11 @@ if has fail2ban-client; then
 fi
 
 sec updates
-if has apt; then
-  L=$(apt list --upgradable 2>/dev/null | grep -v '^Listing' 2>/dev/null)
+if has apt-get; then
+  # Count what an upgrade would really install: "apt list --upgradable" also
+  # lists phased and held packages that no upgrade touches, so the number
+  # would never reach zero.
+  L=$(apt-get -s -o Debug::NoLocking=1 --with-new-pkgs upgrade 2>/dev/null | grep '^Inst ' 2>/dev/null)
   T=$(printf '%s\n' "$L" | grep -c . 2>/dev/null)
   S=$(printf '%s\n' "$L" | grep -ci security 2>/dev/null)
   echo "${T:-0} ${S:-0}"

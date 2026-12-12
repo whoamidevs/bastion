@@ -550,7 +550,7 @@ func (e *Engine) Apply(ctx context.Context, p *Playbook, vars map[string]string)
 		if !cond {
 			sr.Status, sr.Reason = StatusSkipped, "условие не выполнено"
 			run.Steps = append(run.Steps, sr)
-			e.emit(Event{Kind: "step_skip", Step: s.ID, Status: StatusSkipped, Text: sr.Reason})
+			e.emit(Event{Kind: "step_skip", Step: s.ID, Status: StatusSkipped, Text: s.Name + " — " + sr.Reason})
 			continue
 		}
 		if s.Check != "" {
@@ -561,7 +561,7 @@ func (e *Engine) Apply(ctx context.Context, p *Playbook, vars map[string]string)
 			if r, err := e.run(ctx, chk); err == nil && r.Code == 0 {
 				sr.Status, sr.Reason = StatusSkipped, "уже выполнено"
 				run.Steps = append(run.Steps, sr)
-				e.emit(Event{Kind: "step_skip", Step: s.ID, Status: StatusSkipped, Text: sr.Reason})
+				e.emit(Event{Kind: "step_skip", Step: s.ID, Status: StatusSkipped, Text: s.Name + " — " + sr.Reason})
 				continue
 			}
 		}
