@@ -66,3 +66,17 @@ func TestCoolifyScriptAndLog(t *testing.T) {
 		t.Fatalf("deploy log: %+v", l)
 	}
 }
+
+func TestCoolifyMintedToken(t *testing.T) {
+	out := "Psy Shell noise\nBASTION_TOKEN=12|AbCdEf0123456789AbCdEf0123456789AbCdEf01deadbeef\n"
+	m := coolifyMinted.FindStringSubmatch(out)
+	if m == nil || m[1] != "12|AbCdEf0123456789AbCdEf0123456789AbCdEf01deadbeef" || !coolifyTokenRe.MatchString(m[1]) {
+		t.Fatalf("token not found: %v", m)
+	}
+	if masked := maskCoolifyToken(out); strings.Contains(masked, "AbCdEf") {
+		t.Fatalf("token leaked: %q", masked)
+	}
+	if coolifyMinted.MatchString("Error: Attempt to read property \"id\" on null") {
+		t.Fatal("an error was taken for a token")
+	}
+}

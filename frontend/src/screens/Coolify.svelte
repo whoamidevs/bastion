@@ -53,6 +53,21 @@
       savingToken = false;
     }
   }
+  let minting = $state(false);
+  async function createToken() {
+    minting = true;
+    try {
+      await api.CoolifyCreateToken(server.ID);
+      token = '';
+      changeToken = false;
+      toast('ok', `Токен создан и сохранён ${keychainIn}.`);
+      await load();
+    } catch (e) {
+      toast('error', errText(e), 12000);
+    } finally {
+      minting = false;
+    }
+  }
   async function forgetToken() {
     try {
       await api.CoolifyForgetToken(server.ID);
@@ -173,21 +188,28 @@
   <div class="card setup fade-in">
     <h3><KeyRound size={15} /> Доступ к Coolify</h3>
     {#if view.problem === 'token'}
-      <p class="bad">Coolify не принял сохранённый токен: он отозван или введён с ошибкой. Создайте новый и вставьте его ниже.</p>
+      <p class="bad">Coolify не принял сохранённый токен: он отозван или введён с ошибкой. Создайте новый.</p>
     {:else}
-      <p>Чтобы управлять приложениями отсюда, Bastion нужен токен — ключ доступа, который вы создаёте в самом Coolify.</p>
+      <p>Чтобы управлять приложениями отсюда, Bastion нужен токен — ключ доступа к Coolify.</p>
     {/if}
-    <ol class="muted">
-      <li>Откройте панель Coolify в браузере.</li>
-      <li>В меню слева выберите «Keys &amp; Tokens», затем «API tokens».</li>
-      <li>Если там написано, что API выключен, включите «API Access» в настройках Coolify.</li>
-      <li>Создайте токен с правами <span class="mono">read</span>, <span class="mono">write</span> и <span class="mono">deploy</span> и скопируйте его: Coolify показывает токен один раз.</li>
-    </ol>
     <div class="row tokenrow">
-      <input class="mono" type="password" placeholder="токен Coolify" autocomplete="off" bind:value={token} onkeydown={(e) => e.key === 'Enter' && token.trim() && saveToken()} />
-      <button class="btn primary" onclick={saveToken} disabled={!token.trim() || savingToken}>{savingToken ? 'Проверяю…' : 'Сохранить'}</button>
-      {#if changeToken}<button class="btn" onclick={() => ((changeToken = false), (token = ''))}>Отмена</button>{/if}
+      <button class="btn primary" onclick={createToken} disabled={minting || savingToken}><KeyRound size={14} /> {minting ? 'Создаю токен…' : 'Создать токен автоматически'}</button>
+      {#if changeToken}<button class="btn" onclick={() => ((changeToken = false), (token = ''))} disabled={minting}>Отмена</button>{/if}
     </div>
+    <p class="muted small">Bastion через ваше SSH-соединение попросит сам Coolify выпустить токен с именем «Bastion» для его первого администратора, с правами на чтение, запись и деплой, и включит в Coolify доступ по API, если он выключен. Токен сразу попадёт в хранилище, копировать ничего не нужно. Отозвать его можно в панели Coolify, в разделе «Keys &amp; Tokens».</p>
+    <details>
+      <summary class="muted small">Или создать токен самому и вставить</summary>
+      <ol class="muted">
+        <li>Откройте панель Coolify в браузере.</li>
+        <li>В меню слева выберите «Keys &amp; Tokens», затем «API tokens».</li>
+        <li>Если там написано, что API выключен, включите «API Access» в настройках Coolify.</li>
+        <li>Создайте токен с правами <span class="mono">read</span>, <span class="mono">write</span> и <span class="mono">deploy</span> и скопируйте его: Coolify показывает токен один раз.</li>
+      </ol>
+      <div class="row tokenrow">
+        <input class="mono" type="password" placeholder="токен Coolify" autocomplete="off" bind:value={token} onkeydown={(e) => e.key === 'Enter' && token.trim() && saveToken()} />
+        <button class="btn" onclick={saveToken} disabled={!token.trim() || savingToken || minting}>{savingToken ? 'Проверяю…' : 'Сохранить'}</button>
+      </div>
+    </details>
     <p class="muted small">Токен хранится {keychainIn}, на сервер и в файлы Bastion он не записывается. Запросы к Coolify идут с самого сервера через ваше SSH-соединение, поэтому панель не обязана быть доступна из интернета.</p>
     {#if view.has_token}<button class="btn sm ghost" onclick={forgetToken}>удалить сохранённый токен {keychainFrom}</button>{/if}
   </div>
@@ -331,6 +353,15 @@
   }
   .setup ol {
     padding-left: 20px;
+  }
+  details {
+    width: 100%;
+  }
+  summary {
+    cursor: pointer;
+  }
+  details ol {
+    margin: 8px 0 10px;
   }
   .tokenrow {
     width: 100%;

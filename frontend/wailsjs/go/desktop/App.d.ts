@@ -38,6 +38,8 @@ export function Coolify(arg1:string):Promise<desktop.CoolifyView>;
 
 export function CoolifyAction(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
 
+export function CoolifyCreateToken(arg1:string):Promise<void>;
+
 export function CoolifyDeployLog(arg1:string,arg2:string):Promise<desktop.CoolifyDeployLog>;
 
 export function CoolifyForgetToken(arg1:string):Promise<void>;

@@ -542,3 +542,67 @@ func (a *App) CoolifyDeployLog(id, uuid string) (CoolifyDeployLog, error) {
 	}
 	return parseCoolifyDeployLog(ans.body), nil
 }
+
+// coolifyMintScript asks Coolify itself (its own PHP console inside the
+// coolify container) to issue an API token for the first administrator, the
+// same way the "Keys & Tokens" page does, and switches the API on. The token
+// is printed once on standard output and goes straight to the keychain.
+const coolifyMintScript = `export LC_ALL=C
+PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin:/usr/local/bin"
+docker inspect --type container coolify >/dev/null 2>&1 || { echo 'BASTION_NO_COOLIFY'; exit 0; }
+code=$(cat <<'BASTION_PHP'
+$u = \App\Models\User::orderBy("id")->first();
+$team = $u->teams()->orderBy("id")->first();
+session(["currentTeam" => $team]);
+try { $s = \App\Models\InstanceSettings::query()->first(); if ($s && ! $s->is_api_enabled) { $s->is_api_enabled = true; $s->save(); } } catch (\Throwable $e) { echo "BASTION_API_NOTE=" . $e->getMessage() . PHP_EOL; }
+$t = $u->createToken("Bastion", ["read", "write", "deploy"]);
+echo "BASTION_TOKEN=" . $t->plainTextToken . PHP_EOL;
+BASTION_PHP
+)
+docker exec coolify php artisan tinker --execute="$code" 2>&1
+`
+
+var coolifyMinted = regexp.MustCompile(`(?m)^BASTION_TOKEN=(\S+)\s*$`)
+
+// maskCoolifyToken keeps a freshly made token out of error texts and logs.
+func maskCoolifyToken(s string) string {
+	return coolifyMinted.ReplaceAllString(s, "BASTION_TOKEN=••••••")
+}
+
+// CoolifyCreateToken makes an API token on the server and remembers it in the
+// keychain; nobody has to copy it by hand. It also turns on Coolify's API.
+func (a *App) CoolifyCreateToken(id string) error {
+	c, err := a.client(id)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	r, err := c.RunInput(ctx, c.Sudo("sh -s"), []byte(coolifyMintScript))
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	server := ""
+	if s := a.sess(id); s != nil {
+		server = s.server.Name
+	}
+	a.mu.Unlock()
+	if strings.Contains(r.Stdout, "BASTION_NO_COOLIFY") {
+		return errors.New("контейнер coolify на сервере не найден")
+	}
+	m := coolifyMinted.FindStringSubmatch(r.Stdout)
+	if m == nil || !coolifyTokenRe.MatchString(m[1]) {
+		out := strings.TrimSpace(maskCoolifyToken(r.Stdout + r.Stderr))
+		if len(out) > 1500 {
+			out = out[len(out)-1500:]
+		}
+		_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "coolify", Detail: "создание токена: ошибка"})
+		return &sshx.UserError{Msg: "Coolify не создал токен.", Hint: "Создайте его вручную в панели Coolify и вставьте в поле ниже.", Raw: out}
+	}
+	if err := vault.Set(secretKey(id, coolifyTokenPrompt), m[1]); err != nil {
+		return &sshx.UserError{Msg: "Токен создан, но сохранить его " + vault.In() + " не удалось.", Hint: "Удалите токен «Bastion» в панели Coolify и попробуйте снова.", Raw: err.Error(), Err: err}
+	}
+	_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "coolify", Detail: "создан токен «Bastion» (чтение, запись, деплой), доступ по API включён"})
+	return nil
+}
