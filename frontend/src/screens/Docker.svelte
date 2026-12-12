@@ -71,6 +71,26 @@
     return s === 'running' ? 'работает' : s === 'paused' ? 'на паузе' : s === 'exited' ? 'остановлен' : s === 'created' ? 'создан' : s === 'restarting' ? 'перезапуск' : s;
   }
 
+  // "25.59MiB / 7.751GiB" -> used "25.6 MiB", limit "7.75 GiB".
+  function size(v: string) {
+    const m = v.trim().match(/^([\d.]+)\s*([A-Za-z]+)$/);
+    if (!m) return v.trim();
+    const n = parseFloat(m[1]);
+    const digits = n >= 100 ? 0 : n >= 10 ? 1 : 2;
+    return `${parseFloat(n.toFixed(digits))} ${m[2]}`;
+  }
+  function memParts(mem: string) {
+    const [used, limit] = mem.split('/');
+    return { used: size(used ?? ''), limit: limit ? size(limit) : '' };
+  }
+  function pct(v?: string) {
+    const n = parseFloat(v ?? '');
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
+  }
+  function loadClass(p: number) {
+    return p >= 90 ? 'hot' : p >= 70 ? 'warm' : '';
+  }
+
   $effect(() => {
     if (server.state === 'online' && loadedFor !== server.ID) void load();
     if (server.state !== 'online') {
@@ -123,18 +143,28 @@
     {#if view.containers.length === 0}
       <p class="muted">Контейнеров пока нет. Запустить первый можно в «Терминале», например: <span class="mono">docker run -d --name web -p 80:80 nginx</span></p>
     {:else}
+      <div class="table-wrap">
       <table class="table compact wide">
-        <thead><tr><th>Имя</th><th>Состояние</th><th>Образ</th><th>Порты</th><th>CPU</th><th>Память</th><th></th></tr></thead>
+        <thead><tr><th>Имя</th><th>Состояние</th><th>Образ</th><th>Порты</th><th class="num">CPU</th><th>Память</th><th></th></tr></thead>
         <tbody>
           {#each view.containers as c (c.id)}
             <tr class:dimrow={c.state !== 'running'}>
-              <td><b>{c.name}</b><div class="muted small">{c.status}</div></td>
-              <td><span class="pill {stateClass(c.state)}">{stateLabel(c.state)}</span></td>
-              <td class="mono muted">{c.image}</td>
-              <td class="mono small">{c.ports || '—'}</td>
-              <td class="mono">{c.cpu || '—'}</td>
-              <td class="mono small">{c.mem || '—'}</td>
-              <td class="actions">
+              <td class="name"><b>{c.name}</b><div class="muted small">{c.status}</div></td>
+              <td class="nowrap"><span class="pill {stateClass(c.state)}">{stateLabel(c.state)}</span></td>
+              <td class="mono muted image">{c.image}</td>
+              <td class="mono small ports">{c.ports || '—'}</td>
+              <td class="mono num nowrap">{c.cpu || '—'}</td>
+              <td class="mem nowrap">
+                {#if c.mem}
+                  {@const m = memParts(c.mem)}
+                  {@const p = pct(c.mem_pct)}
+                  <div class="memline"><b class="mono">{m.used}</b>{#if m.limit}<span class="muted small">из {m.limit}</span>{/if}</div>
+                  <div class="bar" title={c.mem_pct ? `${c.mem_pct} от лимита` : ''}><i class={loadClass(p)} style="width:{Math.max(p, 2)}%"></i></div>
+                {:else}
+                  <span class="muted">—</span>
+                {/if}
+              </td>
+              <td class="actions"><div class="acts">
                 {#if c.state === 'running'}
                   <button class="btn sm ghost icon" title="Остановить" onclick={() => run('stop', c.name)} disabled={!!acting}><Square size={13} /></button>
                   <button class="btn sm ghost icon" title="Перезапустить" onclick={() => run('restart', c.name)} disabled={!!acting}><RotateCw size={13} class={acting === `restart:${c.name}` ? 'spin' : ''} /></button>
@@ -146,7 +176,7 @@
                 {/if}
                 <button class="btn sm ghost icon" class:active={logsFor === c.name} title="Логи" onclick={() => showLogs(c.name)}><ScrollText size={13} /></button>
                 <button class="btn sm ghost icon danger" title="Удалить контейнер" onclick={() => ask('remove', c.name, `Удалить контейнер «${c.name}»? ${c.state === 'running' ? 'Он работает и будет остановлен. ' : ''}Данные внутри контейнера пропадут, тома и образ останутся.`)} disabled={!!acting}><Trash2 size={13} /></button>
-              </td>
+              </div></td>
             </tr>
             {#if confirm && confirm.target === c.name && confirm.action === 'remove'}
               <tr><td colspan="7"><div class="confirm"><span>{confirm.text}</span><button class="btn sm" onclick={() => (confirm = null)}>Отмена</button><button class="btn sm danger" onclick={() => run('remove', c.name)}>Удалить</button></div></td></tr>
@@ -162,6 +192,7 @@
           {/each}
         </tbody>
       </table>
+      </div>
     {/if}
     {#if confirm?.action === 'prune-containers'}
       <div class="confirm"><span>{confirm.text}</span><button class="btn sm" onclick={() => (confirm = null)}>Отмена</button><button class="btn sm danger" onclick={() => run('prune-containers')}>Удалить</button></div>
@@ -227,14 +258,78 @@
     margin: 0;
   }
   .wide {
-    min-width: 760px;
+    min-width: 780px;
+  }
+  .wide td {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    vertical-align: middle;
+  }
+  .wide tbody tr:hover td {
+    background: var(--bg-2);
+  }
+  /* The shared .table lets every cell break anywhere, which squeezed the
+     narrow columns into one-character lines. Only long names/images/ports
+     may wrap here; numbers and buttons keep their width. */
+  .nowrap {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .name {
+    min-width: 170px;
+  }
+  .image {
+    min-width: 150px;
+  }
+  .ports {
+    min-width: 90px;
+    max-width: 240px;
+  }
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .mem {
+    min-width: 120px;
+  }
+  .memline {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .bar {
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 999px;
+    background: var(--bg-3);
+    overflow: hidden;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+  .bar i.warm {
+    background: var(--amber);
+  }
+  .bar i.hot {
+    background: var(--rose);
   }
   .dimrow td {
     opacity: 0.75;
   }
   .actions {
+    width: 1%;
     white-space: nowrap;
+    overflow-wrap: normal;
     text-align: right;
+  }
+  .acts {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
   }
   .actions .btn.active {
     color: var(--accent);
