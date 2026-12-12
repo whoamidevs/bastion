@@ -170,6 +170,8 @@ export function SaveServer(arg1:inventory.Server):Promise<inventory.Server>;
 
 export function SaveSettings(arg1:config.Settings):Promise<void>;
 
+export function SaveTerminalText(arg1:string,arg2:string):Promise<string>;
+
 export function Scheduled(arg1:string):Promise<desktop.ScheduledView>;
 
 export function ScoreHistory(arg1:string):Promise<Array<desktop.ScorePoint>>;

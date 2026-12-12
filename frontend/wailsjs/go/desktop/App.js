@@ -326,6 +326,10 @@ export function SaveSettings(arg1) {
   return window['go']['desktop']['App']['SaveSettings'](arg1);
 }
 
+export function SaveTerminalText(arg1, arg2) {
+  return window['go']['desktop']['App']['SaveTerminalText'](arg1, arg2);
+}
+
 export function Scheduled(arg1) {
   return window['go']['desktop']['App']['Scheduled'](arg1);
 }

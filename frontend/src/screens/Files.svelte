@@ -3,7 +3,8 @@
   import type { desktop } from '../../wailsjs/go/models';
   import { EventsOn, OnFileDrop, OnFileDropOff } from '../../wailsjs/runtime/runtime';
   import { api } from '../lib/events';
-  import { toast, errText } from '../lib/state.svelte';
+  import { app, toast, errText } from '../lib/state.svelte';
+  import { newTab, shq } from '../lib/terminals.svelte';
   import { bytes, time } from '../lib/format';
   import Waiting from '../components/Waiting.svelte';
   import Modal from '../components/Modal.svelte';
@@ -11,7 +12,7 @@
   import {
     Folder, FolderOpen, File as FileIcon, FileArchive, Link2, ArrowUp, RefreshCw, FolderPlus, FilePlus, Upload, Download, Trash2, Pencil, Save,
     Eye, EyeOff, Home, X, Search, Copy, Scissors, ClipboardPaste, Lock, Package, PackageOpen, Star, MoreHorizontal, ArrowDownUp, CheckCircle2,
-    AlertTriangle, RotateCcw, Sigma, ClipboardCopy, FolderUp,
+    AlertTriangle, RotateCcw, Sigma, ClipboardCopy, FolderUp, SquareTerminal,
   } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
@@ -557,6 +558,12 @@
       closeViewer();
     }
   });
+
+  // A new terminal tab that starts in the given folder.
+  function termIn(dir: string) {
+    newTab(server.ID, { command: `cd -- ${shq(dir)}` });
+    app.tab = 'terminal';
+  }
 </script>
 
 <svelte:window onkeydown={onKey} onmousedown={(e) => { if (menu && !(e.target as HTMLElement).closest('.menu')) menu = null; }} />
@@ -805,6 +812,7 @@
         <button onclick={() => act(() => askArchive(t))}><Package size={13} /> Сжать в архив .tar.gz</button>
         {#if !e.is_dir && t.length === 1 && isArchive(e.name)}<button onclick={() => act(() => extract(e))}><PackageOpen size={13} /> Распаковать рядом</button>{/if}
         <button onclick={() => act(() => copyPath(e.path))}><ClipboardCopy size={13} /> Скопировать путь</button>
+        {#if e.is_dir && t.length === 1}<button onclick={() => act(() => termIn(e.path))}><SquareTerminal size={13} /> Открыть терминал в этой папке</button>{/if}
         <hr />
         <button class="danger" onclick={() => act(() => (confirmDel = t))}><Trash2 size={13} /> Удалить… <kbd>Del</kbd></button>
       {:else}
@@ -814,6 +822,7 @@
         <button onclick={() => act(() => upload([]))}><Upload size={13} /> Загрузить файлы</button>
         {#if clip}<button onclick={() => act(paste)}><ClipboardPaste size={13} /> Вставить сюда <kbd>{mod}V</kbd></button>{/if}
         <button onclick={() => act(() => listing && copyPath(listing.path))}><ClipboardCopy size={13} /> Скопировать путь</button>
+        <button onclick={() => act(() => listing && termIn(listing.path))}><SquareTerminal size={13} /> Открыть терминал здесь</button>
         <button onclick={() => act(reload)}><RefreshCw size={13} /> Обновить</button>
       {/if}
     </div>

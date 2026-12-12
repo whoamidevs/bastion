@@ -3,7 +3,8 @@
   import { api } from '../lib/events';
   import { app, toast, errText } from '../lib/state.svelte';
   import Waiting from '../components/Waiting.svelte';
-  import { RefreshCw, Play, Square, RotateCw, Pause, Trash2, ScrollText, Container, Box, Eraser, SlidersHorizontal } from 'lucide-svelte';
+  import { newTab } from '../lib/terminals.svelte';
+  import { RefreshCw, Play, Square, RotateCw, Pause, Trash2, ScrollText, Container, Box, Eraser, SlidersHorizontal, SquareTerminal } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
 
@@ -215,6 +216,19 @@
     }, 15000);
     return () => clearInterval(t);
   });
+
+  // Opens a terminal tab that drops straight into the container: bash where
+  // the image has it, plain sh otherwise. Docker needs root, like the rest of
+  // this screen.
+  function shellIn(name: string) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)) {
+      toast('error', 'У контейнера необычное имя: откройте терминал и подключитесь к нему вручную.');
+      return;
+    }
+    const cmd = `docker exec -it ${name} sh -c 'command -v bash >/dev/null 2>&1 && exec bash || exec sh'`;
+    newTab(server.ID, { title: name, command: (server.User === 'root' ? '' : 'sudo ') + cmd });
+    app.tab = 'terminal';
+  }
 </script>
 
 {#if server.state !== 'online'}
@@ -283,6 +297,7 @@
                 {:else}
                   <button class="btn sm ghost icon" title="Запустить" onclick={() => run('start', c.name)} disabled={!!acting}><Play size={13} /></button>
                 {/if}
+                {#if c.state === 'running'}<button class="btn sm ghost icon" title="Терминал внутри контейнера" onclick={() => shellIn(c.name)}><SquareTerminal size={13} /></button>{/if}
                 <button class="btn sm ghost icon" class:active={limFor === c.name} title="Лимиты: память, процессор" onclick={() => openLimits(c.name)}><SlidersHorizontal size={13} /></button>
                 <button class="btn sm ghost icon" class:active={logsFor === c.name} title="Логи" onclick={() => showLogs(c.name)}><ScrollText size={13} /></button>
                 <button class="btn sm ghost icon danger" title="Удалить контейнер" onclick={() => ask('remove', c.name, `Удалить контейнер «${c.name}»? ${c.state === 'running' ? 'Он работает и будет остановлен. ' : ''}Данные внутри контейнера пропадут, тома и образ останутся.`)} disabled={!!acting}><Trash2 size={13} /></button>

@@ -4,9 +4,13 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"bastion/internal/sshx"
 )
@@ -116,4 +120,30 @@ func (a *App) CloseShell(id string) {
 	}
 }
 
-var _ = sshx.ShellQuote
+// maxTerminalText caps what SaveTerminalText writes: the scrollback is a few
+// megabytes at most, anything larger is not a terminal's output.
+const maxTerminalText = 32 << 20
+
+// SaveTerminalText asks where to save and writes what a terminal tab has
+// printed. It returns the chosen path, or "" when the user cancelled.
+func (a *App) SaveTerminalText(serverID, text string) (string, error) {
+	if len(text) > maxTerminalText {
+		return "", &sshx.UserError{Msg: "Вывод слишком большой, чтобы сохранить его целиком.", Hint: "Очистите терминал или скопируйте нужную часть."}
+	}
+	name := "server"
+	a.mu.Lock()
+	if s := a.sess(serverID); s != nil {
+		name = s.server.Name
+	}
+	a.mu.Unlock()
+	def := fmt.Sprintf("%s-terminal-%s.txt", safeName(name), time.Now().Format("20060102-1504"))
+	local, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Сохранить вывод терминала", DefaultFilename: def})
+	if err != nil || local == "" {
+		return "", err
+	}
+	// The output may hold secrets typed or printed in the session.
+	if err := os.WriteFile(local, []byte(text), 0o600); err != nil {
+		return "", &sshx.UserError{Msg: "Не удалось записать файл.", Raw: err.Error(), Err: err}
+	}
+	return local, nil
+}
