@@ -1,0 +1,72 @@
+name: Windows
+
+# Собирает установщик и проверяет его на настоящей Windows: ставит, открывает
+# приложение, обновляет поверх открытого и удаляет.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/windows-*']
+    paths-ignore: ['**.md', 'docs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Tools
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          "${env:ProgramFiles(x86)}\NSIS" >> $env:GITHUB_PATH
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $v = (Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion
+          wails build -clean -platform windows/amd64,windows/arm64 -nsis -installscope user -ldflags "-X main.Version=$v"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem build/bin
+          if (-not (Test-Path "build/bin/Bastion-Setup-$v.exe")) { throw 'no installer was made' }
+
+      # The other packages' tests run commands through /bin/sh.
+      - name: Go tests
+        shell: pwsh
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test ./internal/config ./internal/inventory ./internal/transport ./internal/stats ./internal/report ./internal/security
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test ./internal/desktop -run 'LocalName|EmitWriter'
+
+      - name: Install, run, update, uninstall
+        shell: pwsh
+        run: ./build/windows/test/smoke.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/bin/shots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bastion-Setup
+          path: build/bin/Bastion-Setup-*.exe

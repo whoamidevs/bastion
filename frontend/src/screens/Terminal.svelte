@@ -3,7 +3,7 @@
   import { api } from '../lib/events';
   import { app, toast, errText } from '../lib/state.svelte';
   import { mod, isMac } from '../lib/platform';
-  import { terms, tabsOf, newTab, attach, refit, restart, closeTab, prune, rename, focus, send, textOf, copy, paste, clear, setFont, applyLook, find, endFind, saveSnippets, type Snippet } from '../lib/terminals.svelte';
+  import { terms, tabsOf, newTab, attach, detach, refit, restart, closeTab, prune, rename, focus, send, textOf, copy, paste, clear, setFont, applyLook, find, endFind, saveSnippets, type Snippet } from '../lib/terminals.svelte';
   import Waiting from '../components/Waiting.svelte';
   import { Plus, X, Search, Copy, ClipboardPaste, Eraser, AArrowDown, AArrowUp, Download, ListChecks, Play, CornerDownLeft, Trash2, ChevronUp, ChevronDown, CaseSensitive, RotateCcw } from 'lucide-svelte';
   import { onMount, tick, untrack } from 'svelte';
@@ -51,8 +51,11 @@
   $effect(() => {
     const key = activeKey;
     const el = host;
-    if (el && key) untrack(() => attach(key, el));
+    if (el && key) untrack(() => void attach(key, el));
     else el?.replaceChildren();
+    return () => {
+      if (key) untrack(() => detach(key));
+    };
   });
   $effect(() => {
     void app.theme;
@@ -62,9 +65,17 @@
   $effect(() => {
     const el = host;
     if (!el) return;
-    const ro = new ResizeObserver(() => activeKey && refit(activeKey));
+    let frame = 0;
+    // At most one fit per drawn frame while the window edge is dragged.
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => activeKey && refit(activeKey));
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
   });
   // The search bar changes the terminal's height.
   $effect(() => {

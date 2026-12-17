@@ -496,7 +496,7 @@ func (a *App) UploadFile(id, remoteDir, local string) (string, error) {
 	return remote, nil
 }
 
-// copyWithProgress streams src → dst and emits "sftp:progress" roughly every 256 KB.
+// copyWithProgress streams src → dst and emits "sftp:progress" about ten times a second.
 func (a *App) copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader, ev *TransferEvent) error {
 	if err := a.copyChunks(ctx, dst, src, ev); err != nil {
 		return err
@@ -506,10 +506,14 @@ func (a *App) copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader
 	return nil
 }
 
+// progressEvery keeps a fast transfer from flooding the window with updates:
+// on Windows each one waits for the thread that also draws the window.
+const progressEvery = 100 * time.Millisecond
+
 // copyChunks is copyWithProgress without the final "finished" event, for batches.
 func (a *App) copyChunks(ctx context.Context, dst io.Writer, src io.Reader, ev *TransferEvent) error {
 	buf := make([]byte, 64*1024)
-	var sinceEmit int64
+	var emitted time.Time
 	a.emit("sftp:progress", *ev)
 	for {
 		if ctx.Err() != nil {
@@ -525,9 +529,8 @@ func (a *App) copyChunks(ctx context.Context, dst io.Writer, src io.Reader, ev *
 				return werr
 			}
 			ev.Done += int64(n)
-			sinceEmit += int64(n)
-			if sinceEmit >= 256*1024 {
-				sinceEmit = 0
+			if now := time.Now(); now.Sub(emitted) >= progressEvery {
+				emitted = now
 				a.emit("sftp:progress", *ev)
 			}
 		}

@@ -25,7 +25,7 @@
           {#each snap.CPU?.PerCore ?? [] as c, i}
             <div class="core">
               <span class="muted mono">{i}</span>
-              <div class="track"><div class="bar" style="width:{Math.min(100, c)}%"></div></div>
+              <div class="track"><div class="bar" style="transform:translateX({Math.min(100, c) - 100}%)"></div></div>
               <span class="mono">{c.toFixed(0)}%</span>
             </div>
           {/each}
@@ -144,7 +144,7 @@
     height: 100%;
     background: var(--accent);
     border-radius: 999px;
-    transition: width 0.6s var(--ease);
+    transition: transform 0.6s var(--ease);
   }
   .memline {
     display: flex;
@@ -152,6 +152,7 @@
     border-radius: 999px;
     overflow: hidden;
     background: var(--bg-3);
+    contain: strict; /* its segments change width: keep that layout inside */
   }
   .memline span {
     display: block;

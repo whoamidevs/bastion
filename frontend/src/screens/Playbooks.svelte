@@ -402,7 +402,7 @@
               <b>Сторожевой таймер: откат через {Math.floor(deadlineLeft / 60)}:{String(deadlineLeft % 60).padStart(2, '0')}</b>
               <span class="muted small">{run.watchdog}</span>
             </div>
-            <div class="track"><div class="bar" style="width:{(1 - deadlineLeft / watchdogTotal) * 100}%"></div></div>
+            <div class="track"><div class="bar" style="transform:translateX({(-deadlineLeft / watchdogTotal) * 100}%)"></div></div>
             <p>Bastion откроет <b>новую</b> SSH-сессию тем же маршрутом. Если она работает, таймер снимается и изменения закрепляются. Если нет, сервер сам откатит конфиги по таймеру.</p>
             <div class="row">
               <button class="btn primary" onclick={doConfirm}><CheckCircle2 size={14} /> Доступ есть — закрепить изменения</button>
@@ -699,6 +699,6 @@
   .watchdog .bar {
     height: 100%;
     background: var(--rose);
-    transition: width 1s linear;
+    transition: transform 1s linear;
   }
 </style>

@@ -149,7 +149,7 @@
 
 {#if app.palette}
   <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
-    <div class="pal fade-in" role="dialog" aria-label="Команды">
+    <div class="pal pop-in" role="dialog" aria-label="Команды">
       <div class="in">
         <Search size={16} />
         <input bind:this={input} bind:value={q} onkeydown={nav} placeholder={server ? `Команда, вкладка, плейбук или путь к файлу на ${server.Name}…` : 'Сервер или команда…'} spellcheck="false" autocomplete="off" />
@@ -175,6 +175,7 @@
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.35);
+    animation: backdrop-in 0.14s ease-out;
     z-index: 200;
     display: flex;
     justify-content: center;

@@ -1,0 +1,62 @@
+# Installs the built Bastion, drives its window over the DevTools protocol,
+# updates it while it is open, and uninstalls it. Run by CI on Windows.
+$ErrorActionPreference = 'Stop'
+$root = Resolve-Path "$PSScriptRoot/../../.."
+$setup = (Get-ChildItem "$root/build/bin/Bastion-Setup-*.exe" | Select-Object -First 1).FullName
+$dir = "$env:LOCALAPPDATA\Programs\Bastion"
+$exe = "$dir\Bastion.exe"
+$lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Bastion.lnk"
+$desk = [Environment]::GetFolderPath('Desktop') + '\Bastion.lnk'
+$reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\BastionBastion'
+$shots = "$root/build/bin/shots"
+New-Item -ItemType Directory -Force $shots | Out-Null
+
+function Check($ok, $what) { if ($ok) { "ok   $what" } else { throw "FAIL $what" } }
+function Setup($file, $arg) {
+  $p = Start-Process $file -ArgumentList $arg -PassThru
+  if (-not $p.WaitForExit(180000)) { throw "$file hangs" }
+  return $p.ExitCode
+}
+
+Check ((Setup $setup '/S') -eq 0) 'silent install'
+Check (Test-Path $exe) 'program file'
+Check (Test-Path $lnk) 'Start menu shortcut'
+Check (Test-Path $desk) 'desktop shortcut'
+Check (Test-Path $reg) 'listed in installed apps'
+"     version $((Get-ItemProperty $reg).DisplayVersion), size $([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB"
+
+# A server that is never connected to, so that its screens can be opened.
+New-Item -ItemType Directory -Force "$env:APPDATA\Bastion" | Out-Null
+@'
+version: 1
+servers:
+  - id: demo
+    name: Demo
+    host: 192.0.2.10
+    port: 22
+    user: root
+    route: direct
+'@ | Set-Content -Encoding utf8 "$env:APPDATA\Bastion\inventory.yaml"
+
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+$app = Start-Process $exe -PassThru
+node "$root/build/windows/test/drive.mjs" $shots
+if ($LASTEXITCODE) { throw 'FAIL the window does not work' }
+
+$second = Start-Process $exe -PassThru
+Check ($second.WaitForExit(15000)) 'a second start hands over to the open window'
+$app.Refresh()
+Check (-not $app.HasExited) 'the first window stays'
+Check (Test-Path "$env:LOCALAPPDATA\Bastion\WebView2") 'WebView2 data is in the local profile'
+
+Check ((Setup $setup '/S') -eq 0) 'update while the app is open'
+Check ($app.WaitForExit(5000)) 'the open app was closed'
+Check (Test-Path $exe) 'program file after the update'
+
+# _?= keeps the uninstaller in place, so that its exit can be waited for.
+Check ((Setup "$dir\uninstall.exe" "/S _?=$dir") -eq 0) 'uninstall'
+Check (-not (Test-Path $exe)) 'program file removed'
+Check (-not (Test-Path $lnk)) 'Start menu shortcut removed'
+Check (-not (Test-Path $desk)) 'desktop shortcut removed'
+Check (-not (Test-Path $reg)) 'gone from installed apps'
+Check (Test-Path "$env:APPDATA\Bastion\inventory.yaml") 'server list kept'

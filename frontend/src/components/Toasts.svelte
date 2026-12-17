@@ -1,10 +1,14 @@
 <script lang="ts">
   import { app } from '../lib/state.svelte';
+  import { flip } from 'svelte/animate';
+  import { fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { motion } from '../lib/platform';
 </script>
 
 <div class="toasts">
   {#each app.toasts as t (t.id)}
-    <div class="toast {t.kind} fade-in">
+    <div class="toast {t.kind}" in:fly={{ x: 24, duration: motion(220), easing: cubicOut }} out:fly={{ x: 24, duration: motion(160) }} animate:flip={{ duration: motion(200) }}>
       <span class="dot"></span>
       <span class="text selectable">{t.text}</span>
       <button class="btn ghost icon sm" onclick={() => (app.toasts = app.toasts.filter((x) => x.id !== t.id))}>✕</button>

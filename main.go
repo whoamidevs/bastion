@@ -2,14 +2,18 @@
 package main
 
 import (
+	"context"
 	"embed"
-	"log"
+	"os"
+	"path/filepath"
+	"runtime"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"bastion/internal/desktop"
 )
@@ -23,9 +27,9 @@ var Version = "0.2.0-dev"
 func main() {
 	app, err := desktop.New(Version)
 	if err != nil {
-		log.Fatal(err)
+		fatal(err)
 	}
-	err = wails.Run(&options.App{
+	opts := &options.App{
 		Title:     "Bastion",
 		Width:     1380,
 		Height:    860,
@@ -47,6 +51,26 @@ func main() {
 			Theme:                windows.Dark,
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
+			// The title bar continues the app's own header (Windows 11).
+			CustomTheme: &windows.ThemeSettings{
+				DarkModeTitleBar:           windows.RGB(18, 21, 29),
+				DarkModeTitleBarInactive:   windows.RGB(18, 21, 29),
+				DarkModeTitleText:          windows.RGB(230, 233, 239),
+				DarkModeTitleTextInactive:  windows.RGB(123, 131, 152),
+				DarkModeBorder:             windows.RGB(37, 43, 57),
+				DarkModeBorderInactive:     windows.RGB(37, 43, 57),
+				LightModeTitleBar:          windows.RGB(255, 255, 255),
+				LightModeTitleBarInactive:  windows.RGB(255, 255, 255),
+				LightModeTitleText:         windows.RGB(23, 27, 38),
+				LightModeTitleTextInactive: windows.RGB(107, 115, 135),
+				LightModeBorder:            windows.RGB(225, 228, 236),
+				LightModeBorderInactive:    windows.RGB(225, 228, 236),
+			},
+			WebviewUserDataPath: webviewData(),
+			DisablePinchZoom:    true,
+			// The installer looks for this class to see whether Bastion runs.
+			WindowClassName: "BastionWindow",
+			Messages:        windowsMessages(),
 		},
 		Mac: &mac.Options{
 			TitleBar:             mac.TitleBarHiddenInset(),
@@ -57,8 +81,54 @@ func main() {
 				Message: "SSH через Tor/прокси и харденинг серверов без потери доступа.\n" + Version,
 			},
 		},
-	})
-	if err != nil {
-		log.Fatal(err)
+	}
+	// Two windows would overwrite each other's server list: a second start
+	// brings up the first window. BASTION_HOME means a separate set of data.
+	if runtime.GOOS == "windows" && os.Getenv("BASTION_HOME") == "" {
+		var ctx context.Context
+		opts.OnStartup = func(c context.Context) {
+			ctx = c
+			app.Startup(c)
+		}
+		opts.SingleInstanceLock = &options.SingleInstanceLock{
+			UniqueId: "bastion-desktop",
+			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
+				if ctx != nil {
+					wailsruntime.WindowUnminimise(ctx)
+					wailsruntime.Show(ctx)
+				}
+			},
+		}
+	}
+	if err := wails.Run(opts); err != nil {
+		fatal(err)
+	}
+}
+
+// webviewData is where WebView2 keeps its cache on Windows: the local profile,
+// not the roaming one that company networks copy at every sign-in.
+func webviewData() string {
+	if h := os.Getenv("BASTION_HOME"); h != "" {
+		return filepath.Join(h, "webview2")
+	}
+	if d := os.Getenv("LOCALAPPDATA"); d != "" {
+		return filepath.Join(d, "Bastion", "WebView2")
+	}
+	return "" // Wails' default
+}
+
+func windowsMessages() *windows.Messages {
+	return &windows.Messages{
+		InstallationRequired: "Для работы Bastion нужен компонент Microsoft WebView2. Нажмите «ОК», чтобы скачать и установить его. Это займёт около минуты, окно установки не появится.",
+		UpdateRequired:       "Компонент Microsoft WebView2 устарел. Нажмите «ОК», чтобы обновить его. Это займёт около минуты, окно установки не появится.",
+		MissingRequirements:  "Не хватает компонента Windows",
+		Webview2NotInstalled: "Компонент WebView2 не установлен",
+		Error:                "Ошибка",
+		FailedToInstall:      "Не удалось установить WebView2. Проверьте интернет и попробуйте ещё раз.",
+		DownloadPage:         "Для работы Bastion нужен компонент Microsoft WebView2. Нажмите «ОК», чтобы открыть страницу загрузки. Минимальная версия: ",
+		PressOKToInstall:     "Нажмите «ОК», чтобы установить.",
+		ContactAdmin:         "Для работы Bastion нужен компонент Microsoft WebView2. Попросите администратора компьютера установить его.",
+		InvalidFixedWebview2: "Указанная копия WebView2 не подходит. Проверьте её версию и путь.",
+		WebView2ProcessCrash: "Компонент WebView2 аварийно завершился. Запустите Bastion ещё раз.",
 	}
 }

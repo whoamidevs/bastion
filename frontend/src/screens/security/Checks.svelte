@@ -133,7 +133,7 @@
         {#each cats as [c, v]}
           <div class="cat">
             <span class="name">{categoryTitle[c] ?? c}</span>
-            <div class="track"><div class="bar" style="width:{v}%;background:{scoreColor(v)}"></div></div>
+            <div class="track"><div class="bar" style="transform:translateX({v - 100}%);background:{scoreColor(v)}"></div></div>
             <span class="mono" style="color:{scoreColor(v)}">{v}</span>
           </div>
         {/each}
@@ -267,7 +267,7 @@
   .bar {
     height: 100%;
     border-radius: 999px;
-    transition: width 0.8s var(--ease);
+    transition: transform 0.8s var(--ease);
   }
   .small {
     font-size: 12px;

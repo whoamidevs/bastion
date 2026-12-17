@@ -17,7 +17,7 @@
 <svelte:window onkeydown={key} />
 
 <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && onclose?.()}>
-  <div class="modal fade-in" class:danger style="width:{width}px" role="dialog" aria-modal="true">
+  <div class="modal pop-in" class:danger style="width:{width}px" role="dialog" aria-modal="true">
     <header>
       <h2>{title}</h2>
       {#if onclose}<button class="btn ghost icon" onclick={onclose} aria-label="Закрыть">✕</button>{/if}
@@ -35,10 +35,17 @@
     inset: 0;
     background: rgba(5, 7, 12, 0.6);
     backdrop-filter: blur(6px);
+    animation: backdrop-in 0.18s ease-out;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 100;
+  }
+  /* WebView2 re-blurs the whole window on every frame that changes behind the
+     dialog; a denser shade looks close and costs nothing. */
+  :global(html[data-os='windows']) .backdrop {
+    backdrop-filter: none;
+    background: rgba(5, 7, 12, 0.72);
   }
   .modal {
     max-width: calc(100vw - 48px);

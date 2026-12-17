@@ -33,15 +33,56 @@ func (s *shell) close() {
 	})
 }
 
-// emitWriter forwards PTY output to the frontend as base64 chunks.
+// emitWriter forwards PTY output to the frontend as base64 chunks. Every event
+// is a script run on the window's main thread, so a burst ("cat" of a big file)
+// is gathered and sent once per frame; a lone keystroke echo goes out at once.
 type emitWriter struct {
-	app *App
-	id  string
+	send func(b64 string)
+
+	mu    sync.Mutex
+	buf   []byte
+	last  time.Time
+	timer *time.Timer
 }
 
+const (
+	shellFrame    = 8 * time.Millisecond
+	shellMaxChunk = 128 << 10
+)
+
 func (w *emitWriter) Write(p []byte) (int, error) {
-	w.app.emit("shell:data:"+w.id, base64.StdEncoding.EncodeToString(p))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.buf = append(w.buf, p...)
+	switch {
+	case len(w.buf) >= shellMaxChunk || (w.timer == nil && time.Since(w.last) >= shellFrame):
+		w.flushLocked()
+	case w.timer == nil:
+		w.timer = time.AfterFunc(shellFrame, w.Flush)
+	}
 	return len(p), nil
+}
+
+// Flush sends whatever is still waiting.
+func (w *emitWriter) Flush() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.flushLocked()
+}
+
+// flushLocked sends under the lock: chunks must arrive in order, and a window
+// that cannot keep up slows the reader down instead of piling output up.
+func (w *emitWriter) flushLocked() {
+	if w.timer != nil {
+		w.timer.Stop()
+		w.timer = nil
+	}
+	if len(w.buf) == 0 {
+		return
+	}
+	w.send(base64.StdEncoding.EncodeToString(w.buf))
+	w.buf = w.buf[:0]
+	w.last = time.Now()
 }
 
 // OpenShell starts a remote PTY; output arrives on "shell:data:<id>",
@@ -64,7 +105,7 @@ func (a *App) OpenShell(serverID string, cols, rows int) (string, error) {
 	sh := &shell{id: id, stdin: pw, resize: make(chan [2]int, 4), cancel: cancel}
 	a.shells[id] = sh
 	a.mu.Unlock()
-	out := &emitWriter{app: a, id: id}
+	out := &emitWriter{send: func(b64 string) { a.emit("shell:data:"+id, b64) }}
 	go func() {
 		err := c.Shell(ctx, pr, out, out, cols, rows, sh.resize)
 		msg := ""
@@ -75,6 +116,7 @@ func (a *App) OpenShell(serverID string, cols, rows int) (string, error) {
 		delete(a.shells, id)
 		a.mu.Unlock()
 		sh.close()
+		out.Flush()
 		a.emit("shell:exit:"+id, msg)
 	}()
 	return id, nil

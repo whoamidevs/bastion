@@ -651,7 +651,7 @@
             </span>
             <button class="btn sm ghost" onclick={() => api.CancelTransfer(server.ID)}>Отменить</button>
           </div>
-          <div class="track"><div class="fill" style="width:{transfer.total ? (transfer.done / transfer.total) * 100 : 0}%"></div></div>
+          <div class="track"><div class="fill" style="transform:translateX({(transfer.total ? (transfer.done / transfer.total) * 100 : 0) - 100}%)"></div></div>
         </div>
       {/if}
 
@@ -1077,7 +1077,7 @@
   .fill {
     height: 100%;
     background: var(--accent);
-    transition: width 0.2s;
+    transition: transform 0.2s linear;
   }
   .frow {
     cursor: pointer;

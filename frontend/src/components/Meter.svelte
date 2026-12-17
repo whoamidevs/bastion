@@ -15,7 +15,7 @@
     <span class="detail muted">{detail}</span>
     <span class="val mono" style="color:{col}">{v.toFixed(0)}%</span>
   </div>
-  <div class="track"><div class="bar" style="width:{v}%;background:{col}"></div></div>
+  <div class="track"><div class="bar" style="transform:translateX({v - 100}%);background:{col}"></div></div>
 </div>
 
 <style>
@@ -54,6 +54,6 @@
   .bar {
     height: 100%;
     border-radius: 999px;
-    transition: width 0.6s var(--ease), background 0.3s;
+    transition: transform 0.6s var(--ease), background 0.3s;
   }
 </style>

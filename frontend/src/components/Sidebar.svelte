@@ -81,6 +81,7 @@
     background: var(--bg-1);
     border-right: 1px solid var(--border);
     min-width: 0;
+    contain: layout paint; /* live updates here do not re-lay out the main pane */
   }
   .brand {
     display: flex;

@@ -143,16 +143,26 @@
     white-space: nowrap;
     color: var(--text-3);
     font-weight: 500;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
+    position: relative;
     transition: color 0.12s;
+  }
+  .tab::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.2s var(--ease);
   }
   .tab:hover {
     color: var(--text);
   }
   .tab.active {
     color: var(--accent);
-    border-bottom-color: var(--accent);
+  }
+  .tab.active::after {
+    transform: none;
   }
   .err {
     margin-left: auto;

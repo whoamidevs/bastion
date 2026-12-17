@@ -4,6 +4,7 @@
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
+import { WebglAddon } from '@xterm/addon-webgl';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { EventsOn, BrowserOpenURL, ClipboardGetText, ClipboardSetText } from '../../wailsjs/runtime/runtime';
 import { api } from './events';
@@ -30,6 +31,9 @@ type Handle = {
   shell: string;
   off: (() => void)[];
   opened: boolean;
+  /** GPU drawing, only while the terminal is on screen: a page may hold few GL contexts. */
+  gl: WebglAddon | null;
+  sizeTimer: number;
   starting: boolean;
   /** Typed into the new session once the shell has shown its prompt. */
   command: string;
@@ -89,7 +93,7 @@ export function newTab(server: string, opts: { title?: string; command?: string 
   let n = 1;
   while (taken.has(`Терминал ${n}`)) n++;
   const term = new XTerm({
-    fontFamily: 'JetBrains Mono Variable, Menlo, monospace',
+    fontFamily: 'JetBrains Mono Variable, Menlo, Cascadia Mono, Consolas, monospace',
     fontSize: terms.fontSize,
     lineHeight: 1.2,
     cursorBlink: true,
@@ -105,7 +109,7 @@ export function newTab(server: string, opts: { title?: string; command?: string 
   term.loadAddon(new WebLinksAddon((_e, uri) => BrowserOpenURL(uri)));
   const el = document.createElement('div');
   el.style.height = '100%';
-  const h: Handle = { term, fit, search, el, shell: '', off: [], opened: false, starting: false, command: opts.command ?? '' };
+  const h: Handle = { term, fit, search, el, shell: '', off: [], opened: false, gl: null, sizeTimer: 0, starting: false, command: opts.command ?? '' };
   handles.set(key, h);
   terms.tabs.push({ key, server, title: opts.title || `Терминал ${n}`, named: !!opts.title, exited: '' });
   terms.active[server] = key;
@@ -113,8 +117,13 @@ export function newTab(server: string, opts: { title?: string; command?: string 
   term.onData((d) => {
     if (h.shell) void api.ShellInput(h.shell, b64encode(d));
   });
-  term.onResize(({ cols, rows }) => {
-    if (h.shell) void api.ShellResize(h.shell, cols, rows);
+  // Dragging the window edge changes the size many times a second; the server
+  // needs only the last one.
+  term.onResize(() => {
+    clearTimeout(h.sizeTimer);
+    h.sizeTimer = window.setTimeout(() => {
+      if (h.shell) void api.ShellResize(h.shell, h.term.cols, h.term.rows);
+    }, 80);
   });
   // Shells announce "user@host: ~/dir" as the window title: a better tab name
   // than a number, unless the user chose one.
@@ -153,16 +162,68 @@ function hotkey(e: KeyboardEvent, server: string, key: string): boolean {
   return false;
 }
 
+// Whether the GPU really draws WebGL here. Without a graphics driver (virtual
+// machines, remote desktop) it is emulated and slower than plain DOM drawing.
+let glWorks: boolean | undefined;
+function canUseGL(): boolean {
+  if (isMac) return false; // WebKit's DOM drawing is smooth already
+  if (glWorks === undefined) {
+    const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+    glWorks = !!gl;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  return glWorks;
+}
+
+function accelerate(h: Handle) {
+  if (h.gl || !canUseGL()) return;
+  const gl = new WebglAddon();
+  // The driver restarted or the computer slept: go on with DOM drawing.
+  gl.onContextLoss(() => {
+    gl.dispose();
+    if (h.gl === gl) h.gl = null;
+  });
+  try {
+    h.term.loadAddon(gl);
+    h.gl = gl;
+  } catch {
+    gl.dispose();
+    glWorks = false;
+  }
+}
+
+function decelerate(h: Handle) {
+  h.gl?.dispose();
+  h.gl = null;
+}
+
+// The terminal's letters are measured and drawn into the GPU's letter sheet
+// once: the font has to be there first, or they stay in the fallback font.
+const fontReady = Promise.race([
+  Promise.all(['Aa', 'Жж'].map((s) => document.fonts.load("13px 'JetBrains Mono Variable'", s))),
+  new Promise((r) => setTimeout(r, 1500)),
+]).catch(() => undefined);
+
+/** Frees what a terminal holds only for drawing; its session goes on. */
+export function detach(key: string) {
+  const h = handles.get(key);
+  if (h) decelerate(h);
+}
+
 /** Puts the session's terminal into `host` and connects it if it is new. */
-export function attach(key: string, host: HTMLElement) {
+export async function attach(key: string, host: HTMLElement) {
+  await fontReady;
   const h = handles.get(key);
   const tab = tabOf(key);
-  if (!h || !tab) return;
+  // The user may have moved on while the font was loading.
+  if (!h || !tab || !host.isConnected || terms.active[tab.server] !== key) return;
+  for (const [k, other] of handles) if (k !== key) decelerate(other);
   if (h.el.parentElement !== host) host.replaceChildren(h.el);
   if (!h.opened) {
     h.term.open(h.el);
     h.opened = true;
   }
+  accelerate(h);
   h.term.focus();
   // xterm measures its letters only once it has been drawn: fitting before the
   // next frame would leave a new terminal at 80×24, and the shell would be
@@ -255,6 +316,8 @@ export function closeTab(key: string) {
     const old = h.shell;
     unhook(h);
     if (old) void api.CloseShell(old);
+    clearTimeout(h.sizeTimer);
+    decelerate(h);
     h.term.dispose();
     h.el.remove();
     handles.delete(key);
