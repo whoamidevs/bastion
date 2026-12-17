@@ -113,8 +113,10 @@ Function ${un}CloseApp
     Sleep 250
     FindWindow $0 "${APP_WINDOW}"
     IntOp $1 $1 + 1
-  ${LoopUntil} $0 = 0
-  ${OrIf} $1 > 40
+    ${If} $0 = 0
+      ${ExitDo}
+    ${EndIf}
+  ${LoopUntil} $1 > 40
   ${If} $0 <> 0
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(StillOpen)" /SD IDCANCEL IDRETRY close
     SetErrorLevel 66
