@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"bastion/internal/remote"
 	"bastion/internal/sshx"
@@ -45,6 +46,8 @@ func TestCollector(t *testing.T) {
 		t.Error("script not passed on stdin")
 	}
 
+	// Rates need time to pass between snapshots; the Windows clock is coarse.
+	time.Sleep(20 * time.Millisecond)
 	s2, err := c.Collect(context.Background(), f)
 	if err != nil {
 		t.Fatal(err)
