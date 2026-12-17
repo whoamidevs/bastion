@@ -117,10 +117,10 @@ func TestSavePDF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o600 || st.Size() == 0 {
+	if (unixModes && st.Mode().Perm() != 0o600) || st.Size() == 0 {
 		t.Errorf("perm %o size %d", st.Mode().Perm(), st.Size())
 	}
-	if dst, _ := os.Stat(dir); dst.Mode().Perm() != 0o700 {
+	if dst, _ := os.Stat(dir); unixModes && dst.Mode().Perm() != 0o700 {
 		t.Errorf("dir perm %o", dst.Mode().Perm())
 	}
 	if _, err := SavePDF("", pdfSample()); err == nil {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"reflect"
 	"strings"
 	"testing"
@@ -183,6 +184,9 @@ func TestJSONRoundTrip(t *testing.T) {
 	}
 }
 
+// Windows has no Unix modes: files there are guarded by the user profile's ACL.
+var unixModes = runtime.GOOS != "windows"
+
 func TestSave(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "reports", "nested")
 	r := sample()
@@ -198,7 +202,7 @@ func TestSave(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.Mode().Perm() != 0o600 {
+		if unixModes && st.Mode().Perm() != 0o600 {
 			t.Errorf("%s perm %o", p, st.Mode().Perm())
 		}
 		if st.Size() == 0 {
