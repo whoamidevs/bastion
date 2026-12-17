@@ -6,15 +6,18 @@ const shots = process.argv[2];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let page;
+let seen = 'the port is closed';
 for (let i = 0; i < 120 && !page; i++) {
   await sleep(500);
   try {
-    page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((t) => t.type === 'page' && t.url.includes('wails'));
+    const list = await (await fetch('http://127.0.0.1:9222/json')).json();
+    seen = JSON.stringify(list.map((t) => [t.type, t.url]));
+    page = list.find((t) => t.type === 'page' && t.url.includes('wails'));
   } catch {
     /* not up yet */
   }
 }
-if (!page) throw new Error('the window did not open within a minute');
+if (!page) throw new Error('the window did not open within a minute: ' + seen);
 
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = no)));

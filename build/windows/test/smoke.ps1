@@ -41,7 +41,19 @@ servers:
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
 $app = Start-Process $exe -PassThru
 node "$root/build/windows/test/drive.mjs" $shots
-if ($LASTEXITCODE) { throw 'FAIL the window does not work' }
+$driven = $LASTEXITCODE
+# The whole screen too: it shows the title bar, and error boxes if there are any.
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+[Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+$bmp.Save("$shots/desktop.png")
+if ($driven) {
+  $app.Refresh()
+  "     app exited: $($app.HasExited) $(if ($app.HasExited) { $app.ExitCode })"
+  Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 | ForEach-Object { "     $($_.CommandLine)" }
+  throw 'FAIL the window does not work'
+}
 
 $second = Start-Process $exe -PassThru
 Check ($second.WaitForExit(15000)) 'a second start hands over to the open window'
