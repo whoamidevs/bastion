@@ -82,13 +82,21 @@ func main() {
 			},
 		},
 	}
+	if runtime.GOOS == "windows" {
+		start := opts.OnStartup
+		opts.OnStartup = func(ctx context.Context) {
+			fitScreen(ctx, opts.Width, opts.Height)
+			start(ctx)
+		}
+	}
 	// Two windows would overwrite each other's server list: a second start
 	// brings up the first window. BASTION_HOME means a separate set of data.
 	if runtime.GOOS == "windows" && os.Getenv("BASTION_HOME") == "" {
 		var ctx context.Context
+		start := opts.OnStartup
 		opts.OnStartup = func(c context.Context) {
 			ctx = c
-			app.Startup(c)
+			start(c)
 		}
 		opts.SingleInstanceLock = &options.SingleInstanceLock{
 			UniqueId: "bastion-desktop",
@@ -102,6 +110,23 @@ func main() {
 	}
 	if err := wails.Run(opts); err != nil {
 		fatal(err)
+	}
+}
+
+// fitScreen opens the window maximised when it would not fit. Windows does not
+// shrink it: on a laptop with 150% scaling (1280×720 points) the title bar with
+// its buttons would end up above the edge of the screen.
+func fitScreen(ctx context.Context, width, height int) {
+	const taskbar = 48
+	screens, err := wailsruntime.ScreenGetAll(ctx)
+	if err != nil {
+		return
+	}
+	for _, s := range screens {
+		if s.IsCurrent && (s.Size.Width < width || s.Size.Height < height+taskbar) {
+			wailsruntime.WindowMaximise(ctx)
+			return
+		}
 	}
 }
 

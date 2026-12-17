@@ -131,7 +131,11 @@
     background: var(--bg);
     color: var(--text-3);
   }
+  .search > :global(svg) {
+    flex: none;
+  }
   .search input {
+    min-width: 0;
     border: 0;
     background: transparent;
     padding: 7px 0;

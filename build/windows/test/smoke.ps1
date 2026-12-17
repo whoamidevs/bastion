@@ -38,7 +38,10 @@ servers:
     route: direct
 '@ | Set-Content -Encoding utf8 "$env:APPDATA\Bastion\inventory.yaml"
 
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+# Wails clears WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; the policy does the same.
+$pol = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item -Force $pol | Out-Null
+Set-ItemProperty $pol 'Bastion.exe' '--remote-debugging-port=9222'
 $app = Start-Process $exe -PassThru
 node "$root/build/windows/test/drive.mjs" $shots
 $driven = $LASTEXITCODE
@@ -54,6 +57,13 @@ if ($driven) {
   Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 | ForEach-Object { "     $($_.CommandLine)" }
   throw 'FAIL the window does not work'
 }
+
+Add-Type 'using System; using System.Runtime.InteropServices; public struct RECT { public int L, T, R, B; } public static class W { [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); }'
+$app.Refresh()
+$r = [RECT]::new()
+[void][W]::GetWindowRect($app.MainWindowHandle, [ref]$r)
+# A maximised window hangs over the edges by its 8 px frame.
+Check ($r.T -ge -12 -and $r.L -ge -12) "the title bar is on the screen ($($r.L),$($r.T) - $($r.R),$($r.B))"
 
 $second = Start-Process $exe -PassThru
 Check ($second.WaitForExit(15000)) 'a second start hands over to the open window'
