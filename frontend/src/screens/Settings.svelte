@@ -2,6 +2,9 @@
   import { app, toast, errText } from '../lib/state.svelte';
   import { api, refreshInfo, refreshServers } from '../lib/events';
   import { config } from '../../wailsjs/go/models';
+  import { onMount } from 'svelte';
+  import { EventsOn } from '../../wailsjs/runtime/runtime';
+  import { errLines } from '../lib/format';
   import { ArrowLeft, Trash2, Eraser, ShieldCheck, ShieldOff } from 'lucide-svelte';
   import { torFirst } from '../lib/format';
 
@@ -10,6 +13,37 @@
   let connect = $state(30);
   let torSocks = $state('127.0.0.1:9050');
   let torControl = $state('127.0.0.1:9051');
+
+  let bridges = $state('auto');
+  let bridgeLines = $state('');
+  let torBusy = $state(false);
+  let torStep = $state<{ percent: number; way: string } | null>(null);
+  let torResult = $state<{ ok: boolean; text: string; raw?: string } | null>(null);
+  const bridgeHint: Record<string, string> = {
+    auto: 'Сначала обычное подключение. Если Tor заблокирован, Bastion сам перейдёт на мосты и запомнит, что сработало.',
+    snowflake: 'Соединение идёт через компьютеры добровольцев. Его трудно заблокировать, но оно медленное.',
+    obfs4: 'Общеизвестные мосты Tor Browser. Быстрые, но их адреса часто уже заблокированы.',
+    meek: 'Соединение выглядит как обычный сайт. Самый медленный способ, на случай если остальные не работают.',
+    custom: 'Мосты можно получить у бота @GetBridgesBot в Telegram или на bridges.torproject.org. Вставьте строки целиком, каждую с новой строки.',
+  };
+  onMount(() => EventsOn('tor:progress', (p: { percent: number; way: string }) => (torStep = p)));
+
+  async function checkTor() {
+    if (!app.info) return;
+    torBusy = true;
+    torStep = torResult = null;
+    try {
+      await api.SaveSettings(config.Settings.createFrom({ ...app.info.settings, TorBridges: bridges, TorBridgeLines: bridgeLines }));
+      await refreshInfo();
+      torResult = { ok: true, text: await api.TorCheck() };
+    } catch (e) {
+      const l = errLines(errText(e));
+      torResult = { ok: false, text: l?.msg ?? errText(e), raw: l?.raw };
+    } finally {
+      torBusy = false;
+      torStep = null;
+    }
+  }
 
   let routeName = $state('');
   let routeSpec = $state('');
@@ -24,6 +58,8 @@
     connect = Math.round(s.ConnectTimeout / 1e9);
     torSocks = s.TorSocks;
     torControl = s.TorControl;
+    bridges = s.TorBridges || 'auto';
+    bridgeLines = s.TorBridgeLines ?? '';
   });
 
   async function save() {
@@ -143,6 +179,33 @@
     <p class="muted small">Защищает соединения Bastion, но не весь компьютер: сайт сервера, открытый в обычном браузере, увидит ваш адрес. И помните, что сервер, оформленный на вас, связан с вами и без IP.</p>
   </div>
 
+  {#if app.info?.own_tor}
+    <div class="card tor">
+      <h3>Сеть Tor</h3>
+      <p class="muted">Tor встроен в Bastion и включается сам, когда сервер подключается через Tor. Если у вас уже открыт Tor Browser, в режиме «подобрать самому» Bastion возьмёт его.</p>
+      <div class="form" style="margin-top:12px">
+        <label><span>Как подключаться к Tor</span>
+          <select bind:value={bridges} disabled={torBusy}>
+            <option value="auto">подобрать самому (рекомендуется)</option>
+            <option value="snowflake">только через мосты Snowflake</option>
+            <option value="obfs4">только через мосты obfs4</option>
+            <option value="meek">только через мосты meek</option>
+            <option value="custom">только через мои мосты</option>
+          </select>
+        </label>
+        {#if bridges === 'custom'}
+          <textarea class="mono" rows="4" bind:value={bridgeLines} disabled={torBusy} spellcheck="false" placeholder="obfs4 192.0.2.10:443 … cert=… iat-mode=0"></textarea>
+        {/if}
+      </div>
+      <p class="muted small">{bridgeHint[bridges] ?? ''}</p>
+      <div class="row" style="margin-top:12px">
+        <button class="btn" onclick={checkTor} disabled={torBusy}><ShieldCheck size={14} /> {torBusy ? 'Подключаюсь…' : 'Сохранить и проверить'}</button>
+        {#if torBusy && torStep}<span class="muted">{torStep.percent}% — {torStep.way}</span>{/if}
+        {#if torResult}<span class:ok={torResult.ok} class:bad={!torResult.ok} title={torResult.raw ?? ''}>{torResult.text}</span>{/if}
+      </div>
+    </div>
+  {/if}
+
   <div class="grid-2">
     <div class="card">
       <h3>Подключение</h3>
@@ -220,7 +283,7 @@
   }
   label {
     display: grid;
-    grid-template-columns: 200px 1fr;
+    grid-template-columns: 200px minmax(0, 1fr);
     align-items: center;
     gap: 12px;
     color: var(--text-2);
@@ -229,6 +292,16 @@
   .small {
     font-size: 12px;
     margin-top: 12px;
+  }
+  .tor {
+    margin: 0 0 16px;
+  }
+  .tor .row {
+    flex-wrap: wrap;
+  }
+  .tor textarea {
+    width: 100%;
+    resize: vertical;
   }
   .anon {
     margin-bottom: 16px;

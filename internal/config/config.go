@@ -18,7 +18,11 @@ type Settings struct {
 	ConnectTimeout  time.Duration `yaml:"connect_timeout"`
 	TorSocks        string        `yaml:"tor_socks"`   // default local Tor SOCKS endpoint
 	TorControl      string        `yaml:"tor_control"` // control port for NEWNYM
-	StrictHostKeys  bool          `yaml:"strict_host_keys"`
+	// How the Tor shipped with Bastion joins the network: "auto", a kind of
+	// built-in bridges ("snowflake", "obfs4", "meek") or "custom" (TorBridgeLines).
+	TorBridges     string `yaml:"tor_bridges,omitempty"`
+	TorBridgeLines string `yaml:"tor_bridge_lines,omitempty"`
+	StrictHostKeys bool   `yaml:"strict_host_keys"`
 	// TorOnly: no connection of Bastion may leave the computer except through
 	// Tor — routes that do not start with Tor are refused, the user's own
 	// address is never looked up, country lookups go through Tor.
@@ -35,6 +39,7 @@ func Default() Settings {
 		ConnectTimeout:  30 * time.Second,
 		TorSocks:        "127.0.0.1:9050",
 		TorControl:      "127.0.0.1:9051",
+		TorBridges:      "auto",
 		StrictHostKeys:  true,
 		Theme:           "obsidian",
 	}
@@ -118,6 +123,9 @@ func Load(p Paths) (Settings, error) {
 	}
 	if s.TorSocks == "" {
 		s.TorSocks = d.TorSocks
+	}
+	if s.TorBridges == "" {
+		s.TorBridges = d.TorBridges
 	}
 	return s, nil
 }

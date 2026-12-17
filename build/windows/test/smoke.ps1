@@ -21,6 +21,7 @@ function Setup($file, $arg) {
 Check ((Setup $setup '/S') -eq 0) 'silent install'
 Check (Test-Path $exe) 'program file'
 Check (Test-Path $lnk) 'Start menu shortcut'
+Check (Test-Path "$dir\tor\lyrebird.exe") 'Tor is installed'
 Check (Test-Path $desk) 'desktop shortcut'
 Check (Test-Path $reg) 'listed in installed apps'
 "     version $((Get-ItemProperty $reg).DisplayVersion), size $([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB"
@@ -72,13 +73,16 @@ $app.Refresh()
 Check (-not $app.HasExited) 'the first window stays'
 Check (Test-Path "$env:LOCALAPPDATA\Bastion\WebView2") 'WebView2 data is in the local profile'
 
+Check (@(Get-Process tor -ErrorAction Ignore).Count -eq 1) 'one Tor runs'
 Check ((Setup $setup '/S') -eq 0) 'update while the app is open'
 Check ($app.WaitForExit(5000)) 'the open app was closed'
 Check (Test-Path $exe) 'program file after the update'
+Check (-not (Get-Process tor, lyrebird -ErrorAction Ignore)) 'Tor ended with the app'
 
 # _?= keeps the uninstaller in place, so that its exit can be waited for.
 Check ((Setup "$dir\uninstall.exe" "/S _?=$dir") -eq 0) 'uninstall'
 Check (-not (Test-Path $exe)) 'program file removed'
+Check (-not (Test-Path "$dir\tor")) 'Tor removed'
 Check (-not (Test-Path $lnk)) 'Start menu shortcut removed'
 Check (-not (Test-Path $desk)) 'desktop shortcut removed'
 Check (-not (Test-Path $reg)) 'gone from installed apps'

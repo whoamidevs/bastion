@@ -2,6 +2,7 @@
 # Установщик Bastion для Windows. Этот файл хранится в UTF-8 с BOM: без него
 # makensis на Windows прочитает русский текст в кодировке системы.
 #
+# Сначала: node build/windows/fetch-tor.mjs (скачивает Tor в папку tor рядом)
 # Сборка: wails build -platform windows/amd64,windows/arm64 -nsis -installscope user
 # (wails_tools.nsh рядом Wails создаёт сам при каждой такой сборке.)
 
@@ -28,6 +29,11 @@ Name "${INFO_PRODUCTNAME}"
   OutFile "..\..\bin\${INFO_PROJECTNAME}-Setup-${INFO_PRODUCTVERSION}.exe"
 !else
   OutFile "..\..\bin\${INFO_PROJECTNAME}-Setup-${INFO_PRODUCTVERSION}-${ARCH}.exe"
+!endif
+
+!if /FileExists "tor\tor.exe"
+!else
+  !error "Нет папки tor: запустите node build/windows/fetch-tor.mjs"
 !endif
 
 # Ставится для текущего пользователя: права администратора не нужны.
@@ -124,6 +130,25 @@ Function ${un}CloseApp
   ${EndIf}
   Sleep 500 # окно уже закрыто, процессу нужно мгновение, чтобы отпустить файл
 FunctionEnd
+
+# Встроенный Tor закрывается вместе с Bastion, а если тот завершился аварийно —
+# сам, через 15 секунд. Пока он работает, его файл нельзя заменить.
+Function ${un}WaitTor
+  StrCpy $1 0
+  ${Do}
+    ${IfNot} ${FileExists} "$INSTDIR\tor\tor.exe"
+      Return
+    ${EndIf}
+    ClearErrors
+    FileOpen $0 "$INSTDIR\tor\tor.exe" a
+    ${IfNot} ${Errors}
+      FileClose $0
+      Return
+    ${EndIf}
+    Sleep 500
+    IntOp $1 $1 + 1
+  ${LoopUntil} $1 > 50
+FunctionEnd
 !macroend
 !insertmacro closeApp ""
 !insertmacro closeApp "un."
@@ -137,6 +162,7 @@ Section "$(SecApp)" SEC_APP
   SetRegView 64
   SetShellVarContext current
   Call CloseApp
+  Call WaitTor
 
   !insertmacro wails.webview2runtime
   ${If} $0 == ""
@@ -153,6 +179,11 @@ Section "$(SecApp)" SEC_APP
   SetOverwrite try
   ClearErrors
   !insertmacro wails.files
+  SetOutPath "$INSTDIR\tor"
+  File "tor\*.*"
+  SetOutPath "$INSTDIR\tor\licenses"
+  File "tor\licenses\*.*"
+  SetOutPath $INSTDIR # рабочая папка ярлыков
   ${If} ${Errors}
     MessageBox MB_OK|MB_ICONSTOP "$(NoFile)" /SD IDOK
     SetErrorLevel 67
@@ -173,10 +204,13 @@ Section "un.$(SecApp)" UNSEC_APP
   SectionIn RO
   SetShellVarContext current
   Call un.CloseApp
+  Call un.WaitTor
 
   # Только свои файлы, без RMDir /r: папку установки выбирает пользователь,
   # и в ней может лежать что-то ещё.
   Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
+  RMDir /r "$INSTDIR\tor" # целиком создана установщиком
+  RMDir /r "$LOCALAPPDATA\Bastion\Tor" # кеш сети Tor, без данных пользователя
   Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"
   Delete "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
   !insertmacro wails.deleteUninstaller

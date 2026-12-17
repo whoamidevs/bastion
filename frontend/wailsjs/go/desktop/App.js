@@ -362,6 +362,10 @@ export function ToggleFavorite(arg1) {
   return window['go']['desktop']['App']['ToggleFavorite'](arg1);
 }
 
+export function TorCheck() {
+  return window['go']['desktop']['App']['TorCheck']();
+}
+
 export function Unban(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['Unban'](arg1, arg2, arg3);
 }

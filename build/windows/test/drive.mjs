@@ -74,11 +74,21 @@ await js(`dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
 await js(`document.querySelector('aside .foot [title="Настройки"]').click()`);
 await sleep(400);
 await shot('settings');
+await js(`[...document.querySelectorAll('.card.tor button')].find((b) => b.textContent.includes('проверить')).click()`);
+let tor;
+for (let i = 0; i < 400 && !tor; i++) {
+  await sleep(1000);
+  tor = await js(`document.querySelector('.card.tor .row .ok, .card.tor .row .bad')?.outerHTML`);
+}
+await shot('tor');
+check(tor?.includes('Встроенный Tor подключён'), `built-in Tor: ${tor}`);
 await js(`document.querySelector('aside .foot [title="Тема"]').click()`);
 await sleep(400);
 check((await js('document.documentElement.dataset.theme')) === 'light', 'light theme');
 await shot('light');
 
 check(errors.length === 0, 'no script errors' + errors.map((e) => '\n  ' + e).join(''));
+// The theme is remembered: leave it as it was.
+await js(`document.querySelector('aside .foot [title="Тема"]').click()`);
 ws.close();
 process.exit(0);

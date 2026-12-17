@@ -16,7 +16,8 @@ import (
 )
 
 // Tor control port: Bastion only reads from it (which relays carry a stream,
-// and their countries from Tor's own GeoIP base); it never changes Tor.
+// and their countries from Tor's own GeoIP base). The one order it ever gives
+// goes to its own Tor (owntor.go): to end.
 
 // Default control ports: the tor daemon (9051) and Tor Browser (9151).
 const (
@@ -48,6 +49,9 @@ type TorControl struct {
 func ControlAddrFor(socks, control string) string {
 	if control == "" {
 		control = DefaultTorControl
+	}
+	if p := current.Load(); p != nil && socks == DefaultTorSocks {
+		return p[1]
 	}
 	if control == DefaultTorControl && ResolveTorSocks(socks) == TorBrowserSocks {
 		return TorBrowserControl
@@ -350,10 +354,17 @@ func splitQuoted(s string) []string {
 	var out []string
 	var b strings.Builder
 	inQ, esc := false, false
-	for _, r := range s {
+	octal := func(c byte) bool { return c >= '0' && c <= '7' }
+	// Byte by byte: Tor writes a non-ASCII path as octal bytes, "\320\230".
+	for i := 0; i < len(s); i++ {
+		r := s[i]
 		switch {
+		case esc && i+2 < len(s) && r <= '3' && octal(r) && octal(s[i+1]) && octal(s[i+2]):
+			b.WriteByte((r-'0')<<6 | (s[i+1]-'0')<<3 | (s[i+2] - '0'))
+			i += 2
+			esc = false
 		case esc:
-			b.WriteRune(r)
+			b.WriteByte(r)
 			esc = false
 		case r == '\\' && inQ:
 			esc = true
@@ -365,7 +376,7 @@ func splitQuoted(s string) []string {
 				b.Reset()
 			}
 		default:
-			b.WriteRune(r)
+			b.WriteByte(r)
 		}
 	}
 	if b.Len() > 0 {

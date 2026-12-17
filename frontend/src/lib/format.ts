@@ -121,7 +121,7 @@ export function stageTitle(stage: string, server?: { uses_tor?: boolean; route_k
   const via = server?.uses_tor ? 'через Tor' : server?.route_kind === 'direct' || !server?.route_kind ? 'напрямую' : 'через ' + (server?.route_string ?? 'прокси');
   switch (stage) {
     case 'tor':
-      return 'Проверяю, что Tor запущен на этом компьютере';
+      return 'Подключаюсь к сети Tor';
     case 'tcp':
       return `Соединяюсь с сервером ${via}`;
     case 'handshake':

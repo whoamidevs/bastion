@@ -41,6 +41,8 @@ jobs:
         shell: pwsh
         run: |
           $v = (Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion
+          node build/windows/fetch-tor.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           wails build -clean -platform windows/amd64,windows/arm64 -nsis -installscope user -ldflags "-X main.Version=$v"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-ChildItem build/bin
@@ -55,6 +57,18 @@ jobs:
           go test ./internal/config ./internal/inventory ./internal/transport ./internal/stats ./internal/report ./internal/security
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           go test ./internal/desktop -run 'LocalName|EmitWriter'
+
+      # The real Tor network, from a folder with Russian letters and a space.
+      - name: Built-in Tor
+        shell: pwsh
+        env:
+          BASTION_TOR_DIR: ${{ github.workspace }}\build\windows\installer\tor
+        run: |
+          foreach ($way in 'auto', 'obfs4') {
+            $env:BASTION_TOR_BRIDGES = $way
+            go test -count=1 -v -run OwnTorLive ./internal/transport
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Install, run, update, uninstall
         shell: pwsh

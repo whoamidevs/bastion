@@ -45,6 +45,7 @@ type App struct {
 	hostKeys *sshx.HostKeyStore
 	journal  *journal.Journal
 	catalog  *playbook.Catalog
+	tor      *transport.OwnTor // shipped with Bastion; nil in a build from source
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -114,7 +115,7 @@ func New(version string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{version: version, paths: p, settings: s, store: st, hostKeys: hk, journal: journal.Open(p.Journal), catalog: cat,
+	return &App{version: version, paths: p, settings: s, store: st, hostKeys: hk, journal: journal.Open(p.Journal), catalog: cat, tor: transport.FindOwnTor(torDataDir(p.Dir)),
 		sessions: map[string]*session{}, prompts: map[string]chan promptAnswer{}, runs: map[string]*runState{}, shells: map[string]*shell{}}, nil
 }
 
@@ -123,6 +124,9 @@ func (a *App) Startup(ctx context.Context) { a.ctx = ctx }
 
 // Shutdown closes every connection.
 func (a *App) Shutdown(ctx context.Context) {
+	if a.tor != nil {
+		defer a.tor.Stop() // after the sessions that go through it
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, s := range a.sessions {
@@ -175,11 +179,12 @@ type AppInfo struct {
 	ConfigDir string            `json:"config_dir"`
 	Settings  config.Settings   `json:"settings"`
 	Routes    []inventory.Route `json:"routes"`
+	OwnTor    bool              `json:"own_tor"` // Tor is shipped with this build
 }
 
 // Info returns version, paths and settings.
 func (a *App) Info() AppInfo {
-	return AppInfo{Version: a.version, ConfigDir: a.paths.Dir, Settings: a.settings, Routes: a.store.Routes()}
+	return AppInfo{Version: a.version, ConfigDir: a.paths.Dir, Settings: a.settings, Routes: a.store.Routes(), OwnTor: a.tor != nil}
 }
 
 // SaveSettings persists settings.
@@ -196,6 +201,11 @@ func (a *App) SaveSettings(s config.Settings) error {
 	}
 	if s.TorSocks == "" {
 		s.TorSocks = d.TorSocks
+	}
+	if s.TorBridges == transport.BridgesCustom {
+		if _, err := transport.ParseBridges(s.TorBridgeLines); err != nil {
+			return &sshx.UserError{Msg: "Мосты не сохранены: " + err.Error() + ".", Hint: "Вставьте строки целиком, по одной на строке, как их выдал бот или сайт."}
+		}
 	}
 	a.mu.Lock()
 	a.settings = s
@@ -551,9 +561,18 @@ func (a *App) Connect(id string) error {
 	a.emitState(s)
 	go func() {
 		if rt.UsesTor() {
+			var err error
+			if needsLocalTor(rt) {
+				_, err = a.ensureTor(ctx, func(st transport.TorStatus) {
+					a.emit("server:stage", StageEvent{ID: sv.ID, Stage: "tor", Detail: fmt.Sprintf("%d%% — %s", st.Percent, torWay(st.Via)), At: time.Now().UnixMilli()})
+				})
+			}
 			torSocks = transport.ResolveTorSocks(torSocks)
 			// Fail fast with a clear message when the local Tor is not running.
-			if err := checkTorSocks(torSocks); err != nil {
+			if err == nil {
+				err = checkTorSocks(torSocks)
+			}
+			if err != nil {
 				a.mu.Lock()
 				if s.ctx != ctx { // cancelled or replaced by a newer attempt
 					a.mu.Unlock()
@@ -680,7 +699,7 @@ func (a *App) onDead(id string, c *sshx.Client, cause error) {
 				return
 			}
 			_ = a.Connect(id)
-			for j := 0; j < 120; j++ { // wait for this attempt to settle (up to 60 s)
+			for j := 0; j < 600; j++ { // wait for this attempt to settle (Tor may have to start over: up to 5 min)
 				time.Sleep(500 * time.Millisecond)
 				a.mu.Lock()
 				st = s.state
@@ -837,8 +856,11 @@ func (a *App) Diagnose(sv inventory.Server) ([]transport.Step, error) {
 	if sv.Port == 0 {
 		sv.Port = 22
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	if needsLocalTor(rt) {
+		_, _ = a.ensureTor(ctx, nil) // a failure shows up as the Tor step
+	}
 	steps := sshx.Diagnose(ctx, sv, a.sshConfig(sv, rt, false))
 	// errors are not JSON-serialisable; flatten
 	for i := range steps {
@@ -875,6 +897,13 @@ func (a *App) DiagnoseView(sv inventory.Server) ([]DiagnoseStep, error) {
 	defer cancel()
 	var out []DiagnoseStep
 	viaTor := rt.UsesTor()
+	if needsLocalTor(rt) {
+		t0 := time.Now()
+		var ue *sshx.UserError
+		if _, err := a.ensureTor(ctx, nil); errors.As(err, &ue) {
+			return []DiagnoseStep{{Name: "Подключение к сети Tor", Error: ue.Msg + " " + ue.Hint, Detail: ue.Raw, TookMs: time.Since(t0).Milliseconds()}}, nil
+		}
+	}
 	for _, st := range sshx.Diagnose(ctx, sv, a.sshConfig(sv, rt, false)) {
 		d := DiagnoseStep{Name: st.Name, OK: st.OK, Skipped: st.Skipped, Detail: st.Detail, TookMs: st.Took.Milliseconds()}
 		if st.Err != nil {

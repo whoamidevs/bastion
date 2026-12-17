@@ -24,10 +24,14 @@ var torResolve struct {
 
 // ResolveTorSocks returns addr, except that the default 127.0.0.1:9050 is
 // swapped for Tor Browser's 127.0.0.1:9150 when only the latter is listening.
+// Bastion's own Tor, once it runs, comes before both.
 // The answer is cached for a few seconds so a burst of dials probes once.
 func ResolveTorSocks(addr string) string {
 	if addr != DefaultTorSocks {
 		return addr
+	}
+	if own := OwnTorSocks(); own != "" {
+		return own
 	}
 	torResolve.Lock()
 	defer torResolve.Unlock()
@@ -41,6 +45,10 @@ func ResolveTorSocks(addr string) string {
 	torResolve.got, torResolve.at = got, time.Now()
 	return got
 }
+
+// ExternalTor reports whether a Tor that Bastion did not start is running at
+// one of the default addresses.
+func ExternalTor() bool { return listening(DefaultTorSocks) || listening(TorBrowserSocks) }
 
 func listening(addr string) bool {
 	c, err := net.DialTimeout("tcp", addr, 700*time.Millisecond)

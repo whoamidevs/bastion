@@ -11,6 +11,9 @@ import (
 )
 
 func TestSplitQuoted(t *testing.T) {
+	if got := splitQuoted(`COOKIEFILE="/home/\320\230\320\262\320\260\320\275 1/c"`); len(got) != 1 || got[0] != "COOKIEFILE=/home/Иван 1/c" {
+		t.Fatalf("octal path: %q", got)
+	}
 	got := splitQuoted(`METHODS=COOKIE,SAFECOOKIE COOKIEFILE="C:\\Users\\a b\\control_auth_cookie"`)
 	if len(got) != 2 || got[1] != `COOKIEFILE=C:\Users\a b\control_auth_cookie` {
 		t.Fatalf("%q", got)

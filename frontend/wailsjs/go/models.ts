@@ -7,6 +7,8 @@ export namespace config {
 	    ConnectTimeout: number;
 	    TorSocks: string;
 	    TorControl: string;
+	    TorBridges: string;
+	    TorBridgeLines: string;
 	    StrictHostKeys: boolean;
 	    TorOnly: boolean;
 	    Theme: string;
@@ -23,6 +25,8 @@ export namespace config {
 	        this.ConnectTimeout = source["ConnectTimeout"];
 	        this.TorSocks = source["TorSocks"];
 	        this.TorControl = source["TorControl"];
+	        this.TorBridges = source["TorBridges"];
+	        this.TorBridgeLines = source["TorBridgeLines"];
 	        this.StrictHostKeys = source["StrictHostKeys"];
 	        this.TorOnly = source["TorOnly"];
 	        this.Theme = source["Theme"];
@@ -38,6 +42,7 @@ export namespace desktop {
 	    config_dir: string;
 	    settings: config.Settings;
 	    routes: inventory.Route[];
+	    own_tor: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppInfo(source);
@@ -49,6 +54,7 @@ export namespace desktop {
 	        this.config_dir = source["config_dir"];
 	        this.settings = this.convertValues(source["settings"], config.Settings);
 	        this.routes = this.convertValues(source["routes"], inventory.Route);
+	        this.own_tor = source["own_tor"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -70,7 +70,9 @@ export function bootstrap() {
   EventsOn('notice', (msg: string) => toast('ok', msg, 8000));
   EventsOn('server:stage', (ev: StageEvent) => {
     const list = app.stages[ev.id] ?? (app.stages[ev.id] = []);
-    list.push(ev);
+    // Progress within one step replaces the step's line.
+    if (list.length && list[list.length - 1].stage === ev.stage) list[list.length - 1] = ev;
+    else list.push(ev);
   });
   EventsOn('server:drift', (ev: { id: string; paths: string[] }) => {
     const before = app.drift[ev.id]?.length ?? 0;

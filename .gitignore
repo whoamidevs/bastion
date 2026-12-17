@@ -9,3 +9,4 @@
 !/frontend/dist/.gitkeep
 /build/windows/installer/wails_tools.nsh
 /build/windows/installer/tmp/
+/build/windows/installer/tor/

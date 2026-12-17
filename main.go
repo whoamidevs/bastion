@@ -22,7 +22,7 @@ import (
 var assets embed.FS
 
 // Version is set by the linker in releases.
-var Version = "0.2.0-dev"
+var Version = "0.3.0-dev"
 
 func main() {
 	app, err := desktop.New(Version)
