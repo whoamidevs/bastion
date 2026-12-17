@@ -39,7 +39,8 @@ servers:
 '@ | Set-Content -Encoding utf8 "$env:APPDATA\Bastion\inventory.yaml"
 
 # Wails clears WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; the policy does the same.
-$pol = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+# HKLM, because the runner is elevated and WebView2 then ignores HKCU.
+$pol = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
 New-Item -Force $pol | Out-Null
 Set-ItemProperty $pol 'Bastion.exe' '--remote-debugging-port=9222'
 $app = Start-Process $exe -PassThru
