@@ -1,6 +1,11 @@
 package desktop
 
 import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -333,4 +338,98 @@ func TestWriteFileFollowsSymlink(t *testing.T) {
 	if got := mustRead(t, target); got != "new" {
 		t.Fatalf("target = %q", got)
 	}
+}
+
+// A file of many packets survives the trip both ways: pkg/sftp sends its
+// pieces ahead of the answers, and none may land in the wrong place.
+func TestTransferLargeFileBothWays(t *testing.T) {
+	a, root := filesApp(t)
+	data := make([]byte, 5<<20+12345)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+	local := filepath.Join(root, "big.bin")
+	if err := os.WriteFile(local, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	remote, err := a.UploadFile("t", filepath.ToSlash(filepath.Join(root, "home")), local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.FromSlash(remote)); err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("uploaded copy differs (%d bytes, %v)", len(got), err)
+	}
+	back := filepath.Join(root, "back.bin")
+	if _, err := a.DownloadFile("t", remote, back); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(back); !bytes.Equal(got, data) {
+		t.Fatalf("downloaded copy differs (%d bytes)", len(got))
+	}
+}
+
+// Cancelling stops a transfer in the middle, in both directions.
+func TestTransferCancel(t *testing.T) {
+	a, root := filesApp(t)
+	c, _, err := a.sftpFor("t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := filepath.Join(root, "home", "big.bin")
+	if err := os.WriteFile(big, make([]byte, 8<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, upload := range []bool{true, false} {
+		ctx, cancel := context.WithCancel(context.Background())
+		ev := TransferEvent{Total: 8 << 20}
+		// The first megabyte passes, then the user presses "cancel".
+		stop := &cancelAfter{n: 1 << 20, cancel: cancel}
+		if upload {
+			src, _ := os.Open(big)
+			dst, cerr := c.Create(filepath.ToSlash(big) + ".up")
+			if cerr != nil {
+				t.Fatal(cerr)
+			}
+			err = a.copyChunks(ctx, dst, &tapFile{File: src, tap: stop}, &ev)
+			src.Close()
+			dst.Close()
+		} else {
+			src, oerr := c.Open(filepath.ToSlash(big))
+			if oerr != nil {
+				t.Fatal(oerr)
+			}
+			dst, _ := os.Create(big + ".down")
+			err = a.copyChunks(ctx, io.MultiWriter(dst, stop), src, &ev)
+			src.Close()
+			dst.Close()
+		}
+		if !errors.Is(err, errCancelled) || !ev.Finished || ev.Done >= ev.Total {
+			t.Fatalf("upload=%v: err=%v finished=%v done=%d", upload, err, ev.Finished, ev.Done)
+		}
+	}
+}
+
+// tapFile is a local file whose reads are also shown to tap. It still has
+// Stat, so the upload is sent ahead in many pieces, as a real one is.
+type tapFile struct {
+	*os.File
+	tap io.Writer
+}
+
+func (f *tapFile) Read(p []byte) (int, error) {
+	n, err := f.File.Read(p)
+	_, _ = f.tap.Write(p[:n])
+	return n, err
+}
+
+type cancelAfter struct {
+	n      int
+	cancel context.CancelFunc
+}
+
+func (c *cancelAfter) Write(p []byte) (int, error) {
+	if c.n -= len(p); c.n <= 0 {
+		c.cancel()
+	}
+	return len(p), nil
 }

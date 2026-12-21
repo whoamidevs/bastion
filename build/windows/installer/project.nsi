@@ -91,6 +91,8 @@ LangString NoWebView ${LANG_RUSSIAN} "Не удалось установить �
 LangString NoWebView ${LANG_ENGLISH} "Microsoft WebView2 could not be installed; Bastion needs it. Check your internet connection: Bastion will offer to install it again when it starts."
 LangString GetWebView ${LANG_RUSSIAN} "Скачивается и ставится компонент Microsoft WebView2, это займёт около минуты…"
 LangString GetWebView ${LANG_ENGLISH} "Downloading and installing Microsoft WebView2, this takes about a minute…"
+LangString Warming ${LANG_RUSSIAN} "Подготовка к первому запуску…"
+LangString Warming ${LANG_ENGLISH} "Preparing the first start…"
 LangString OldWindows ${LANG_RUSSIAN} "Bastion работает на Windows 10 и новее."
 LangString OldWindows ${LANG_ENGLISH} "Bastion needs Windows 10 or later."
 LangString BadArch ${LANG_RUSSIAN} "Этот установщик не подходит для процессора вашего компьютера."
@@ -193,6 +195,11 @@ Section "$(SecApp)" SEC_APP
   CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
   WriteRegStr HKCU "Software\${INFO_PRODUCTNAME}" "InstallDir" "$INSTDIR"
   !insertmacro wails.writeUninstaller
+
+  # Первый запуск WebView2 в новом профиле длится несколько секунд. Bastion
+  # проходит его здесь, невидимо, и сам закрывается (не дольше 30 секунд).
+  DetailPrint "$(Warming)"
+  ExecWait '"$INSTDIR\${PRODUCT_EXECUTABLE}" --warm'
 SectionEnd
 
 Section "$(SecDesktop)" SEC_DESKTOP

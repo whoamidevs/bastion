@@ -89,7 +89,7 @@ func (a *App) sftpFor(id string) (*sftp.Client, *session, error) {
 	}
 	ssh := s.client.Client
 	a.mu.Unlock()
-	c, err := sftp.NewClient(ssh, sftp.UseConcurrentReads(true), sftp.MaxPacket(32*1024))
+	c, err := sftp.NewClient(ssh, sftp.UseConcurrentReads(true), sftp.UseConcurrentWrites(true), sftp.MaxPacket(32*1024))
 	if err != nil {
 		return nil, nil, fmt.Errorf("на сервере не включён SFTP (Subsystem sftp в sshd_config): %w", err)
 	}
@@ -511,39 +511,84 @@ func (a *App) copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader
 const progressEvery = 100 * time.Millisecond
 
 // copyChunks is copyWithProgress without the final "finished" event, for batches.
+//
+// The copying itself is left to pkg/sftp, which keeps many requests on the way
+// at once. A loop of "read a piece, write it, wait for the answer" moves one
+// packet per round trip: about 1 MB/s to a server 30 ms away, however fast the
+// line is.
 func (a *App) copyChunks(ctx context.Context, dst io.Writer, src io.Reader, ev *TransferEvent) error {
-	buf := make([]byte, 64*1024)
-	var emitted time.Time
 	a.emit("sftp:progress", *ev)
-	for {
-		if ctx.Err() != nil {
-			ev.Error, ev.Finished = "передача отменена", true
-			a.emit("sftp:progress", *ev)
-			return errCancelled
-		}
-		n, rerr := src.Read(buf)
-		if n > 0 {
-			if _, werr := dst.Write(buf[:n]); werr != nil {
-				ev.Error, ev.Finished = werr.Error(), true
-				a.emit("sftp:progress", *ev)
-				return werr
-			}
-			ev.Done += int64(n)
-			if now := time.Now(); now.Sub(emitted) >= progressEvery {
-				emitted = now
-				a.emit("sftp:progress", *ev)
+	m := &meter{ctx: ctx, ev: ev, emit: func() { a.emit("sftp:progress", *ev) }}
+	var err error
+	if to, ok := dst.(*sftp.File); ok {
+		m.r = src
+		if f, ok := src.(interface{ Stat() (os.FileInfo, error) }); ok {
+			if st, err := f.Stat(); err == nil {
+				m.size = st.Size()
 			}
 		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			ev.Error, ev.Finished = rerr.Error(), true
-			a.emit("sftp:progress", *ev)
-			return rerr
-		}
+		_, err = to.ReadFrom(m)
+	} else if from, ok := src.(*sftp.File); ok {
+		m.w = dst
+		_, err = from.WriteTo(m)
+	} else {
+		m.r = src
+		_, err = io.CopyBuffer(dst, struct{ io.Reader }{m}, make([]byte, 64*1024))
 	}
-	return nil
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		err = errCancelled
+		ev.Error = "передача отменена"
+	} else {
+		ev.Error = err.Error()
+	}
+	ev.Finished = true
+	a.emit("sftp:progress", *ev)
+	return err
+}
+
+// meter counts the bytes that pass and reports them now and then. It stands in
+// for the local side of a transfer: as the reader of an upload or the writer
+// of a download. pkg/sftp calls it from one goroutine, in file order.
+type meter struct {
+	ctx     context.Context
+	r       io.Reader
+	w       io.Writer
+	size    int64 // of the local file being uploaded; 0 when unknown
+	ev      *TransferEvent
+	emit    func()
+	emitted time.Time
+}
+
+// Size tells pkg/sftp how much is coming, so that it sends pieces ahead.
+func (m *meter) Size() int64 { return m.size }
+
+func (m *meter) Read(p []byte) (int, error) {
+	if m.ctx.Err() != nil {
+		return 0, errCancelled
+	}
+	n, err := m.r.Read(p)
+	m.add(n)
+	return n, err
+}
+
+func (m *meter) Write(p []byte) (int, error) {
+	if m.ctx.Err() != nil {
+		return 0, errCancelled
+	}
+	n, err := m.w.Write(p)
+	m.add(n)
+	return n, err
+}
+
+func (m *meter) add(n int) {
+	m.ev.Done += int64(n)
+	if now := time.Now(); n > 0 && now.Sub(m.emitted) >= progressEvery {
+		m.emitted = now
+		m.emit()
+	}
 }
 
 func (a *App) fileJournal(s *session, detail string) {

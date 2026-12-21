@@ -26,6 +26,33 @@
 
   let confirmDelete = $state(false);
 
+  // In a narrow window the tabs do not all fit. The row then scrolls: with the
+  // mouse wheel too, and its faded edge shows that there is more that way.
+  let bar = $state<HTMLElement>();
+  let more = $state({ left: false, right: false });
+  function measure() {
+    if (!bar) return;
+    more = { left: bar.scrollLeft > 1, right: bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1 };
+  }
+  function wheel(e: WheelEvent) {
+    if (!bar || bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    bar.scrollLeft += e.deltaY;
+  }
+  $effect(() => {
+    if (!bar) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  });
+  // The chosen tab is never left out of sight.
+  $effect(() => {
+    void app.tab;
+    void tabs.length;
+    bar?.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    measure();
+  });
+
   async function connect() {
     try {
       await api.Connect(server.ID);
@@ -76,7 +103,7 @@
     <button class="btn sm ghost" title="Удалить" onclick={() => (confirmDelete = true)}><Trash2 size={14} /></button>
   </div>
 </header>
-<nav class="tabs">
+<nav class="tabs" class:more-left={more.left} class:more-right={more.right} bind:this={bar} onscroll={measure} onwheel={wheel}>
   {#each tabs as t}
     <button class="tab" class:active={app.tab === t.id} onclick={() => (app.tab = t.id)}>{t.label}</button>
   {/each}
@@ -136,6 +163,15 @@
     overflow-x: auto;
     scrollbar-width: none;
     min-width: 0;
+    --fade-l: #000;
+    --fade-r: #000;
+    mask-image: linear-gradient(to right, var(--fade-l), #000 36px, #000 calc(100% - 36px), var(--fade-r));
+  }
+  .tabs.more-left {
+    --fade-l: transparent;
+  }
+  .tabs.more-right {
+    --fade-r: transparent;
   }
   .tab {
     padding: 10px 12px;
@@ -163,6 +199,11 @@
   }
   .tab.active::after {
     transform: none;
+  }
+  @media (max-width: 1120px) {
+    .tab {
+      padding: 10px 8px;
+    }
   }
   .err {
     margin-left: auto;

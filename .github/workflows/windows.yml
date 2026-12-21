@@ -1,7 +1,8 @@
 name: Windows
 
 # Собирает установщик и проверяет его на настоящей Windows: ставит, открывает
-# приложение, обновляет поверх открытого и удаляет.
+# приложение, входит с него на настоящую Ubuntu (напрямую и через встроенный
+# Tor), обновляет поверх открытого и удаляет.
 on:
   workflow_dispatch:
   push:
@@ -18,9 +19,14 @@ concurrency:
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # A real Ubuntu 24.04 for Bastion to log in to; the install step starts it.
+      - name: Test server
+        shell: pwsh
+        run: ./build/windows/test/ubuntu.ps1
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -70,7 +76,7 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
-      - name: Install, run, update, uninstall
+      - name: Install, log in to a server, update, uninstall
         shell: pwsh
         run: ./build/windows/test/smoke.ps1
 

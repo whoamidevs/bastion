@@ -1,5 +1,6 @@
 # Installs the built Bastion, drives its window over the DevTools protocol,
-# updates it while it is open, and uninstalls it. Run by CI on Windows.
+# updates it while it is open, and uninstalls it. With the test server of
+# ubuntu.ps1 running, Bastion also logs in to it. Run by CI on Windows.
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot/../../.."
 $setup = (Get-ChildItem "$root/build/bin/Bastion-Setup-*.exe" | Select-Object -First 1).FullName
@@ -10,6 +11,14 @@ $desk = [Environment]::GetFolderPath('Desktop') + '\Bastion.lnk'
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\BastionBastion'
 $shots = "$root/build/bin/shots"
 New-Item -ItemType Directory -Force $shots | Out-Null
+$started = Get-Date
+$tmp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+$serverFile = "$tmp\bastion-server.json"
+$server = $null
+if (((wsl -l -q) -replace "`0", '') -contains 'bastion-test') {
+  & "$PSScriptRoot/ubuntu.ps1" -Start
+  $server = Get-Content $serverFile -Raw | ConvertFrom-Json
+}
 
 function Check($ok, $what) { if ($ok) { "ok   $what" } else { throw "FAIL $what" } }
 function Setup($file, $arg) {
@@ -19,14 +28,27 @@ function Setup($file, $arg) {
 }
 
 Check ((Setup $setup '/S') -eq 0) 'silent install'
+Check (Test-Path "$env:LOCALAPPDATA\Bastion\WebView2\EBWebView") 'the installer prepared the first start'
+Check (-not (Get-Process Bastion -ErrorAction Ignore)) 'and left nothing running'
 Check (Test-Path $exe) 'program file'
+# What Windows' own antivirus says about the installer and what it installed.
+$mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+if (Test-Path $mp) {
+  $st = Get-MpComputerStatus -ErrorAction Ignore
+  "     Windows Defender: service on: $($st.AMServiceEnabled), signatures of $($st.AntivirusSignatureLastUpdated)"
+  foreach ($target in $setup, $dir) {
+    $out = & $mp -Scan -ScanType 3 -File $target -DisableRemediation 2>&1
+    if ($LASTEXITCODE) { $out | ForEach-Object { "     $_" } }
+    if ($st.AMServiceEnabled) { Check ($LASTEXITCODE -eq 0) "Windows Defender finds nothing in $(Split-Path $target -Leaf)" }
+  }
+}
 Check (Test-Path $lnk) 'Start menu shortcut'
 Check (Test-Path "$dir\tor\lyrebird.exe") 'Tor is installed'
 Check (Test-Path $desk) 'desktop shortcut'
 Check (Test-Path $reg) 'listed in installed apps'
 "     version $((Get-ItemProperty $reg).DisplayVersion), size $([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB"
 
-# A server that is never connected to, so that its screens can be opened.
+# Demo is never connected to: its screens are opened empty.
 New-Item -ItemType Directory -Force "$env:APPDATA\Bastion" | Out-Null
 @'
 version: 1
@@ -38,15 +60,42 @@ servers:
     user: root
     route: direct
 '@ | Set-Content -Encoding utf8 "$env:APPDATA\Bastion\inventory.yaml"
+if ($server) {
+  @"
+  - id: ubuntu
+    name: Ubuntu
+    host: 127.0.0.1
+    port: 2222
+    user: root
+    route: direct
+    ask_password: true
+  - id: onion
+    name: Onion
+    host: $($server.onion)
+    port: 22
+    user: root
+    route: tor
+    key_file: '$($server.key)'
+"@ | Add-Content -Encoding utf8 "$env:APPDATA\Bastion\inventory.yaml"
+}
+function Now { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+function Memory {
+  $all = Get-Process Bastion, msedgewebview2, tor, lyrebird -ErrorAction Ignore
+  "     memory: Bastion $([math]::Round((($all | Where-Object Name -eq Bastion | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)) MB, its browser part $([math]::Round((($all | Where-Object Name -eq msedgewebview2 | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)) MB, Tor $([math]::Round((($all | Where-Object Name -in tor, lyrebird | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)) MB"
+}
 
 # Wails clears WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS; the policy does the same.
 # HKLM, because the runner is elevated and WebView2 then ignores HKCU.
 $pol = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
 New-Item -Force $pol | Out-Null
 Set-ItemProperty $pol 'Bastion.exe' '--remote-debugging-port=9222'
+$t0 = Now
 $app = Start-Process $exe -PassThru
-node "$root/build/windows/test/drive.mjs" $shots
+while (-not $app.MainWindowHandle -and (Now) - $t0 -lt 60000) { Start-Sleep -Milliseconds 50; $app.Refresh() }
+"     start: the window is on screen $([math]::Round(((Now) - $t0) / 1000, 1)) s after the launch"
+node "$root/build/windows/test/drive.mjs" $shots first $(if ($server) { $serverFile } else { '' }) $t0
 $driven = $LASTEXITCODE
+Memory
 # The whole screen too: it shows the title bar, and error boxes if there are any.
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -57,6 +106,11 @@ if ($driven) {
   $app.Refresh()
   "     app exited: $($app.HasExited) $(if ($app.HasExited) { $app.ExitCode })"
   Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 | ForEach-Object { "     $($_.CommandLine)" }
+  if ($server) {
+    foreach ($port in 2222, 2223) { "     port ${port} answers: $((Test-NetConnection 127.0.0.1 -Port $port -WarningAction SilentlyContinue).TcpTestSucceeded)" }
+    Get-ChildItem "$tmp\sshd-*.err", "$tmp\tor.err" | ForEach-Object { "     --- $($_.Name)"; Get-Content $_ -Tail 12 | ForEach-Object { "     $_" } }
+    "     $((wsl -l -v) -replace "`0", '' -join ' ')"
+  }
   throw 'FAIL the window does not work'
 }
 
@@ -74,10 +128,27 @@ Check (-not $app.HasExited) 'the first window stays'
 Check (Test-Path "$env:LOCALAPPDATA\Bastion\WebView2") 'WebView2 data is in the local profile'
 
 Check (@(Get-Process tor -ErrorAction Ignore).Count -eq 1) 'one Tor runs'
+Check (-not (Get-Process tor, lyrebird -ErrorAction Ignore | Where-Object { $_.MainWindowHandle -ne 0 })) 'Tor shows no window of its own'
+if ($server) { Check ([bool](cmdkey /list | Select-String 'bastion')) 'the password is kept in Windows Credential Manager' }
 Check ((Setup $setup '/S') -eq 0) 'update while the app is open'
 Check ($app.WaitForExit(5000)) 'the open app was closed'
 Check (Test-Path $exe) 'program file after the update'
 Check (-not (Get-Process tor, lyrebird -ErrorAction Ignore)) 'Tor ended with the app'
+
+if ($server) {
+  # The updated app, started again: the server's key and the password are still known.
+  $t0 = Now
+  $app = Start-Process $exe -PassThru
+  while (-not $app.MainWindowHandle -and (Now) - $t0 -lt 60000) { Start-Sleep -Milliseconds 50; $app.Refresh() }
+  "     second start: the window is on screen $([math]::Round(((Now) - $t0) / 1000, 1)) s after the launch"
+  node "$root/build/windows/test/drive.mjs" $shots again $serverFile $t0
+  if ($LASTEXITCODE) { throw 'FAIL the updated app does not log in' }
+  Memory
+  [void]$app.CloseMainWindow()
+  Check ($app.WaitForExit(15000)) 'closing the window ends the app'
+  Start-Sleep 2
+  Check (-not (Get-Process Bastion, tor, lyrebird -ErrorAction Ignore)) 'nothing is left running'
+}
 
 # _?= keeps the uninstaller in place, so that its exit can be waited for.
 Check ((Setup "$dir\uninstall.exe" "/S _?=$dir") -eq 0) 'uninstall'
@@ -87,3 +158,9 @@ Check (-not (Test-Path $lnk)) 'Start menu shortcut removed'
 Check (-not (Test-Path $desk)) 'desktop shortcut removed'
 Check (-not (Test-Path $reg)) 'gone from installed apps'
 Check (Test-Path "$env:APPDATA\Bastion\inventory.yaml") 'server list kept'
+
+# Windows writes a record whenever a program crashes or hangs.
+$crashes = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $started } -ErrorAction Ignore |
+  Where-Object { $_.ProviderName -in 'Application Error', 'Application Hang', 'Windows Error Reporting' -and $_.Message -match 'Bastion|tor\.exe|lyrebird|msedgewebview2' }
+$crashes | ForEach-Object { "     $($_.ProviderName): $(($_.Message -split "`n")[0])" }
+Check (-not $crashes) 'Windows recorded no crash or hang'

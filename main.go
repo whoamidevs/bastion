@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -22,7 +23,7 @@ import (
 var assets embed.FS
 
 // Version is set by the linker in releases.
-var Version = "0.3.0-dev"
+var Version = "0.3.1-dev"
 
 func main() {
 	app, err := desktop.New(Version)
@@ -82,16 +83,32 @@ func main() {
 			},
 		},
 	}
+	// The very first start is slow on Windows: WebView2 sets up its profile for
+	// several seconds before any page shows. The installer therefore starts
+	// Bastion once with --warm, unseen, so that this happens while installing.
+	warm := runtime.GOOS == "windows" && len(os.Args) > 1 && os.Args[1] == "--warm"
 	if runtime.GOOS == "windows" {
 		start := opts.OnStartup
 		opts.OnStartup = func(ctx context.Context) {
 			fitScreen(ctx, opts.Width, opts.Height)
 			start(ctx)
 		}
+		// Until the page is there the window is empty: its title says why.
+		opts.Title = "Bastion — запускается…"
+		opts.OnDomReady = func(ctx context.Context) {
+			wailsruntime.WindowSetTitle(ctx, "Bastion")
+			if warm {
+				time.AfterFunc(time.Second, func() { wailsruntime.Quit(ctx) }) // WebView2 finishes writing
+			}
+		}
+	}
+	if warm {
+		opts.StartHidden = true
+		time.AfterFunc(30*time.Second, func() { os.Exit(0) }) // the installer waits for this process
 	}
 	// Two windows would overwrite each other's server list: a second start
 	// brings up the first window. BASTION_HOME means a separate set of data.
-	if runtime.GOOS == "windows" && os.Getenv("BASTION_HOME") == "" {
+	if runtime.GOOS == "windows" && os.Getenv("BASTION_HOME") == "" && !warm {
 		var ctx context.Context
 		start := opts.OnStartup
 		opts.OnStartup = func(c context.Context) {
