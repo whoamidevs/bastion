@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { app, toast, errText, openServer, openSecurity, openPlaybook, openFiles, setTheme, selectedServer, type Tab, type SecTab } from '../lib/state.svelte';
+  import { app, toast, errText, openServer, openSecurity, openPlaybook, openFiles, openKeys, setTheme, selectedServer, type Tab, type SecTab } from '../lib/state.svelte';
   import { api } from '../lib/events';
   import { Search } from 'lucide-svelte';
 
@@ -38,6 +38,7 @@
     ['playbooks', 'Плейбуки'], ['plugins', 'Плагины'], ['files', 'Файлы'], ['terminal', 'Терминал'], ['journal', 'Журнал'],
   ];
   const secTabs: [SecTab, string, string][] = [
+    ['compromise', 'Признаки взлома', 'вирус майнер руткит suid debsums взломан'],
     ['logins', 'Кто заходил', 'входы логины ssh'], ['bans', 'Блокировки fail2ban', 'бан разблокировать'], ['ports', 'Порты наружу', 'фаервол открытые'],
     ['users', 'Пользователи и ключи', 'authorized_keys sudo'], ['scheduled', 'Задачи по расписанию', 'cron таймеры'], ['drift', 'Изменения настроек', 'diff конфиги'],
   ];
@@ -61,6 +62,8 @@
       for (const [t, label, kw] of secTabs) out.push({ id: 'sec-' + t, group: sv.Name, label, hint: 'безопасность · ' + kw, run: () => openSecurity(t) });
       out.push({ id: 'reboot', group: sv.Name, label: 'Перезагрузить сервер', hint: 'с подтверждением', run: () => { app.tab = 'overview'; app.ask = 'reboot'; } });
       out.push({ id: 'updates', group: sv.Name, label: 'Обновить пакеты', run: () => openPlaybook('updates', { all: 'yes' }) });
+      out.push({ id: 'baseline', group: sv.Name, label: 'Новый сервер за 5 минут', hint: 'ключ, фаервол, fail2ban, обновления', run: () => (app.baseline = sv.ID) });
+      out.push({ id: 'rotate', group: sv.Name, label: 'Сменить ключ входа', hint: 'ротация ssh-ключа', run: () => openKeys(sv.ID) });
       out.push({
         id: 'pdf', group: sv.Name, label: 'PDF-отчёт о безопасности', run: async () => {
           try {
@@ -78,6 +81,7 @@
       out.push({ id: 'srv-' + s.ID, group: 'Серверы', label: s.Name, hint: `${s.User}@${s.Host}${s.state === 'online' ? ' · онлайн' : ''}`, run: () => openServer(s.ID) });
     }
     out.push({ id: 'new', group: 'Bastion', label: 'Добавить сервер', run: () => (app.wizard = {}) });
+    out.push({ id: 'keys', group: 'Bastion', label: 'SSH-ключи', hint: 'создать ключ, какие серверы его знают', run: () => openKeys() });
     out.push({ id: 'settings', group: 'Bastion', label: 'Настройки', run: () => (app.view = 'settings') });
     out.push({ id: 'theme', group: 'Bastion', label: app.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема', run: () => setTheme(app.theme === 'dark' ? 'light' : 'dark') });
     return out;

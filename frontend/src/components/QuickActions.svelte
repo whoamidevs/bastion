@@ -3,7 +3,7 @@
   import { app, toast, errText, openPlaybook, openSecurity } from '../lib/state.svelte';
   import { api } from '../lib/events';
   import Modal from './Modal.svelte';
-  import { Power, PackageCheck, ShieldCheck, FileDown, RotateCw } from 'lucide-svelte';
+  import { Power, PackageCheck, ShieldCheck, FileDown, RotateCw, Rocket, ScanSearch } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
   const snap = $derived(app.snapshots[server.ID]);
@@ -67,7 +67,9 @@
   <div class="btns">
     <button class="btn sm" class:primary={snap?.RebootRequired} onclick={() => (confirm = true)}><Power size={14} /> Перезагрузить</button>
     <button class="btn sm" onclick={() => openPlaybook('updates', { all: 'yes' })} title="Установить обновления пакетов: сначала покажет, что обновится"><PackageCheck size={14} /> Обновить пакеты{#if snap?.Updates?.Total} · {snap.Updates.Total}{/if}</button>
+    <button class="btn sm" onclick={() => (app.baseline = server.ID)} disabled={server.state !== 'online'} title="Ключ, пароли выключены, фаервол, fail2ban и автообновления — по очереди, с проверкой входа"><Rocket size={14} /> Новый сервер за 5 минут</button>
     <button class="btn sm" onclick={() => openSecurity('checks')}><ShieldCheck size={14} /> Проверить безопасность</button>
+    <button class="btn sm" onclick={() => openSecurity('compromise')} title="Поиск следов взлома: чужие программы, майнеры, лишние ключи"><ScanSearch size={14} /> Признаки взлома</button>
     <button class="btn sm" onclick={pdf} disabled={pdfBusy || !server.score} title={server.score ? 'Отчёт для заказчика или руководителя' : 'Сначала проверьте безопасность'}><FileDown size={14} /> PDF-отчёт</button>
   </div>
 </div>

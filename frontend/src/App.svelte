@@ -19,6 +19,8 @@
   import Files from './screens/Files.svelte';
   import Plugins from './screens/Plugins.svelte';
   import JournalView from './screens/JournalView.svelte';
+  import Keys from './screens/Keys.svelte';
+  import Baseline from './components/Baseline.svelte';
   import { app, selectedServer } from './lib/state.svelte';
 
   const server = $derived(selectedServer());
@@ -31,6 +33,8 @@
       <div class="empty">загрузка…</div>
     {:else if app.view === 'settings'}
       <Settings />
+    {:else if app.view === 'keys'}
+      <section class="content"><div class="inner"><Keys /></div></section>
     {:else if app.view === 'server' && server}
       <TopBar {server} />
       <section class="content" class:flush={app.tab === 'terminal'}>
@@ -60,6 +64,10 @@
 
 {#if app.wizard}
   <ServerWizard edit={app.wizard.edit} onclose={() => (app.wizard = null)} />
+{/if}
+{#if app.baseline}
+  {@const bs = app.servers.find((s) => s.ID === app.baseline)}
+  {#if bs}<Baseline server={bs} onclose={() => (app.baseline = '')} />{/if}
 {/if}
 <PromptModal />
 <CommandPalette />

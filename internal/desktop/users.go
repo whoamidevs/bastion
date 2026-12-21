@@ -161,6 +161,7 @@ func (a *App) Users(id string) (UsersView, error) {
 	a.mu.Lock()
 	sv := a.sess(id).server
 	a.mu.Unlock()
+	a.recordKeyScan(id, parseKeysDump(secs["keys"]))
 	return buildUsers(secs, loginKeys(sv), localKeys(sv), time.Now()), nil
 }
 
@@ -473,14 +474,32 @@ func (a *App) RemoveKey(id, user, file, fp string) error {
 	if user == sv.User && remain == 0 && view.SSHD["passwordauthentication"] == "no" {
 		return &sshx.UserError{Msg: "Это последний ключ пользователя " + user + ", а вход по паролю выключен.", Hint: "После удаления на сервер не войти. Сначала добавьте другой ключ."}
 	}
-	ctx, cancel := ctxTimeout(time.Minute)
-	defer cancel()
-	r, err := c.Run(ctx, c.Sudo("cat "+sshx.ShellQuote(file)))
-	if err != nil {
+	if _, err := a.rewriteKeyFile(c, file, fp, user == sv.User); err != nil {
 		return err
 	}
+	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "key-remove", Detail: fmt.Sprintf("%s: удалён ключ %s из %s", user, fp, file)})
+	go a.rebaselinePaths(id, []string{file})
+	return nil
+}
+
+// rewriteKeyFile removes every line with the given key fingerprint from an
+// authorized_keys file: atomically, keeping owner and mode, only if the file
+// did not change since it was read, with a dated copy left next to it.
+// Returns the number of lines removed. own: the file belongs to the account
+// Bastion logs in as, so no sudo is needed.
+func (a *App) rewriteKeyFile(c *sshx.Client, file, fp string, own bool) (int, error) {
+	ctx, cancel := ctxTimeout(time.Minute)
+	defer cancel()
+	sudo := c.Sudo
+	if own {
+		sudo = func(cmd string) string { return cmd }
+	}
+	r, err := c.Run(ctx, sudo("cat "+sshx.ShellQuote(file)))
+	if err != nil {
+		return 0, err
+	}
 	if r.Code != 0 {
-		return opError("Не удалось прочитать "+file, r)
+		return 0, opError("Не удалось прочитать "+file, r)
 	}
 	old := r.Stdout
 	lines := strings.SplitAfter(old, "\n")
@@ -497,7 +516,7 @@ func (a *App) RemoveKey(id, user, file, fp string) error {
 		keep.WriteString(ln)
 	}
 	if removed == 0 {
-		return errors.New("ключ не найден в файле — обновите список")
+		return 0, errors.New("ключ не найден в файле — обновите список")
 	}
 	sum := sha256.Sum256([]byte(old))
 	// Replace atomically, keeping owner and mode, only if the file did not
@@ -512,15 +531,12 @@ chown --reference="$f" "$t" 2>/dev/null || true
 chmod --reference="$f" "$t" 2>/dev/null || chmod 600 "$t"
 mv "$t" "$f"
 `, sshx.ShellQuote(file), hex.EncodeToString(sum[:]))
-	r, err = c.RunInput(ctx, c.Sudo("sh -c "+sshx.ShellQuote(script+"exit 0")), []byte(keep.String()))
-	_ = r
+	r, err = c.RunInput(ctx, sudo("sh -c "+sshx.ShellQuote(script+"exit 0")), []byte(keep.String()))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if r.Code != 0 {
-		return opError("Ключ не удалён", r)
+		return 0, opError("Ключ не удалён", r)
 	}
-	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "key-remove", Detail: fmt.Sprintf("%s: удалён ключ %s из %s", user, fp, file)})
-	go a.rebaselinePaths(id, []string{file})
-	return nil
+	return removed, nil
 }

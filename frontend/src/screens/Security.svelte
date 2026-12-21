@@ -9,13 +9,15 @@
   import Users from './security/Users.svelte';
   import Scheduled from './security/Scheduled.svelte';
   import Drift from './security/Drift.svelte';
-  import { ShieldCheck, LogIn, Ban, Globe, Users as UsersIcon, Clock, FileDiff } from 'lucide-svelte';
+  import Compromise from './security/Compromise.svelte';
+  import { ShieldCheck, LogIn, Ban, Globe, Users as UsersIcon, Clock, FileDiff, ScanSearch } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
 
   const drift = $derived(app.drift[server.ID]?.length ?? 0);
   const subs: { id: SecTab; label: string; icon: any }[] = [
     { id: 'checks', label: 'Проверка', icon: ShieldCheck },
+    { id: 'compromise', label: 'Признаки взлома', icon: ScanSearch },
     { id: 'logins', label: 'Кто заходил', icon: LogIn },
     { id: 'bans', label: 'Блокировки', icon: Ban },
     { id: 'ports', label: 'Порты наружу', icon: Globe },
@@ -42,6 +44,7 @@
 </nav>
 
 {#if app.secTab === 'checks'}<Checks {server} />
+{:else if app.secTab === 'compromise'}<Compromise {server} />
 {:else if app.secTab === 'logins'}<Logins {server} />
 {:else if app.secTab === 'bans'}<Bans {server} />
 {:else if app.secTab === 'ports'}<Exposure {server} />

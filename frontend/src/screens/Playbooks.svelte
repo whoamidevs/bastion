@@ -9,7 +9,7 @@
   import Modal from '../components/Modal.svelte';
   import Waiting from '../components/Waiting.svelte';
   import { onDestroy } from 'svelte';
-  import { Play, ShieldAlert, RotateCcw, CheckCircle2, FileCode2, Eye, EyeOff } from 'lucide-svelte';
+  import { Play, ShieldAlert, RotateCcw, CheckCircle2, FileCode2, Eye, EyeOff, Rocket } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
 
@@ -227,6 +227,10 @@
 
 <div class="layout fade-in">
   <aside class="list">
+    <button class="baseline" onclick={() => (app.baseline = server.ID)} disabled={server.state !== 'online'} title="Ключ, пароли выключены, фаервол, fail2ban и автообновления — одной кнопкой">
+      <Rocket size={15} />
+      <span><b>Новый сервер за 5 минут</b><span class="muted">базовая защита одной кнопкой</span></span>
+    </button>
     {#each grouped as [cat, list]}
       <div class="group">{catTitle[cat] ?? cat}</div>
       {#each list as p (p.id)}
@@ -700,5 +704,33 @@
     height: 100%;
     background: var(--rose);
     transition: transform 1s linear;
+  }
+  .baseline {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border-radius: var(--radius-s);
+    border: 1px solid var(--accent);
+    background: var(--accent-bg);
+    color: var(--accent);
+  }
+  .baseline span {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .baseline b {
+    color: var(--text);
+    font-size: 13px;
+  }
+  .baseline .muted {
+    font-size: 11.5px;
+  }
+  .baseline:disabled {
+    opacity: 0.55;
   }
 </style>

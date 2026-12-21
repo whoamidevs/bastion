@@ -58,6 +58,8 @@ type App struct {
 	seq      int
 	ipc      ipCache
 	own      ownConns   // connections Bastion opened, as the servers saw them
+	keyScans keyScans   // which keys each server accepted at the last look
+	compMu   sync.Mutex // serialises "signs of a break-in" baseline files
 	geo      geoCache   // country lookups for login addresses
 	exits    exitList   // Tor exit addresses, for the "server sees Tor" check
 	baseMu   sync.Mutex // serialises baseline (config watch) files

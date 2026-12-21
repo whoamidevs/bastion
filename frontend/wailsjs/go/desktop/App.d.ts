@@ -28,6 +28,12 @@ export function CloseShell(arg1:string):Promise<void>;
 
 export function Compress(arg1:string,arg2:Array<string>,arg3:string):Promise<string>;
 
+export function Compromise(arg1:string):Promise<desktop.CompromiseView>;
+
+export function CompromiseAccept(arg1:string,arg2:Array<string>):Promise<void>;
+
+export function CompromiseForget(arg1:string):Promise<void>;
+
 export function ConfigWatch(arg1:string):Promise<desktop.DriftView>;
 
 export function ConfirmRun(arg1:string):Promise<desktop.RunView>;
@@ -96,21 +102,29 @@ export function ForgetHostKey(arg1:string):Promise<void>;
 
 export function ForgetPasswords(arg1:string):Promise<void>;
 
+export function GenerateKey(arg1:string,arg2:string,arg3:string):Promise<desktop.LocalKey>;
+
 export function History(arg1:string):Promise<stats.History>;
 
 export function ImportSSHConfig(arg1:string):Promise<number>;
 
 export function Info():Promise<desktop.AppInfo>;
 
+export function InstallKey(arg1:string,arg2:string,arg3:string):Promise<string>;
+
 export function IssueBundle(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 
 export function Journal(arg1:string,arg2:number):Promise<Array<journal.Entry>>;
+
+export function Keys():Promise<desktop.KeysView>;
 
 export function LastAssessment(arg1:string):Promise<desktop.Assessment>;
 
 export function ListDir(arg1:string,arg2:string):Promise<desktop.DirListing>;
 
 export function LoginCountries(arg1:string,arg2:Array<string>):Promise<Record<string, string>>;
+
+export function LoginInfo(arg1:string):Promise<desktop.LoginInfo>;
 
 export function Logins(arg1:string):Promise<desktop.LoginsView>;
 
@@ -133,6 +147,8 @@ export function PlaybookSource(arg1:string):Promise<string>;
 export function Playbooks(arg1:string):Promise<Array<desktop.PlaybookView>>;
 
 export function Plugins(arg1:string):Promise<Array<desktop.PluginView>>;
+
+export function ProveLogin(arg1:string,arg2:string):Promise<void>;
 
 export function ReadFile(arg1:string,arg2:string):Promise<desktop.FileContent>;
 
@@ -172,6 +188,8 @@ export function SaveSettings(arg1:config.Settings):Promise<void>;
 
 export function SaveTerminalText(arg1:string,arg2:string):Promise<string>;
 
+export function ScanKeys():Promise<desktop.KeysView>;
+
 export function Scheduled(arg1:string):Promise<desktop.ScheduledView>;
 
 export function ScoreHistory(arg1:string):Promise<Array<desktop.ScorePoint>>;
@@ -185,6 +203,8 @@ export function Servers():Promise<Array<desktop.ServerView>>;
 export function ShellInput(arg1:string,arg2:string):Promise<void>;
 
 export function ShellResize(arg1:string,arg2:number,arg3:number):Promise<void>;
+
+export function SwitchKey(arg1:string,arg2:string,arg3:boolean):Promise<desktop.RotateResult>;
 
 export function ToggleFavorite(arg1:string):Promise<void>;
 

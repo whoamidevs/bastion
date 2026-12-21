@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { desktop } from '../../../wailsjs/go/models';
-  import { toast, errText } from '../../lib/state.svelte';
+  import { toast, errText, openKeys } from '../../lib/state.svelte';
   import { api } from '../../lib/events';
   import { createLoader } from '../../lib/load.svelte';
   import { when } from '../../lib/format';
@@ -50,7 +50,9 @@
   <Waiting {server} text="Учётные записи и ключи читаются с подключённого сервера." />
 {:else}
   <div class="fade-in">
-    <SecHead title="Пользователи и ключи" sub="Кто может войти на сервер, у кого права администратора и чьи ключи открывают дверь. Ключ без подписи или с незнакомой подписью — повод проверить, откуда он взялся." busy={L.st.busy} at={v?.at as any} onrefresh={L.load} />
+    <SecHead title="Пользователи и ключи" sub="Кто может войти на сервер, у кого права администратора и чьи ключи открывают дверь. Ключ без подписи или с незнакомой подписью — повод проверить, откуда он взялся." busy={L.st.busy} at={v?.at as any} onrefresh={L.load}>
+      <button class="btn sm" onclick={() => openKeys(server.ID)} title="Новый ключ на сервер, проверка входа, затем удаление старого"><KeyRound size={13} /> Сменить ключ входа</button>
+    </SecHead>
     {#if L.st.error}<p class="bad">{L.st.error}</p>{/if}
     {#if v}
       <div class="card summary">

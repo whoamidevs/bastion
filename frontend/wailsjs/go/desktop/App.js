@@ -42,6 +42,18 @@ export function Compress(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['Compress'](arg1, arg2, arg3);
 }
 
+export function Compromise(arg1) {
+  return window['go']['desktop']['App']['Compromise'](arg1);
+}
+
+export function CompromiseAccept(arg1, arg2) {
+  return window['go']['desktop']['App']['CompromiseAccept'](arg1, arg2);
+}
+
+export function CompromiseForget(arg1) {
+  return window['go']['desktop']['App']['CompromiseForget'](arg1);
+}
+
 export function ConfigWatch(arg1) {
   return window['go']['desktop']['App']['ConfigWatch'](arg1);
 }
@@ -178,6 +190,10 @@ export function ForgetPasswords(arg1) {
   return window['go']['desktop']['App']['ForgetPasswords'](arg1);
 }
 
+export function GenerateKey(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['GenerateKey'](arg1, arg2, arg3);
+}
+
 export function History(arg1) {
   return window['go']['desktop']['App']['History'](arg1);
 }
@@ -190,12 +206,20 @@ export function Info() {
   return window['go']['desktop']['App']['Info']();
 }
 
+export function InstallKey(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['InstallKey'](arg1, arg2, arg3);
+}
+
 export function IssueBundle(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['IssueBundle'](arg1, arg2, arg3);
 }
 
 export function Journal(arg1, arg2) {
   return window['go']['desktop']['App']['Journal'](arg1, arg2);
+}
+
+export function Keys() {
+  return window['go']['desktop']['App']['Keys']();
 }
 
 export function LastAssessment(arg1) {
@@ -208,6 +232,10 @@ export function ListDir(arg1, arg2) {
 
 export function LoginCountries(arg1, arg2) {
   return window['go']['desktop']['App']['LoginCountries'](arg1, arg2);
+}
+
+export function LoginInfo(arg1) {
+  return window['go']['desktop']['App']['LoginInfo'](arg1);
 }
 
 export function Logins(arg1) {
@@ -252,6 +280,10 @@ export function Playbooks(arg1) {
 
 export function Plugins(arg1) {
   return window['go']['desktop']['App']['Plugins'](arg1);
+}
+
+export function ProveLogin(arg1, arg2) {
+  return window['go']['desktop']['App']['ProveLogin'](arg1, arg2);
 }
 
 export function ReadFile(arg1, arg2) {
@@ -330,6 +362,10 @@ export function SaveTerminalText(arg1, arg2) {
   return window['go']['desktop']['App']['SaveTerminalText'](arg1, arg2);
 }
 
+export function ScanKeys() {
+  return window['go']['desktop']['App']['ScanKeys']();
+}
+
 export function Scheduled(arg1) {
   return window['go']['desktop']['App']['Scheduled'](arg1);
 }
@@ -356,6 +392,10 @@ export function ShellInput(arg1, arg2) {
 
 export function ShellResize(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['ShellResize'](arg1, arg2, arg3);
+}
+
+export function SwitchKey(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['SwitchKey'](arg1, arg2, arg3);
 }
 
 export function ToggleFavorite(arg1) {

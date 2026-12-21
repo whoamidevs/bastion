@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { app, openServer, setTheme } from '../lib/state.svelte';
+  import { app, openServer, setTheme, openKeys } from '../lib/state.svelte';
   import { scoreClass } from '../lib/format';
   import Badge from './Badge.svelte';
-  import { Plus, Settings, Search, Star, Shield, Sun, Moon, ShieldCheck } from 'lucide-svelte';
+  import { Plus, Settings, Search, Star, Shield, Sun, Moon, ShieldCheck, KeyRound } from 'lucide-svelte';
 
   const filtered = $derived.by(() => {
     const q = app.filter.trim().toLowerCase();
@@ -68,6 +68,7 @@
     <button class="btn icon" title="Тема" onclick={() => setTheme(app.theme === 'dark' ? 'light' : 'dark')}>
       {#if app.theme === 'dark'}<Sun size={15} />{:else}<Moon size={15} />{/if}
     </button>
+    <button class="btn icon" class:active={app.view === 'keys'} title="SSH-ключи: какие есть и на каких серверах" onclick={() => openKeys()}><KeyRound size={15} /></button>
     <button class="btn icon" class:active={app.view === 'settings'} title="Настройки" onclick={() => (app.view = 'settings')}><Settings size={15} /></button>
   </div>
   <div class="statusline muted">{online} из {app.servers.length} онлайн</div>

@@ -15,8 +15,8 @@ export type Prompt = {
 export type Toast = { id: number; kind: 'info' | 'ok' | 'warn' | 'error'; text: string };
 export type StageEvent = { id: string; stage: string; detail?: string; at: number };
 
-export type View = 'welcome' | 'server' | 'settings';
-export type SecTab = 'checks' | 'logins' | 'bans' | 'ports' | 'users' | 'scheduled' | 'drift';
+export type View = 'welcome' | 'server' | 'settings' | 'keys';
+export type SecTab = 'checks' | 'compromise' | 'logins' | 'bans' | 'ports' | 'users' | 'scheduled' | 'drift';
 export type Tab = 'overview' | 'stats' | 'security' | 'services' | 'docker' | 'coolify' | 'logs' | 'playbooks' | 'plugins' | 'files' | 'terminal' | 'journal';
 
 export const app = $state({
@@ -39,6 +39,8 @@ export const app = $state({
   toasts: [] as Toast[],
   theme: (localStorage.getItem('bastion.theme') as 'dark' | 'light') || 'dark',
   wizard: null as null | { edit?: inventory.Server },
+  baseline: '' as string, // server id the «new server in 5 minutes» wizard is open for
+  keysFor: '' as string, // server the key manager should offer to switch keys on
   filter: '',
   infoLine: '',
 });
@@ -111,4 +113,10 @@ export function openFiles(path: string) {
     /* no storage */
   }
   app.tab = 'files';
+}
+
+/** Opens the key manager, optionally focused on one server. */
+export function openKeys(serverID = '') {
+  app.keysFor = serverID;
+  app.view = 'keys';
 }

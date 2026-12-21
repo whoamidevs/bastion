@@ -7,6 +7,8 @@ import "strings"
 // in the script. Dev tool only: lets the UI be exercised without a Linux box.
 func auditFixture(script string) (string, bool) {
 	switch {
+	case strings.Contains(script, "sec suidpkg"): // «Признаки взлома» (before the schedule: it includes that script)
+		return fxCompromise + strings.TrimSuffix(fxScheduled, "@@@ end\n") + fxKeys + "@@@ end\n", true
 	case strings.Contains(script, "PAT='(Accepted|Partial)"):
 		return fxLogins, true
 	case strings.Contains(script, "sec shadow"):
@@ -19,6 +21,8 @@ func auditFixture(script string) (string, bool) {
 		return fxExposure, true
 	case strings.Contains(script, "reboot-required.pkgs"):
 		return fxReboot, true
+	case strings.Contains(script, "sec keys\nAKF="): // key manager scan
+		return fxKeys + "@@@ end\n", true
 	}
 	return "", false
 }
@@ -196,4 +200,66 @@ openssl
 @@@ kernels
 6.8.0-49-generic
 @@@ end
+`
+
+const fxCompromise = `@@@ whoami
+0
+@@@ passwd
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
+deploy:x:1000:1000:Deploy:/home/deploy:/bin/bash
+@@@ suid
+/usr/bin/chfn
+/usr/bin/chsh
+/usr/bin/gpasswd
+/usr/bin/mount
+/usr/bin/newgrp
+/usr/bin/passwd
+/usr/bin/su
+/usr/bin/sudo
+/usr/bin/umount
+/usr/bin/crontab
+/usr/lib/dbus-1.0/dbus-daemon-launch-helper
+/usr/lib/openssh/ssh-keysign
+/usr/local/bin/netmon
+@@@ suidpkg
+/usr/bin/chfn
+/usr/bin/chsh
+/usr/bin/gpasswd
+/usr/bin/mount
+/usr/bin/newgrp
+/usr/bin/passwd
+/usr/bin/su
+/usr/bin/sudo
+/usr/bin/umount
+/usr/bin/crontab
+/usr/lib/dbus-1.0/dbus-daemon-launch-helper
+/usr/lib/openssh/ssh-keysign
+@@@ verify
+@@tool dpkg
+??5?????? c /etc/sudoers
+missing     /usr/share/doc/sudo/README.Debian
+@@@ preload
+@@@ units
+Id=ssh.service
+FragmentPath=/usr/lib/systemd/system/ssh.service
+ExecStart={ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D $SSHD_OPTS ; ignore_errors=no }
+
+Id=nginx.service
+FragmentPath=/usr/lib/systemd/system/nginx.service
+ExecStart={ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -g daemon on; master_process on; ; ignore_errors=no }
+
+Id=shopbot.service
+FragmentPath=/etc/systemd/system/shopbot.service
+ExecStart={ path=/usr/bin/node ; argv[]=/usr/bin/node /srv/shopbot/index.js ; ignore_errors=no }
+@@@ unitpkg
+/usr/lib/systemd/system/ssh.service
+/usr/lib/systemd/system/nginx.service
+@@@ shellrc
+@@@ procs
+812	root	/usr/sbin/nginx (deleted)	nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+@@@ top
+  812 root      0.3 nginx    nginx: master process /usr/sbin/nginx
+    1 root      0.0 systemd  /sbin/init
 `
