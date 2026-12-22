@@ -164,8 +164,6 @@ func (a *App) DockerAction(id, action, target string) (string, error) {
 	switch action {
 	case "prune-containers":
 		cmd = "docker container prune -f"
-	case "prune-images":
-		cmd = "docker image prune -f"
 	default:
 		verb, ok := dockerActions[action]
 		if !ok {

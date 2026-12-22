@@ -211,9 +211,10 @@ func (s *Server) exec(cmd string, c ssh.Channel) int {
 		cmd = s.opt.Rewrite(cmd)
 	}
 	if s.opt.Hook != nil {
-		// Read stdin eagerly only for `sh -s` style commands where the script is piped.
+		// Read stdin eagerly for every `sh -s` command, whatever stands before it:
+		// a hook that does not see the script lets it run on this machine.
 		var stdin []byte
-		if cmd == "/bin/sh -s" || strings.HasPrefix(cmd, "sh -s") || strings.Contains(cmd, "/bastion-vault") {
+		if strings.Contains(cmd, "sh -s") || strings.Contains(cmd, "/bastion-vault") {
 			stdin, _ = io.ReadAll(c)
 		}
 		if out, code, ok := s.opt.Hook(cmd, stdin); ok {

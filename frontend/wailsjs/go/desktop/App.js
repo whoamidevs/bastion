@@ -158,6 +158,14 @@ export function DockerAction(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['DockerAction'](arg1, arg2, arg3);
 }
 
+export function DockerCleanup(arg1, arg2) {
+  return window['go']['desktop']['App']['DockerCleanup'](arg1, arg2);
+}
+
+export function DockerCleanupScan(arg1) {
+  return window['go']['desktop']['App']['DockerCleanupScan'](arg1);
+}
+
 export function DockerLimits(arg1, arg2) {
   return window['go']['desktop']['App']['DockerLimits'](arg1, arg2);
 }

@@ -58,6 +58,9 @@ func main() {
 		if out, code, ok := cryptFixture(cmd, stdin); ok {
 			return out, code, true
 		}
+		if out, ok := dockerFixture(s); ok {
+			return out, 0, true
+		}
 		switch {
 		case strings.Contains(s, "Bastion security audit collector"):
 			return secFx, 0, true

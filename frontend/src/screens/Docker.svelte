@@ -3,6 +3,7 @@
   import { api } from '../lib/events';
   import { app, toast, errText } from '../lib/state.svelte';
   import Waiting from '../components/Waiting.svelte';
+  import DockerCleanup from '../components/DockerCleanup.svelte';
   import { newTab } from '../lib/terminals.svelte';
   import { RefreshCw, Play, Square, RotateCw, Pause, Trash2, ScrollText, Container, Box, Eraser, SlidersHorizontal, SquareTerminal } from 'lucide-svelte';
 
@@ -16,6 +17,7 @@
   let logs = $state('');
   let logsBusy = $state(false);
   let loadedFor = $state('');
+  let cleaning = $state(false); // «Очистка места» is deleting right now
 
   async function load(quiet = false) {
     if (!quiet) busy = true;
@@ -34,7 +36,7 @@
     acting = `${action}:${target}`;
     try {
       const out = await api.DockerAction(server.ID, action, target);
-      if (action === 'prune-containers' || action === 'prune-images') toast('ok', out ? out.split('\n').pop() ?? 'Готово' : 'Удалять было нечего');
+      if (action === 'prune-containers') toast('ok', out ? out.split('\n').pop() ?? 'Готово' : 'Удалять было нечего');
       if (logsFor === target && (action === 'remove')) (logsFor = ''), (logs = '');
       if (limFor === target && action === 'remove') limFor = '';
       await load(true);
@@ -212,7 +214,7 @@
   $effect(() => {
     if (server.state !== 'online') return;
     const t = setInterval(() => {
-      if (!busy && !acting && !confirm) void load(true);
+      if (!busy && !acting && !confirm && !cleaning) void load(true);
     }, 15000);
     return () => clearInterval(t);
   });
@@ -255,6 +257,8 @@
     <p class="muted">Docker {view.version} · контейнеров {view.containers.length}, работает {view.running} · образов {view.images.length}</p>
     <button class="btn sm ghost" onclick={() => load()} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /> обновить</button>
   </div>
+
+  {#key server.ID}<DockerCleanup serverID={server.ID} blocked={!!acting} bind:cleaning onDone={() => load(true)} />{/key}
 
   <div class="card fade-in">
     <div class="cardhead">
@@ -407,7 +411,6 @@
   <div class="card fade-in">
     <div class="cardhead">
       <h3><Box size={15} /> Образы</h3>
-      <button class="btn sm ghost" onclick={() => ask('prune-images', '', 'Удалить образы, которые не нужны ни одному контейнеру и не имеют тега? Освобождает место; нужные образы не трогаются.')} disabled={!!acting}><Eraser size={13} /> убрать неиспользуемые</button>
     </div>
     {#if view.images.length === 0}
       <p class="muted">Образов нет.</p>
@@ -431,9 +434,6 @@
         </tbody>
       </table>
     {/if}
-    {#if confirm?.action === 'prune-images'}
-      <div class="confirm"><span>{confirm.text}</span><button class="btn sm" onclick={() => (confirm = null)}>Отмена</button><button class="btn sm danger" onclick={() => run('prune-images')}>Удалить</button></div>
-    {/if}
   </div>
   <p class="muted small" style="margin-top:12px">Каждое действие записывается в «Журнал». Лимиты памяти и процессора меняются кнопкой с ползунками в строке контейнера. Загрузка образов и запуск новых контейнеров пока делаются в «Терминале».</p>
 {/if}
@@ -446,7 +446,8 @@
     gap: 12px;
     margin-bottom: 14px;
   }
-  .card + .card {
+  .card + .card,
+  :global(.dc) + .card {
     margin-top: 14px;
   }
   .cardhead {

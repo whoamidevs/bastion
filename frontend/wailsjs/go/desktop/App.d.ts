@@ -86,6 +86,10 @@ export function Docker(arg1:string):Promise<desktop.DockerView>;
 
 export function DockerAction(arg1:string,arg2:string,arg3:string):Promise<string>;
 
+export function DockerCleanup(arg1:string,arg2:desktop.CleanupRequest):Promise<desktop.CleanupResult>;
+
+export function DockerCleanupScan(arg1:string):Promise<desktop.CleanupView>;
+
 export function DockerLimits(arg1:string,arg2:string):Promise<desktop.DockerLimitsView>;
 
 export function DockerLogs(arg1:string,arg2:string,arg3:number):Promise<string>;

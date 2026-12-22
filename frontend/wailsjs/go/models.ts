@@ -299,6 +299,248 @@ export namespace desktop {
 	        this.servers = source["servers"];
 	    }
 	}
+	export class CleanupImage {
+	    id: string;
+	    refs: string[];
+	    bytes: number;
+	    created: string;
+	    hold?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupImage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.refs = source["refs"];
+	        this.bytes = source["bytes"];
+	        this.created = source["created"];
+	        this.hold = source["hold"];
+	    }
+	}
+	export class CleanupRepo {
+	    repo: string;
+	    kept: string[];
+	    remove: string[];
+	    untagged: number;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupRepo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repo = source["repo"];
+	        this.kept = source["kept"];
+	        this.remove = source["remove"];
+	        this.untagged = source["untagged"];
+	        this.bytes = source["bytes"];
+	    }
+	}
+	export class CleanupPlan {
+	    keep: number;
+	    repos: CleanupRepo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupPlan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.keep = source["keep"];
+	        this.repos = this.convertValues(source["repos"], CleanupRepo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CleanupRegistry {
+	    container: string;
+	    total: number;
+	    garbage: number;
+	    plans: CleanupPlan[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupRegistry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.container = source["container"];
+	        this.total = source["total"];
+	        this.garbage = source["garbage"];
+	        this.plans = this.convertValues(source["plans"], CleanupPlan);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CleanupRepoPick {
+	    repo: string;
+	    tags: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupRepoPick(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repo = source["repo"];
+	        this.tags = source["tags"];
+	    }
+	}
+	export class CleanupRegistryPick {
+	    container: string;
+	    repos: CleanupRepoPick[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupRegistryPick(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.container = source["container"];
+	        this.repos = this.convertValues(source["repos"], CleanupRepoPick);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class CleanupRequest {
+	    images: string[];
+	    cache: boolean;
+	    keep: number;
+	    registries: CleanupRegistryPick[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.images = source["images"];
+	        this.cache = source["cache"];
+	        this.keep = source["keep"];
+	        this.registries = this.convertValues(source["registries"], CleanupRegistryPick);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CleanupResult {
+	    freed: number;
+	    errors: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.freed = source["freed"];
+	        this.errors = source["errors"];
+	    }
+	}
+	export class CleanupView {
+	    images: CleanupImage[];
+	    images_err: boolean;
+	    cache: number;
+	    registries: CleanupRegistry[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.images = this.convertValues(source["images"], CleanupImage);
+	        this.images_err = source["images_err"];
+	        this.cache = source["cache"];
+	        this.registries = this.convertValues(source["registries"], CleanupRegistry);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CompFinding {
 	    key: string;
 	    level: string;
