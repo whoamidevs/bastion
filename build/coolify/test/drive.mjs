@@ -53,7 +53,8 @@ async function until(what, fn, ms = 60000, step = 1000) {
 // fill a field by its label, open a section, a tab, a row.
 const helpers = `
 window.sl = (ms) => new Promise((r) => setTimeout(r, ms));
-window.vis = (s, root = document) => [...root.querySelectorAll(s)].filter((e) => e.offsetParent);
+window.vis = (s, root = document) => [...root.querySelectorAll(s)].filter((e) => e.checkVisibility());
+window.type = async (ph, v) => { const i = vis('main input').find((i) => i.placeholder === ph); if (!i) throw new Error('no field with «' + ph + '»'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); await sl(100); };
 window.reqs = []; window.pending = 0;
 if (!window.__wrapped) {
   window.__wrapped = true;
@@ -99,7 +100,7 @@ async function step(name, code, { expect = null, ms = 180000 } = {}) {
     failed.push(name);
     console.log('FAIL ' + name + ': ' + err);
     await shot('fail-' + failed.length).catch(() => {});
-    await js(`(async () => { for (const b of vis('main button').filter((b) => b.textContent.trim() === 'Отмена')) b.click(); await sl(200); })()`).catch(() => {});
+    await js(`(async () => { for (const b of vis('main button').filter((b) => b.textContent.trim() === 'Отмена' || b.title === 'Закрыть')) b.click(); await sl(200); })()`).catch(() => {});
   } else console.log('ok   ' + name + (out === undefined ? '' : ': ' + String(out).slice(0, 300)));
   return !err;
 }
@@ -118,6 +119,8 @@ await until('Coolify answers', () => js(`!!document.querySelector('nav.cf-subnav
 await shot('start');
 console.log('ok   token made, ' + (await js(`document.querySelector('.head p').innerText`)));
 
+await step('first project', `if ((await api1('GET', '/projects')).length) return 'there is one'; await press('создать'); await type('Название проекта', 'Проверка'); await press('Создать проект'); if (!vis('main .what').length) throw new Error('no form'); await press('Закрыть');`);
+await step('environments', `await nav('Проекты'); vis('main button').find((b) => b.textContent.trim() === 'Проверка' || b.textContent.includes('Проверка'))?.click(); await idle(); await type('новое окружение', 'staging'); vis('main input').find((i) => i.placeholder === 'новое окружение').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await idle(); const p = (await api1('GET', '/projects'))[0]; const e = await api1('GET', '/projects/' + p.uuid + '/environments'); if (!e.some((x) => x.name === 'staging')) throw new Error('no staging: ' + JSON.stringify(e).slice(0, 200));`);
 await step('server is made ready', `await nav('Серверы'); await row('localhost'); await press('поставить недостающее'); await yes();
   for (let i = 0; i < 40; i++) { const s = await api1('GET', '/servers'); if (s[0]?.settings?.is_usable) return 'usable'; await sl(4000); } throw new Error('not usable: ' + JSON.stringify((await api1('GET', '/servers'))[0]?.settings).slice(0, 500));`, { ms: 240000 });
 await step('server settings', `await nav('Настройки', 1); await fill('Описание', 'проверка'); await fill('Сборок одновременно', '3'); await fill('Предупреждать, когда диск занят на, %', '85'); await fill('Часовой пояс', 'Europe/Moscow'); await press('Сохранить');`);
@@ -136,19 +139,18 @@ await step('server variables', `await nav('Общие переменные', 1);
 await step('this server cannot be removed', `await nav('Удаление', 1); if (!document.querySelector('main .card').innerText.includes('убрать его нельзя')) throw new Error(document.querySelector('main .card').innerText);`);
 await shot('server');
 
-await step('ssh key is made', `${section('Ключи и репозитории')} await press('создать ключ'); const i = vis('main input[placeholder="Название ключа"]')[0]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'bastion-key'); i.dispatchEvent(new Event('input', { bubbles: true })); await sl(100); await press('Создать'); await sl(4000); await idle(); const line = document.querySelector('main code.pub')?.textContent ?? ''; if (!line.startsWith('ssh-ed25519 ')) throw new Error('no public half'); const k = (await api1('GET', '/security/keys')).find((k) => k.name === 'bastion-key'); if (!k) throw new Error('not in Coolify'); if (k.public_key && k.public_key.split(' ')[1] !== line.split(' ')[1]) throw new Error('halves differ');`);
+await step('ssh key is made', `${section('Ключи и репозитории')} await press('создать ключ'); await type('Название ключа', 'bastion-key'); await press('Создать'); await sl(4000); await idle(); const line = document.querySelector('main code.pub')?.textContent ?? ''; if (!line.startsWith('ssh-ed25519 ')) throw new Error('no public half'); const k = (await api1('GET', '/security/keys')).find((k) => k.name === 'bastion-key'); if (!k) throw new Error('not in Coolify'); if (k.public_key && k.public_key.split(' ')[1] !== line.split(' ')[1]) throw new Error('halves differ');`);
 await step('ssh key is renamed and removed', `const r = vis('main tr').find((r) => r.innerText.includes('bastion-key')); [...r.querySelectorAll('button')].find((b) => b.title === 'Изменить').click(); await sl(200); await fill('Название', 'bastion-key-2'); await press('Сохранить'); const r2 = vis('main tr').find((r) => r.innerText.includes('bastion-key-2')); [...r2.querySelectorAll('button')].find((b) => b.title === 'Удалить').click(); await sl(200); await yes(); if (document.querySelector('main table')?.innerText.includes('bastion-key-2')) throw new Error('still there');`);
 await step('github and gitlab lists', `await nav('GitHub', 1); await nav('GitLab', 1); await press('подключить GitLab'); await fill('Название', 'lab'); await press('Добавить'); const r = vis('main tr').find((r) => r.innerText.includes('lab') && r.querySelector('button[title="Удалить"]')); r.querySelector('button[title="Удалить"]').click(); await sl(200); await yes();`);
-await step('backup storage', `${section('Хранилища копий')} await press('хранилище'); await fill('Название', 'box'); await fill('Адрес', 'https://s3.example.com'); await fill('Бакет', 'backups'); await fill('Ключ доступа', 'key'); await fill('Секретный ключ', 'nothing'); await press('Добавить'); await press('Изменить', 'main .card'); await fill('Регион', 'eu-1'); await press('Сохранить');`);
+await step('backup storage', `${section('Хранилища копий')} await press('хранилище'); await fill('Название', 'box'); await fill('Адрес', 'https://example.com'); await fill('Бакет', 'backups'); await fill('Ключ доступа', 'key'); await fill('Секретный ключ', 'nothing'); await press('Добавить'); await press('Изменить', 'main .card'); await fill('Регион', 'eu-1'); await press('Сохранить');`);
 await step('a dead storage is reported', `await press('проверить', 'main .card');`, { expect: /validate/ });
 await step('storage is removed', `await press('Удалить', 'main .card'); await yes();`);
 await step('shared variables', `${section('Общие переменные')} for (const s of ['везде', 'в проекте', 'в окружении проекта', 'на сервере']) { const e = vis('main select[aria-label="Где действуют"]')[0]; e.value = [...e.options].find((o) => o.textContent === s).value; e.dispatchEvent(new Event('change', { bubbles: true })); await idle(); await idle(); if (!vis('main button').some((b) => b.textContent.trim() === 'переменная')) return 'no projects yet, only ' + s; await press('переменная'); await fill('Имя', 'SHARED_A'); await fill('Значение', '1'); await press('Добавить'); await press('Удалить', 'main .card'); await yes(); }`);
-for (const [ch, fields] of [['Telegram', [['Токен бота', '1:abc'], ['Номер чата', '42'], ['Деплой прошёл', true]]], ['Почта', [['Почтовый сервер', 'smtp.example.com'], ['Порт', '2525'], ['Кому', 'a@example.com'], ['От кого: адрес', 'b@example.com']]], ['Discord', [['Адрес вебхука', 'https://discord.com/api/webhooks/1/a']]], ['Slack', [['Адрес вебхука', 'https://hooks.slack.com/services/a/b/c']]], ['Pushover', [['Ключ пользователя', 'u'], ['Токен приложения', 't']]], ['Свой адрес', [['Адрес', 'https://example.com/hook']]]])
+for (const [ch, fields] of [['Telegram', [['Токен бота', '1:abc'], ['Номер чата', '42'], ['Деплой прошёл', true]]], ['Почта', [['Почтовый сервер', 'example.com'], ['Порт', '2525'], ['Кому', 'a@example.com'], ['От кого: адрес', 'b@example.com']]], ['Discord', [['Адрес вебхука', 'https://discord.com/api/webhooks/1/a']]], ['Slack', [['Адрес вебхука', 'https://hooks.slack.com/services/a/b/c']]], ['Pushover', [['Ключ пользователя', 'u'], ['Токен приложения', 't']]], ['Свой адрес', [['Адрес', 'https://example.com/hook']]]])
   await step('notifications: ' + ch, `${section('Уведомления')} await nav(${JSON.stringify(ch)}, 1); ${fields.map(([k, v]) => `await fill(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join(' ')} await press('Сохранить');`);
 await step('team', `${section('Команда и журнал')} if (!document.querySelector('main table')) throw new Error('no events'); await nav('Метки', 1); await press('метка'); await fill('Название', 'prod'); await press('Добавить'); await nav('Участники', 1); if (!document.querySelector('main').innerText.includes('tester@example.com')) throw new Error('no member');`);
 await shot('team');
 
-await step('a project', `${section('Проекты')} const have = await api1('GET', '/projects'); if (!have.length) { await press('проект'); const i = vis('main .card input, main .cf-box input')[0]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Проверка'); i.dispatchEvent(new Event('input', { bubbles: true })); await sl(100); const b = vis('main button').find((b) => /primary/.test(b.className) && /Создать|Добавить|Сохранить/.test(b.textContent)); b.click(); await idle(); } return (await api1('GET', '/projects')).map((p) => p.name).join();`);
 
 const status = (kind, name, want, ms) => `for (let i = 0; i < ${ms / 3000}; i++) { const r = (await api1('GET', '/${kind}')).find((x) => x.name === ${JSON.stringify(name)}); window.last = r?.status; if (${want}.test(r?.status ?? '')) return r.status; await sl(3000); } throw new Error('status is ' + window.last);`;
 await step('catalog', `${home} await press('создать'); vis('main .what').find((e) => e.textContent.includes('каталога')).querySelector('input').click(); for (let i = 0; i < 40 && !document.querySelector('.catalog'); i++) await sl(500); const n = document.querySelectorAll('.catalog .tpl').length; if (n < 50) throw new Error('only ' + n + ' services: ' + document.querySelector('main').innerText.slice(-300)); await press('Отмена'); return n + ' shown';`);
@@ -180,9 +182,9 @@ await step('a file in the container', `await press('подключить'); awai
 await step('task', `await nav('Задачи', 0); await press('задача'); await fill('Название', 'date'); await fill('Команда', 'date'); await press('Добавить'); await press('Изменить', 'main .card'); await fill('Команда', 'date -u'); await press('Сохранить'); await press('запустить', 'main .card'); for (let i = 0; i < 20; i++) { await sl(2000); if (vis('main .cf-box').length) await press('запуски', 'main .card'); await press('запуски', 'main .card'); if (/UTC|готово/.test(document.querySelector('main .card').innerText)) break; } const text = document.querySelector('main .card').innerText; await press('Удалить', 'main .card'); await yes(); if (!/UTC|готово/.test(text)) throw new Error('no result: ' + text.slice(-300));`);
 await step('previews', `${open('gitapp')} await nav('Предпросмотры', 0);`);
 await step('deploys and earlier versions', `${open('web')} await nav('Деплои', 0); await press('вернуть прежнюю версию'); await press('ход').catch(() => 0);`);
-await step('tags', `await nav('Ещё', 0); const i = vis('main input[placeholder="новая метка"]')[0]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'prod'); i.dispatchEvent(new Event('input', { bubbles: true })); await sl(100); await press('добавить', 'main .card');`);
+await step('tags', `await nav('Ещё', 0); await type('новая метка', 'prod'); await press('добавить', 'main .card');`);
 await shot('more');
-await step('clone', `const i = vis('main input[placeholder="название копии"]')[0]; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'web-copy'); i.dispatchEvent(new Event('input', { bubbles: true })); await sl(100); await press('скопировать', 'main .card'); if (vis('main .cf-confirm').length) await yes(); await sl(3000); if (!(await api1('GET', '/applications')).some((a) => a.name.startsWith('web-copy'))) throw new Error('no copy: ' + (await api1('GET', '/applications')).map((a) => a.name));`);
+await step('clone', `await type('название копии', 'web-copy'); await press('скопировать', 'main .card'); if (vis('main .cf-confirm').length) await yes(); await sl(3000); if (!(await api1('GET', '/applications')).some((a) => a.name.startsWith('web-copy'))) throw new Error('no copy: ' + (await api1('GET', '/applications')).map((a) => a.name));`);
 await step('deploy by tag', `${section('Команда и журнал')} await nav('Метки', 1); await press('деплой всех'); await yes();`);
 
 // A copy of the database, a change after it, and the copy brought back.
@@ -197,9 +199,11 @@ for (const [kind, name] of [['applications', 'inline'], ['services', 'kuma'], ['
 
 const all = await js('window.reqs.length');
 const kinds = await js(`new Set(window.reqs.filter((r) => r.m !== 'GET').map((r) => r.m + ' ' + r.p.split('?')[0].replace(/\\/[a-z0-9]{20,}/g, '/*').replace(/\\/\\d+/g, '/*'))).size`);
-if (scriptErrors.length) {
+// Wails' own script stumbles when its page is open in an ordinary browser.
+const ours = scriptErrors.filter((e) => !e.includes('/wails/ipc.js'));
+if (ours.length) {
   failed.push('script errors');
-  console.log('FAIL script errors:\n' + [...new Set(scriptErrors)].join('\n').slice(0, 3000));
+  console.log('FAIL script errors:\n' + [...new Set(ours)].join('\n').slice(0, 3000));
 }
 console.log(`\n${count} steps, ${failed.length} failed; ${all} requests, ${kinds} different kinds of changes`);
 if (failed.length) {

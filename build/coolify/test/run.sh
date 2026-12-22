@@ -16,4 +16,4 @@ for _ in $(seq 120); do curl -sf -o /dev/null http://localhost:34116 && break; s
 google-chrome --headless=new --no-sandbox --remote-debugging-port=9222 --user-data-dir=/tmp/chrome --window-size=1280,900 http://localhost:34116 > /tmp/chrome.log 2>&1 &
 node build/coolify/test/drive.mjs /tmp/shots || { tail -30 /tmp/wails.log; exit 1; }
 SH
-xvfb-run -a dbus-run-session -- bash /tmp/session.sh
+xvfb-run -a dbus-run-session -- bash /tmp/session.sh 2> >(grep -vE 'dbus-daemon|xdg-desktop|dbind|pw.conf|^$' >&2)

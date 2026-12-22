@@ -127,6 +127,19 @@
     void server;
     void load();
   });
+  // A fresh Coolify has no project, and nothing can be created without one.
+  let first = $state('Мой проект');
+  async function addProject() {
+    saving = true;
+    try {
+      await cf(server, 'POST', '/projects', { name: first.trim() });
+      await load();
+    } catch (e) {
+      toast('error', errText(e), 9000);
+    } finally {
+      saving = false;
+    }
+  }
   $effect(() => {
     const p = where.project;
     if (!p) return;
@@ -254,8 +267,11 @@
     <p class="bad small selectable" style="white-space:pre-wrap">{err}</p>
   {:else if !projects}
     <div class="cf-spin"></div>
-  {:else if projects.length === 0 || servers.length === 0}
-    <p class="muted">{projects.length === 0 ? 'Сначала создайте проект на вкладке «Проекты».' : 'В Coolify нет ни одного сервера.'}</p>
+  {:else if servers.length === 0}
+    <p class="muted">В Coolify нет ни одного сервера. Добавьте его в разделе «Серверы».</p>
+  {:else if projects.length === 0}
+    <p class="muted">Приложения, базы и сервисы лежат в проектах, а в Coolify пока нет ни одного. Назовите первый.</p>
+    <div class="row" style="gap:8px"><input type="text" placeholder="Название проекта" bind:value={first} onkeydown={(e) => e.key === 'Enter' && first.trim() && addProject()} /><button class="btn primary" onclick={addProject} disabled={saving || !first.trim()}>Создать проект</button></div>
   {:else}
     <div class="whats">
       {#each whats as [id, label, hint]}
