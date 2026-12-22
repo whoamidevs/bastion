@@ -2,8 +2,6 @@
 # Coolify on this machine and an SSH login to it. Only for a throwaway runner.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'only for a throwaway CI machine'; exit 1; }
-sudo apt-get update -qq
-sudo apt-get install -y -qq openssh-server curl jq >/dev/null
 sudo mkdir -p /run/sshd /root/.ssh
 ssh-keygen -q -t ed25519 -N '' -f "$HOME/bastion_test"
 sudo tee -a /root/.ssh/authorized_keys < "$HOME/bastion_test.pub" >/dev/null
