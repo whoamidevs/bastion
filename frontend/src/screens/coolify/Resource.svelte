@@ -1,18 +1,25 @@
 <script lang="ts">
   import { api } from '../../lib/events';
-  import { cf, kindPath, query, b64, stateOf, stateClass, stateLabel, type Kind } from '../../lib/coolify';
+  import { cf, kindPath, query, stateOf, stateClass, stateLabel, type Kind } from '../../lib/coolify';
   import { toast, errText } from '../../lib/state.svelte';
   import { BrowserOpenURL } from '../../../wailsjs/runtime/runtime';
-  import Fields, { initial, changes, type Group } from './Fields.svelte';
+  import { resourceGroups, readField, encodeFields, partGroups } from '../../lib/coolify-fields';
+  import Fields, { initial, changes } from './Fields.svelte';
+  import SettingsForm from './SettingsForm.svelte';
+  import Storages from './Storages.svelte';
+  import Tasks from './Tasks.svelte';
+  import Previews from './Previews.svelte';
+  import Manage from './Manage.svelte';
+  import Restore from './Restore.svelte';
   import EnvVars from './EnvVars.svelte';
   import LogsView from './LogsView.svelte';
   import Deploys from './Deploys.svelte';
   import Backups from './Backups.svelte';
-  import { ArrowLeft, Play, Square, RotateCw, Rocket, Hammer, ExternalLink, RefreshCw, Settings2, KeyRound, ScrollText, History, Boxes, Archive, TriangleAlert, Copy } from 'lucide-svelte';
+  import { ArrowLeft, Play, Square, RotateCw, Rocket, Hammer, ExternalLink, RefreshCw, Settings2, KeyRound, ScrollText, History, Boxes, Archive, TriangleAlert, Copy, HardDrive, Clock, GitPullRequest, Ellipsis, Pencil, Download, RotateCcw } from 'lucide-svelte';
 
-  let { server, kind, uuid, name, onclose, onchanged }: { server: string; kind: Kind; uuid: string; name: string; onclose: () => void; onchanged: () => void } = $props();
+  let { server, kind, uuid, name, onclose, onchanged, onopen }: { server: string; kind: Kind; uuid: string; name: string; onclose: () => void; onchanged: () => void; onopen: (uuid: string, name: string) => void } = $props();
 
-  type Tab = 'settings' | 'envs' | 'deploys' | 'logs' | 'parts' | 'backups' | 'danger';
+  type Tab = 'settings' | 'envs' | 'deploys' | 'logs' | 'parts' | 'backups' | 'storages' | 'tasks' | 'previews' | 'manage' | 'danger';
   let obj = $state<Record<string, any> | null>(null);
   let err = $state('');
   let busy = $state(false);
@@ -24,6 +31,7 @@
   let values = $state<Record<string, any>>({});
   let saving = $state(false);
   let urlsShown = $state(false);
+  let part = $state<{ uuid: string; restore: boolean } | null>(null);
 
   const base = $derived(`${kindPath(kind)}/${uuid}`);
   const title = $derived(obj?.name ?? name);
@@ -59,123 +67,18 @@
         ['deploys', 'Деплои', History, kind === 'application'],
         ['backups', 'Резервные копии', Archive, kind === 'database'],
         ['logs', 'Логи', ScrollText, true],
+        ['storages', 'Диски и файлы', HardDrive, true],
+        ['tasks', 'Задачи', Clock, kind !== 'database'],
+        ['previews', 'Предпросмотры', GitPullRequest, kind === 'application' && !!(obj?.git_repository) && obj?.build_pack !== 'dockerimage'],
+        ['manage', 'Ещё', Ellipsis, true],
         ['danger', 'Удаление', TriangleAlert, true],
       ] as [Tab, string, any, boolean][]
     ).filter((t) => t[3]),
   );
 
-  // Which settings each kind of resource has. Keys are Coolify's own field
-  // names; anything the answer does not contain is shown empty.
-  function groupsFor(o: Record<string, any>): Group[] {
-    if (kind === 'service') {
-      return [
-        { title: 'Основное', fields: [{ key: 'name', label: 'Название' }, { key: 'description', label: 'Описание' }] },
-        {
-          title: 'Состав',
-          fields: [
-            { key: 'docker_compose_raw', label: 'Файл Docker Compose', type: 'area', rows: 18, hint: 'Из этого файла Coolify создаёт контейнеры сервиса. Изменения подействуют после перезапуска.' },
-            { key: 'connect_to_docker_network', label: 'Подключить к общей сети Coolify', type: 'bool', hint: 'Тогда другие приложения смогут обращаться к сервису по имени контейнера.' },
-          ],
-        },
-      ];
-    }
-    const limits: Group = {
-      title: 'Лимиты',
-      fields: [
-        { key: 'limits_memory', label: 'Память', placeholder: '0', hint: 'Например 512m или 2g. 0 — без лимита.' },
-        { key: 'limits_memory_swap', label: 'Память вместе с подкачкой', placeholder: '0', hint: '0 — как решит Docker.' },
-        { key: 'limits_cpus', label: 'Процессор, ядер', placeholder: '0', hint: 'Например 0.5 или 2. 0 — без лимита.' },
-      ],
-    };
-    if (kind === 'database') {
-      const creds: [string, string, boolean][] = [
-        ['postgres_user', 'Пользователь PostgreSQL', false], ['postgres_password', 'Пароль PostgreSQL', true], ['postgres_db', 'База PostgreSQL', false],
-        ['mysql_user', 'Пользователь MySQL', false], ['mysql_password', 'Пароль MySQL', true], ['mysql_root_password', 'Пароль root MySQL', true], ['mysql_database', 'База MySQL', false],
-        ['mariadb_user', 'Пользователь MariaDB', false], ['mariadb_password', 'Пароль MariaDB', true], ['mariadb_root_password', 'Пароль root MariaDB', true], ['mariadb_database', 'База MariaDB', false],
-        ['mongo_initdb_root_username', 'Администратор MongoDB', false], ['mongo_initdb_root_password', 'Пароль администратора MongoDB', true],
-        ['redis_password', 'Пароль Redis', true], ['keydb_password', 'Пароль KeyDB', true], ['dragonfly_password', 'Пароль Dragonfly', true],
-        ['clickhouse_admin_user', 'Администратор ClickHouse', false], ['clickhouse_admin_password', 'Пароль администратора ClickHouse', true],
-      ];
-      const have = creds.filter(([k]) => k in o);
-      return [
-        { title: 'Основное', fields: [{ key: 'name', label: 'Название' }, { key: 'description', label: 'Описание' }, { key: 'image', label: 'Образ', hint: 'Например postgres:16-alpine.' }] },
-        {
-          title: 'Доступ из интернета',
-          fields: [
-            { key: 'is_public', label: 'Открыть базу наружу', type: 'bool', hint: 'База станет доступна из интернета по порту ниже. Без нужды не включайте.' },
-            { key: 'public_port', label: 'Внешний порт', type: 'number', placeholder: '5432' },
-          ],
-        },
-        ...(have.length ? [{ title: 'Учётные данные', fields: have.map(([key, label, secret]) => ({ key, label, type: secret ? ('secret' as const) : ('text' as const) })) }] : []),
-        limits,
-      ];
-    }
-    const compose = o.build_pack === 'dockercompose';
-    return [
-      {
-        title: 'Основное',
-        fields: [
-          { key: 'name', label: 'Название' },
-          { key: 'description', label: 'Описание' },
-          { key: 'domains', label: 'Адреса сайта', wide: true, placeholder: 'https://example.com', hint: 'Через запятую, вместе с https://. Coolify сам выпустит сертификат.' },
-        ],
-      },
-      {
-        title: 'Откуда собирается',
-        fields: [
-          { key: 'git_repository', label: 'Репозиторий' },
-          { key: 'git_branch', label: 'Ветка' },
-          { key: 'git_commit_sha', label: 'Коммит', hint: 'HEAD — всегда последний.' },
-          { key: 'build_pack', label: 'Способ сборки', type: 'select', options: [['nixpacks', 'Nixpacks (сам определит)'], ['railpack', 'Railpack'], ['static', 'Статический сайт'], ['dockerfile', 'Dockerfile'], ['dockercompose', 'Docker Compose']] },
-          { key: 'base_directory', label: 'Папка проекта в репозитории', placeholder: '/' },
-          ...(compose ? [{ key: 'docker_compose_location', label: 'Путь к файлу compose', placeholder: '/docker-compose.yaml' }] : [{ key: 'dockerfile_location', label: 'Путь к Dockerfile', placeholder: '/Dockerfile' }, { key: 'publish_directory', label: 'Папка с готовым сайтом' }]),
-          { key: 'docker_registry_image_name', label: 'Готовый образ', hint: 'Если приложение запускается из образа, а не из кода.' },
-          { key: 'docker_registry_image_tag', label: 'Тег образа' },
-        ],
-      },
-      {
-        title: 'Команды',
-        fields: [
-          { key: 'install_command', label: 'Установка зависимостей' },
-          { key: 'build_command', label: 'Сборка' },
-          { key: 'start_command', label: 'Запуск' },
-          { key: 'pre_deployment_command', label: 'Перед деплоем', hint: 'Например миграции базы.' },
-          { key: 'post_deployment_command', label: 'После деплоя' },
-        ],
-      },
-      {
-        title: 'Сеть',
-        fields: [
-          { key: 'ports_exposes', label: 'Порт приложения', placeholder: '3000', hint: 'На каком порту приложение слушает внутри контейнера.' },
-          { key: 'ports_mappings', label: 'Порты наружу', placeholder: '8080:3000', hint: 'Порт сервера : порт контейнера. Обычно не нужно: трафик идёт через адрес сайта.' },
-          { key: 'is_force_https_enabled', label: 'Всегда переводить на https', type: 'bool' },
-        ],
-      },
-      {
-        title: 'Проверка, что приложение живо',
-        fields: [
-          { key: 'health_check_enabled', label: 'Проверять', type: 'bool', hint: 'Coolify считает деплой удачным, только когда проверка проходит.' },
-          { key: 'health_check_path', label: 'Адрес проверки', placeholder: '/' },
-          { key: 'health_check_port', label: 'Порт проверки' },
-          { key: 'health_check_interval', label: 'Интервал, секунд', type: 'number' },
-          { key: 'health_check_timeout', label: 'Ждать ответа, секунд', type: 'number' },
-          { key: 'health_check_retries', label: 'Попыток', type: 'number' },
-        ],
-      },
-      limits,
-      { title: 'Автоматика', fields: [{ key: 'is_auto_deploy_enabled', label: 'Деплоить при каждом push в ветку', type: 'bool' }] },
-    ];
-  }
-  const groups = $derived(obj ? groupsFor(obj) : []);
+  const groups = $derived(obj ? resourceGroups(kind, obj) : []);
   const diff = $derived(changes(groups, was, values));
   const dirty = $derived(Object.keys(diff).length > 0);
-
-  // Coolify returns the site addresses as "fqdn" but takes them back as
-  // "domains"; a few switches live in a nested "settings" object.
-  function read(o: Record<string, any>, key: string): unknown {
-    if (key === 'domains') return o.fqdn ?? o.domains;
-    return o[key] ?? o.settings?.[key];
-  }
 
   async function load(keepForm = false) {
     busy = true;
@@ -184,7 +87,7 @@
       obj = o;
       err = '';
       if (!keepForm) {
-        const init = initial(groupsFor(o), (k) => read(o, k));
+        const init = initial(resourceGroups(kind, o), (k) => readField(o, k));
         was = init;
         values = { ...init };
       }
@@ -202,9 +105,7 @@
   async function save() {
     saving = true;
     try {
-      const body = { ...diff };
-      if (kind === 'service' && typeof body.docker_compose_raw === 'string') body.docker_compose_raw = b64(body.docker_compose_raw);
-      await cf(server, 'PATCH', base, body);
+      await cf(server, 'PATCH', base, encodeFields(diff));
       toast('ok', `Настройки «${title}» сохранены. ${kind === 'application' ? 'Они подействуют после деплоя.' : 'Они подействуют после перезапуска.'}`, 7000);
       await load();
       onchanged();
@@ -215,12 +116,12 @@
     }
   }
 
-  const done: Record<string, string> = { start: 'Coolify запускает', stop: 'Coolify останавливает', restart: 'Coolify перезапускает', deploy: 'Деплой поставлен в очередь:', rebuild: 'Пересборка поставлена в очередь:' };
+  const done: Record<string, string> = { start: 'Coolify запускает', stop: 'Coolify останавливает', restart: 'Coolify перезапускает', deploy: 'Деплой поставлен в очередь:', rebuild: 'Пересборка поставлена в очередь:', latest: 'Coolify скачивает образы и перезапускает' };
   async function run(action: string) {
     confirm = null;
     acting = action;
     try {
-      const dep = await api.CoolifyAction(server, kind, uuid, action);
+      const dep = action === 'latest' ? (await cf(server, 'POST', `${base}/restart?latest=true`), '') : await api.CoolifyAction(server, kind, uuid, action);
       toast('ok', `${done[action]} «${title}».`);
       if (dep) {
         focusDeploy = dep;
@@ -295,6 +196,9 @@
       <button class="btn sm ghost" onclick={() => (confirm = { action: 'stop', text: `Остановить «${title}»? Он перестанет отвечать, пока вы не запустите его снова.`, button: 'Остановить' })} disabled={!!acting}><Square size={13} /> остановить</button>
       <button class="btn sm ghost" onclick={() => run('restart')} disabled={!!acting}><RotateCw size={13} class={acting === 'restart' ? 'spin' : ''} /> перезапустить</button>
     {/if}
+    {#if kind === 'service'}
+      <button class="btn sm ghost" title="Скачать свежие образы и перезапустить" onclick={() => (confirm = { action: 'latest', text: `Скачать свежие версии образов «${title}» и перезапустить? Перед крупным обновлением сделайте копию данных.`, button: 'Обновить' })} disabled={!!acting}><Download size={13} /> обновить образы</button>
+    {/if}
     {#if kind === 'application'}
       <button class="btn sm" onclick={() => (confirm = { action: 'deploy', text: `Запустить деплой «${title}»? Coolify соберёт свежую версию и заменит ею работающую.`, button: 'Запустить деплой' })} disabled={!!acting}><Rocket size={13} /> деплой</button>
       <button class="btn sm ghost icon" title="Пересобрать с нуля, без кэша" onclick={() => (confirm = { action: 'rebuild', text: `Пересобрать «${title}» с нуля, без кэша? Это дольше обычного деплоя.`, button: 'Пересобрать' })} disabled={!!acting}><Hammer size={13} /></button>
@@ -340,7 +244,7 @@
   {:else if tab === 'deploys'}
     <Deploys {server} {uuid} focus={focusDeploy} />
   {:else if tab === 'backups'}
-    <Backups {server} {uuid} />
+    <Backups {server} {uuid} name={title} />
   {:else if tab === 'logs'}
     <LogsView {server} sources={logSources} />
   {:else if tab === 'parts'}
@@ -358,6 +262,8 @@
               <td class="cf-nowrap"><span class="pill {stateClass(ps.state)}">{stateLabel(p.status)}</span></td>
               <td>{#if /^https?:\/\//.test(u)}<button class="link mono small" onclick={() => BrowserOpenURL(u)}>{u.replace(/^https?:\/\//, '')} <ExternalLink size={11} /></button>{:else}<span class="muted">—</span>{/if}</td>
               <td class="cf-actions"><div class="cf-acts">
+                <button class="btn sm ghost icon" title="Настройки части" onclick={() => (part = part?.uuid === p.uuid && !part?.restore ? null : { uuid: p.uuid, restore: false })}><Pencil size={13} /></button>
+                {#if p.part === 'databases'}<button class="btn sm ghost icon" title="Восстановить из копии" onclick={() => (part = part?.uuid === p.uuid && part?.restore ? null : { uuid: p.uuid, restore: true })}><RotateCcw size={13} /></button>{/if}
                 {#if ps.state === 'stopped'}
                   <button class="btn sm ghost icon" title="Запустить" onclick={() => partAct(p, 'start')} disabled={!!acting}><Play size={13} /></button>
                 {:else}
@@ -366,11 +272,25 @@
                 {/if}
               </div></td>
             </tr>
+            {#if part?.uuid === p.uuid}
+              <tr><td colspan="4">
+                {#if part?.restore}<Restore {server} base={`${base}/databases/${p.uuid}`} name={p.human_name || p.name} onclose={() => (part = null)} />
+                {:else}<div class="cf-box" style="padding:12px"><SettingsForm {server} path={`${base}/${p.part}/${p.uuid}`} groups={() => partGroups(p.part)} read={readField} saved="Сохранено. Подействует после перезапуска сервиса." onsaved={() => void load(true)} /></div>{/if}
+              </td></tr>
+            {/if}
           {/each}
         </tbody>
       </table>
       <p class="cf-note">Здесь можно перезапустить одну часть, не трогая остальные. Логи каждой части — на вкладке «Логи».</p>
     {/if}
+  {:else if tab === 'storages'}
+    <Storages {server} {base} parts={parts.map((p) => ({ uuid: p.uuid, name: p.human_name || p.name }))} />
+  {:else if tab === 'tasks'}
+    <Tasks {server} {base} containers={parts.map((p) => p.name)} />
+  {:else if tab === 'previews'}
+    <Previews {server} {base} compose={obj.build_pack === 'dockercompose'} />
+  {:else if tab === 'manage'}
+    <Manage {server} {kind} {base} {title} {onopen} {onchanged} />
   {:else if tab === 'danger'}
     <h4 class="bad">Удалить «{title}» из Coolify</h4>
     <p class="muted">Контейнеры будут остановлены и удалены. Вернуть это нельзя.</p>

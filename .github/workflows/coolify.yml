@@ -1,0 +1,60 @@
+name: Coolify
+
+# Ставит настоящий Coolify и управляет им из Bastion так, как это делал бы
+# человек: создаёт приложения, базы и сервисы, меняет настройки, делает копию
+# базы и восстанавливает её, удаляет. Запускается вручную.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Версия Coolify
+        default: 4.7.13
+  push:
+    branches: ['claude/coolify-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coolify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Coolify and the app
+        env:
+          COOLIFY_VERSION: ${{ inputs.version || '4.7.13' }}
+        run: |
+          # Both at once: each takes minutes and neither needs the other.
+          bash build/coolify/test/server.sh > /tmp/server.log 2>&1 & server=$!
+          bash build/coolify/test/app.sh > /tmp/app.log 2>&1 & app=$!
+          wait $server || { tail -60 /tmp/server.log; exit 1; }
+          wait $app || { tail -60 /tmp/app.log; exit 1; }
+          tail -5 /tmp/server.log /tmp/app.log
+
+      - name: Manage Coolify from Bastion
+        run: bash build/coolify/test/run.sh
+
+      - name: Coolify's own errors
+        if: failure()
+        run: sudo docker exec coolify sh -c 'tail -c 6000 storage/logs/laravel.log' || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coolify-screenshots
+          path: /tmp/shots/
+          if-no-files-found: ignore

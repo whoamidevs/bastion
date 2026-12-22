@@ -1,7 +1,9 @@
 <script lang="ts">
   import { cf, listOf, stateOf, stateClass, stateLabel } from '../../lib/coolify';
   import { toast, errText } from '../../lib/state.svelte';
-  import { RefreshCw, ShieldCheck, RotateCw, Eraser, Globe, Boxes, Server as ServerIcon } from 'lucide-svelte';
+  import Fields, { type Group } from './Fields.svelte';
+  import ServerDetail from './ServerDetail.svelte';
+  import { RefreshCw, Globe, Boxes, Plus, Settings2, Server as ServerIcon } from 'lucide-svelte';
 
   let { server }: { server: string } = $props();
 
@@ -9,8 +11,6 @@
   let servers = $state<Srv[] | null>(null);
   let err = $state('');
   let busy = $state(false);
-  let acting = $state('');
-  let confirm = $state<{ uuid: string; action: string; text: string; button: string } | null>(null);
   let panel = $state<{ uuid: string; kind: 'domains' | 'resources'; rows: any[] | null } | null>(null);
 
   const reach = (s: Srv) => s.is_reachable ?? s.settings?.is_reachable;
@@ -32,24 +32,6 @@
     void load();
   });
 
-  const acts: Record<string, { path: string; done: string }> = {
-    validate: { path: 'validate', done: 'Coolify проверяет связь с сервером. Обновите список через минуту.' },
-    proxy: { path: 'proxy/restart', done: 'Прокси перезапускается.' },
-    cleanup: { path: 'docker-cleanup/run', done: 'Очистка Docker запущена.' },
-  };
-  async function run(s: Srv, action: string) {
-    confirm = null;
-    acting = `${action}:${s.uuid}`;
-    try {
-      await cf(server, 'POST', `/servers/${s.uuid}/${acts[action].path}`);
-      toast('ok', acts[action].done, 7000);
-      setTimeout(() => void load(), 4000);
-    } catch (e) {
-      toast('error', errText(e), 10000);
-    } finally {
-      acting = '';
-    }
-  }
   async function show(s: Srv, kind: 'domains' | 'resources') {
     if (panel?.uuid === s.uuid && panel.kind === kind) {
       panel = null;
@@ -63,14 +45,69 @@
       if (panel?.uuid === s.uuid) (panel = null), toast('error', errText(e), 9000);
     }
   }
+  let opened = $state<Srv | null>(null);
+  let adding = $state<Record<string, any> | null>(null);
+  let keys = $state<[string, string][]>([]);
+  const form = $derived<Group[]>([
+    {
+      fields: [
+        { key: 'name', label: 'Название', required: true },
+        { key: 'ip', label: 'Адрес', required: true, placeholder: '203.0.113.10' },
+        { key: 'port', label: 'Порт SSH', type: 'number', required: true },
+        { key: 'user', label: 'Пользователь', required: true, hint: 'root или пользователь с sudo без пароля.' },
+        { key: 'private_key_uuid', label: 'Ключ, которым входить', type: 'select', required: true, options: keys, hint: 'Его открытая часть уже должна быть на этом сервере. Создать ключ можно в разделе «Ключи и репозитории».' },
+        { key: 'server_role', label: 'Для чего сервер', type: 'select', options: [['both', 'сборка и запуск'], ['deployment', 'только запуск'], ['build', 'только сборка']] },
+      ],
+    },
+  ]);
+  const missing = $derived(adding ? form[0].fields.filter((f) => f.required && !String(adding![f.key] ?? '').trim()).map((f) => f.label) : []);
+  async function startAdd() {
+    if (adding) {
+      adding = null;
+      return;
+    }
+    try {
+      keys = listOf(await cf(server, 'GET', '/security/keys')).map((k) => [k.uuid, k.name]);
+      adding = { name: '', ip: '', port: 22, user: 'root', private_key_uuid: keys[0]?.[0] ?? '', server_role: 'both' };
+    } catch (e) {
+      toast('error', errText(e), 9000);
+    }
+  }
+  async function add() {
+    if (!adding) return;
+    busy = true;
+    try {
+      const r = await cf<any>(server, 'POST', '/servers', { ...adding, name: adding.name.trim(), ip: adding.ip.trim(), user: adding.user.trim(), port: Number(adding.port) });
+      adding = null;
+      if (r?.uuid) await cf(server, 'POST', `/servers/${r.uuid}/validate`, { install: true });
+      toast('ok', 'Сервер добавлен. Coolify проверяет связь и ставит Docker, если его нет: это несколько минут.', 9000);
+    } catch (e) {
+      toast('error', errText(e), 12000);
+    } finally {
+      busy = false;
+    }
+    await load();
+  }
   const typeLabel = (t?: string) => (t === 'application' ? 'приложение' : t === 'service' ? 'сервис' : t?.startsWith('standalone-') ? 'база ' + t.slice(11) : (t ?? ''));
 </script>
 
+{#if opened}
+  {#key opened.uuid}
+    <ServerDetail {server} uuid={opened.uuid} name={opened.name} onclose={() => ((opened = null), void load())} />
+  {/key}
+{:else}
 <div class="cf-bar">
-  <p class="muted" style="margin:0">Серверы, на которые Coolify выкладывает приложения. Добавить новый сервер можно в самой панели Coolify: для этого нужен его SSH-ключ.</p>
+  <p class="muted" style="margin:0">Серверы, на которые Coolify выкладывает приложения. Нажмите на название, чтобы открыть настройки, прокси и сети.</p>
   <span class="grow"></span>
+  <button class="btn sm" onclick={startAdd} disabled={busy}><Plus size={13} /> сервер</button>
   <button class="btn sm ghost icon" title="Обновить" onclick={load} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /></button>
 </div>
+{#if adding}
+  <div class="card add">
+    <Fields groups={form} bind:values={adding} disabled={busy} />
+    <div class="cf-bar" style="margin:12px 0 0"><span class="muted small grow">{missing.length ? `Заполните: ${missing.join(', ')}.` : 'Coolify подключится к серверу и поставит на него Docker, если его нет.'}</span><button class="btn sm" onclick={() => (adding = null)} disabled={busy}>Отмена</button><button class="btn sm primary" onclick={add} disabled={busy || missing.length > 0}>Добавить</button></div>
+  </div>
+{/if}
 <div class="card">
   {#if err}
     <p class="bad small selectable" style="white-space:pre-wrap">{err}</p>
@@ -86,7 +123,7 @@
           {#each servers as s (s.uuid)}
             {@const r = reach(s)}
             <tr>
-              <td><b><ServerIcon size={13} /> {s.name}</b><div class="muted small mono cf-nowrap">{s.user ?? 'root'}@{s.ip}{s.port ? ':' + s.port : ''}</div></td>
+              <td><button class="open" title="Открыть настройки сервера" onclick={() => (opened = s)}><b><ServerIcon size={13} /> {s.name}</b></button><div class="muted small mono cf-nowrap">{s.user ?? 'root'}@{s.ip}{s.port ? ':' + s.port : ''}</div></td>
               <td class="cf-nowrap">
                 {#if r === undefined}<span class="pill dim">неизвестно</span>
                 {:else if r && usable(s) !== false}<span class="pill mint">на связи</span>
@@ -98,16 +135,11 @@
                 {#if s.proxy?.status}<span class="pill {stateClass(stateOf(s.proxy.status).state)}">{stateLabel(s.proxy.status)}</span>{/if}
               </td>
               <td class="cf-actions"><div class="cf-acts">
-                <button class="btn sm ghost" onclick={() => run(s, 'validate')} disabled={!!acting}><ShieldCheck size={13} /> проверить</button>
-                <button class="btn sm ghost" onclick={() => (confirm = { uuid: s.uuid, action: 'proxy', text: `Перезапустить прокси на «${s.name}»? Все сайты этого сервера будут недоступны несколько секунд.`, button: 'Перезапустить' })} disabled={!!acting}><RotateCw size={13} /> прокси</button>
-                <button class="btn sm ghost" onclick={() => (confirm = { uuid: s.uuid, action: 'cleanup', text: `Очистить Docker на «${s.name}»? Coolify удалит неиспользуемые образы и остановленные контейнеры, чтобы освободить место.`, button: 'Очистить' })} disabled={!!acting}><Eraser size={13} /> очистка</button>
+                <button class="btn sm ghost" onclick={() => (opened = s)}><Settings2 size={13} /> настройки</button>
                 <button class="btn sm ghost" class:active={panel?.uuid === s.uuid && panel.kind === 'domains'} onclick={() => show(s, 'domains')}><Globe size={13} /> адреса</button>
                 <button class="btn sm ghost" class:active={panel?.uuid === s.uuid && panel.kind === 'resources'} onclick={() => show(s, 'resources')}><Boxes size={13} /> что на нём</button>
               </div></td>
             </tr>
-            {#if confirm?.uuid === s.uuid}
-              <tr><td colspan="4"><div class="cf-confirm calm"><span>{confirm.text}</span><button class="btn sm" onclick={() => (confirm = null)}>Отмена</button><button class="btn sm primary" onclick={() => confirm && run(s, confirm.action)}>{confirm.button}</button></div></td></tr>
-            {/if}
             {#if panel?.uuid === s.uuid}
               <tr><td colspan="4">
                 <div class="cf-box" style="padding:8px 12px">
@@ -133,10 +165,21 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
   .small {
     font-size: 12px;
+  }
+  .add {
+    margin-bottom: 14px;
+  }
+  .open {
+    text-align: left;
+    color: inherit;
+  }
+  .open:hover b {
+    color: var(--accent);
   }
   .btn.active {
     color: var(--accent);

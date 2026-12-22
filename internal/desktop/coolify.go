@@ -667,6 +667,8 @@ func coolifyWhat(method, path string) string {
 	verbs := map[string]string{"start": "запуск", "stop": "остановка", "restart": "перезапуск"}
 	said := ""
 	switch kind := kinds[at(0)]; {
+	case coolifyWhatMore(method, p) != "":
+		said = coolifyWhatMore(method, p)
 	case at(0) == "projects" && at(2) == "environments" && method == "POST":
 		said = "создано окружение проекта"
 	case at(0) == "projects" && at(2) == "environments" && method == "DELETE":
@@ -679,10 +681,6 @@ func coolifyWhat(method, path string) string {
 		said = "удалён проект"
 	case at(0) == "servers" && at(2) == "validate":
 		said = "проверка связи с сервером"
-	case at(0) == "servers" && at(2) == "proxy":
-		said = "перезапуск прокси"
-	case at(0) == "servers" && at(2) == "docker-cleanup":
-		said = "очистка Docker"
 	case at(0) == "deployments" && at(2) == "cancel":
 		said = "отменён деплой"
 	case at(0) == "databases" && at(2) == "backups" && method == "POST":

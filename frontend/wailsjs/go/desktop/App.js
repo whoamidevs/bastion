@@ -78,6 +78,10 @@ export function CoolifyCall(arg1, arg2, arg3, arg4) {
   return window['go']['desktop']['App']['CoolifyCall'](arg1, arg2, arg3, arg4);
 }
 
+export function CoolifyCatalog(arg1) {
+  return window['go']['desktop']['App']['CoolifyCatalog'](arg1);
+}
+
 export function CoolifyCreateToken(arg1) {
   return window['go']['desktop']['App']['CoolifyCreateToken'](arg1);
 }
@@ -92,6 +96,10 @@ export function CoolifyForgetToken(arg1) {
 
 export function CoolifyLogs(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['CoolifyLogs'](arg1, arg2, arg3);
+}
+
+export function CoolifyNewKey(arg1, arg2) {
+  return window['go']['desktop']['App']['CoolifyNewKey'](arg1, arg2);
 }
 
 export function CoolifySetToken(arg1, arg2) {

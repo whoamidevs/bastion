@@ -1,6 +1,7 @@
 // Helpers for the Coolify tab: one function to call Coolify's API through the
 // SSH session, and the words the screens share.
 import { api } from './events';
+import { toast } from './state.svelte';
 
 export type Kind = 'application' | 'database' | 'service';
 
@@ -51,6 +52,7 @@ export async function cf<T = any>(server: string, method: string, path: string, 
   else if (r.code === 401) msg = 'Coolify не принял токен: он отозван или введён с ошибкой. Нажмите «токен» и создайте новый.';
   else if (r.code === 403 && raw.toLowerCase().includes('not allowed to access the api')) msg = 'В Coolify выключен доступ по API. Нажмите «токен» и создайте токен автоматически: это включит доступ.';
   else if (r.code === 403) msg = 'У токена нет права на это действие. Нажмите «токен» и создайте токен с полными правами.';
+  else if (r.code === 404 && r.body.includes('"docs"')) msg = 'Установленная версия Coolify этого ещё не умеет. Обновите Coolify в его панели.';
   else if (r.code === 404) msg = 'Coolify не нашёл такой объект: возможно, его уже удалили. Обновите список.';
   else if (r.code === 400 || r.code === 409 || r.code === 422) throw new CoolifyError(r.code, `Coolify не принял данные: ${raw}`);
   else msg = 'Coolify не выполнил запрос.';
@@ -65,7 +67,7 @@ export function kindPath(kind: Kind): string {
 export function query(params: Record<string, string | number | boolean | undefined | null>): string {
   const parts = Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
-    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`);
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v)).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`);
   return parts.length ? '?' + parts.join('&') : '';
 }
 
@@ -75,6 +77,26 @@ export function b64(text: string): string {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin);
+}
+
+/** The text behind base64, or the text itself when it is not base64. */
+export function unb64(text: string): string {
+  const t = text.trim();
+  if (!t || t.length % 4 !== 0 || !/^[A-Za-z0-9+/\s]+=*$/.test(t)) return text;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(t), (c) => c.charCodeAt(0)));
+  } catch {
+    return text;
+  }
+}
+
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('ok', 'Скопировано.');
+  } catch {
+    toast('error', 'Не удалось скопировать.');
+  }
 }
 
 /** "running:healthy" -> state the UI knows, and the health part. */

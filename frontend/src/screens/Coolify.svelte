@@ -9,8 +9,13 @@
   import Projects from './coolify/Projects.svelte';
   import Servers from './coolify/Servers.svelte';
   import Create from './coolify/Create.svelte';
+  import Access from './coolify/Access.svelte';
+  import CopyStores from './coolify/CopyStores.svelte';
+  import Shared from './coolify/Shared.svelte';
+  import Notifications from './coolify/Notifications.svelte';
+  import Team from './coolify/Team.svelte';
   import type { Kind } from '../lib/coolify';
-  import { RefreshCw, Play, Square, RotateCw, Rocket, ScrollText, KeyRound, AppWindow, Database, Boxes, ExternalLink, Hammer, Plus, FolderTree, Server as ServerIcon, LayoutList } from 'lucide-svelte';
+  import { RefreshCw, Play, Square, RotateCw, Rocket, ScrollText, KeyRound, AppWindow, Database, Boxes, ExternalLink, Hammer, Plus, FolderTree, Server as ServerIcon, LayoutList, Archive, Braces, Bell, Users } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
 
@@ -25,7 +30,9 @@
   let changeToken = $state(false);
   // What the tab shows: the list of resources, projects or servers; one
   // resource opened in full; the form that creates a new one.
-  let section = $state<'resources' | 'projects' | 'servers'>('resources');
+  type Section = 'resources' | 'projects' | 'servers' | 'access' | 'copies' | 'vars' | 'notify' | 'team';
+  const sections: [Section, string, any][] = [['resources', 'Приложения и сервисы', LayoutList], ['projects', 'Проекты', FolderTree], ['servers', 'Серверы', ServerIcon], ['access', 'Ключи и репозитории', KeyRound], ['copies', 'Хранилища копий', Archive], ['vars', 'Общие переменные', Braces], ['notify', 'Уведомления', Bell], ['team', 'Команда и журнал', Users]];
+  let section = $state<Section>('resources');
   let opened = $state<{ kind: Kind; uuid: string; name: string } | null>(null);
   let creating = $state(false);
   // Panel under a row: an application's output or the progress of a deploy.
@@ -246,7 +253,7 @@
   </div>
 {:else if opened}
   {#key opened.uuid}
-    <Resource server={server.ID} kind={opened.kind} uuid={opened.uuid} name={opened.name} onclose={() => ((opened = null), void load(true))} onchanged={() => void load(true)} />
+    <Resource server={server.ID} kind={opened.kind} uuid={opened.uuid} name={opened.name} onclose={() => ((opened = null), void load(true))} onchanged={() => void load(true)} onopen={(uuid, name) => opened && (opened = { kind: opened.kind, uuid, name })} />
   {/key}
 {:else if creating}
   <Create
@@ -275,15 +282,23 @@
     </div>
   {/if}
   <nav class="cf-subnav fade-in">
-    <button class="cf-sub" class:active={section === 'resources'} onclick={() => (section = 'resources')}><LayoutList size={14} /> Приложения и сервисы</button>
-    <button class="cf-sub" class:active={section === 'projects'} onclick={() => (section = 'projects')}><FolderTree size={14} /> Проекты</button>
-    <button class="cf-sub" class:active={section === 'servers'} onclick={() => (section = 'servers')}><ServerIcon size={14} /> Серверы</button>
+    {#each sections as [id, label, Icon]}<button class="cf-sub" class:active={section === id} onclick={() => (section = id)}><Icon size={14} /> {label}</button>{/each}
   </nav>
 
   {#if section === 'projects'}
     <Projects server={server.ID} />
   {:else if section === 'servers'}
     <Servers server={server.ID} />
+  {:else if section === 'access'}
+    <Access server={server.ID} />
+  {:else if section === 'copies'}
+    <CopyStores server={server.ID} />
+  {:else if section === 'vars'}
+    <Shared server={server.ID} />
+  {:else if section === 'notify'}
+    <Notifications server={server.ID} />
+  {:else if section === 'team'}
+    <Team server={server.ID} />
   {:else}
   {#if view.deployments.length > 0}
     <div class="card fade-in">
@@ -306,7 +321,7 @@
   {/if}
 
   {#if groups.length === 0}
-    <div class="card fade-in"><p class="muted">В Coolify пока нет ни приложений, ни баз, ни сервисов. Создать первое можно в самой панели Coolify.</p></div>
+    <div class="card fade-in"><p class="muted">В Coolify пока нет ни приложений, ни баз, ни сервисов. Нажмите «создать», чтобы добавить первое.</p></div>
   {/if}
 
   {#each groups as g (g.kind)}

@@ -2,7 +2,7 @@
   export type Field = {
     key: string;
     label: string;
-    type?: 'text' | 'number' | 'bool' | 'area' | 'select' | 'secret';
+    type?: 'text' | 'number' | 'bool' | 'area' | 'select' | 'secret' | 'freq';
     options?: [string, string][];
     hint?: string;
     placeholder?: string;
@@ -10,7 +10,12 @@
     wide?: boolean;
     required?: boolean;
   };
-  export type Group = { title?: string; fields: Field[] };
+  // fold: shown closed, for settings few people need.
+  export type Group = { title?: string; fields: Field[]; fold?: boolean };
+
+  /** How often, in the words Coolify itself accepts; anything else is cron. */
+  export const freqs: [string, string][] = [['hourly', 'каждый час'], ['daily', 'каждый день'], ['weekly', 'каждую неделю'], ['monthly', 'каждый месяц'], ['yearly', 'каждый год']];
+  export const freqLabel = (f?: string | null) => freqs.find(([v]) => v === f)?.[1] ?? f ?? '';
 
   /** Values in the shape the inputs can hold: '' for no text, false for no flag. */
   export function initial(groups: Group[], from: (key: string) => unknown): Record<string, any> {
@@ -48,7 +53,15 @@
 </script>
 
 {#each groups as g}
-  {#if g.title}<h4>{g.title}</h4>{/if}
+  {#if g.fold}
+    <details class="fold"><summary>{g.title}</summary>{@render grid(g)}</details>
+  {:else}
+    {#if g.title}<h4>{g.title}</h4>{/if}
+    {@render grid(g)}
+  {/if}
+{/each}
+
+{#snippet grid(g: Group)}
   <div class="fgrid">
     {#each g.fields as f (f.key)}
       {#if f.type === 'bool'}
@@ -65,6 +78,14 @@
             <select bind:value={values[f.key]} {disabled}>
               {#each f.options ?? [] as [v, l]}<option value={v}>{l}</option>{/each}
             </select>
+          {:else if f.type === 'freq'}
+            <span class="freq">
+              <select value={freqs.some(([v]) => v === values[f.key]) ? values[f.key] : ''} onchange={(e) => (values[f.key] = e.currentTarget.value || '0 3 * * *')} {disabled}>
+                {#each freqs as [v, l]}<option value={v}>{l}</option>{/each}
+                <option value="">своё расписание (cron)</option>
+              </select>
+              {#if !freqs.some(([v]) => v === values[f.key])}<input class="mono" type="text" aria-label="Расписание cron" placeholder="0 3 * * *" bind:value={values[f.key]} {disabled} />{/if}
+            </span>
           {:else if f.type === 'number'}
             <input class="mono" type="number" placeholder={f.placeholder} bind:value={values[f.key]} {disabled} />
           {:else if f.type === 'secret'}
@@ -82,9 +103,24 @@
       {/if}
     {/each}
   </div>
-{/each}
+{/snippet}
 
 <style>
+  .fold {
+    margin-top: 16px;
+  }
+  .fold summary {
+    margin-bottom: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-3);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+  .fold summary:hover {
+    color: var(--text);
+  }
   h4 {
     margin: 18px 0 8px;
     font-size: 11.5px;
@@ -136,6 +172,7 @@
     resize: vertical;
     line-height: 1.45;
   }
+  .freq,
   .secret {
     display: flex;
     gap: 4px;

@@ -46,6 +46,8 @@ export function CoolifyAction(arg1:string,arg2:string,arg3:string,arg4:string):P
 
 export function CoolifyCall(arg1:string,arg2:string,arg3:string,arg4:string):Promise<desktop.CoolifyReply>;
 
+export function CoolifyCatalog(arg1:string):Promise<Array<desktop.CoolifyTemplate>>;
+
 export function CoolifyCreateToken(arg1:string):Promise<void>;
 
 export function CoolifyDeployLog(arg1:string,arg2:string):Promise<desktop.CoolifyDeployLog>;
@@ -53,6 +55,8 @@ export function CoolifyDeployLog(arg1:string,arg2:string):Promise<desktop.Coolif
 export function CoolifyForgetToken(arg1:string):Promise<void>;
 
 export function CoolifyLogs(arg1:string,arg2:string,arg3:number):Promise<string>;
+
+export function CoolifyNewKey(arg1:string,arg2:string):Promise<desktop.CoolifyKey>;
 
 export function CoolifySetToken(arg1:string,arg2:string):Promise<void>;
 

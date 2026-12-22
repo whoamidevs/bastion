@@ -2,7 +2,7 @@
   import { api } from '../../lib/events';
   import { cf, listOf, query, depLabel, depClass, depEnded, when } from '../../lib/coolify';
   import { toast, errText } from '../../lib/state.svelte';
-  import { RefreshCw, ScrollText, Ban } from 'lucide-svelte';
+  import { RefreshCw, ScrollText, Ban, Undo2 } from 'lucide-svelte';
 
   // focus: a deployment to open at once (the one just started).
   let { server, uuid, focus = '' }: { server: string; uuid: string; focus?: string } = $props();
@@ -16,6 +16,41 @@
   let open = $state('');
   let log = $state<{ status: string; text: string } | null>(null);
   let cancelling = $state('');
+  // Earlier versions Coolify still has an image of.
+  type Image = { tag: string; created_at?: string; is_current?: boolean };
+  let images = $state<Image[] | null>(null);
+  let showImages = $state(false);
+  let back = $state('');
+  let rolling = $state(false);
+  async function toggleImages() {
+    showImages = !showImages;
+    if (!showImages) return;
+    images = null;
+    try {
+      images = listOf(await cf(server, 'GET', `/applications/${uuid}/rollback-images`), 'images');
+    } catch (e) {
+      showImages = false;
+      toast('error', errText(e), 9000);
+    }
+  }
+  async function rollback(tag: string) {
+    rolling = true;
+    try {
+      const r = await cf<any>(server, 'POST', `/applications/${uuid}/rollback`, { commit: tag });
+      toast('ok', 'Возвращаю прежнюю версию.');
+      back = '';
+      showImages = false;
+      await load(true);
+      if (r?.deployment_uuid) {
+        open = '';
+        show(r.deployment_uuid);
+      }
+    } catch (e) {
+      toast('error', errText(e), 10000);
+    } finally {
+      rolling = false;
+    }
+  }
 
   async function load(quiet = false) {
     if (!quiet) busy = true;
@@ -96,8 +131,26 @@
 <div class="cf-bar">
   <span class="muted small">{total ? `Всего деплоев: ${total}` : ''}</span>
   <span class="grow"></span>
+  <button class="btn sm ghost" class:active={showImages} onclick={toggleImages}><Undo2 size={13} /> вернуть прежнюю версию</button>
   <button class="btn sm ghost" onclick={() => load()} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /> обновить</button>
 </div>
+{#if showImages}
+  <div class="cf-box" style="padding:8px 12px">
+    {#if !images}<div class="cf-spin"></div>
+    {:else if images.filter((i) => !i.is_current).length === 0}<p class="muted">Прежних версий не сохранилось. Сколько их хранить, задаётся в настройках приложения.</p>
+    {:else}
+      <table class="table compact"><tbody>
+        {#each images as i (i.tag)}
+          <tr>
+            <td class="mono">{i.tag.slice(0, 16)}</td><td class="muted">{when(i.created_at)}</td>
+            <td class="cf-actions">{#if i.is_current}<span class="pill mint">сейчас работает</span>{:else}<button class="btn sm ghost" onclick={() => (back = i.tag)} disabled={rolling}>вернуть</button>{/if}</td>
+          </tr>
+          {#if back === i.tag}<tr><td colspan="3"><div class="cf-confirm calm"><span>Запустить версию {i.tag.slice(0, 16)} вместо работающей? База и файлы не меняются.</span><button class="btn sm" onclick={() => (back = '')}>Отмена</button><button class="btn sm primary" onclick={() => rollback(i.tag)} disabled={rolling}>Вернуть</button></div></td></tr>{/if}
+        {/each}
+      </tbody></table>
+    {/if}
+  </div>
+{/if}
 {#if err}
   <p class="bad small selectable" style="white-space:pre-wrap">{err}</p>
 {:else if !deps}

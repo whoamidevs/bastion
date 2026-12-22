@@ -446,6 +446,20 @@ export namespace desktop {
 	        this.started = source["started"];
 	    }
 	}
+	export class CoolifyKey {
+	    uuid: string;
+	    public: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoolifyKey(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uuid = source["uuid"];
+	        this.public = source["public"];
+	    }
+	}
 	export class CoolifyLimits {
 	    can: boolean;
 	    why?: string;
@@ -506,6 +520,24 @@ export namespace desktop {
 	        this.status = source["status"];
 	        this.url = source["url"];
 	        this.detail = source["detail"];
+	    }
+	}
+	export class CoolifyTemplate {
+	    key: string;
+	    slogan?: string;
+	    category?: string;
+	    docs?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CoolifyTemplate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.slogan = source["slogan"];
+	        this.category = source["category"];
+	        this.docs = source["docs"];
 	    }
 	}
 	export class CoolifyView {
