@@ -319,7 +319,7 @@ func TestProbeScriptsParse(t *testing.T) {
 		shells = append(shells, "dash")
 	}
 	hashes := "sec hashes\nfor f in " + watchedGlobs + "; do [ -f \"$f\" ] && [ ! -L \"$f\" ] || continue; sha256sum \"$f\" 2>/dev/null; done\n"
-	for name, s := range map[string]string{"logins": loginsScript, "users": usersScript, "bans": bansScript, "scheduled": scheduledScript, "exposure": exposureScript, "reboot": rebootInfoScript, "bundle": bundleScript, "hashes": hashes} {
+	for name, s := range map[string]string{"logins": loginsScript, "users": usersScript, "bans": bansScript, "scheduled": scheduledScript, "exposure": exposureScript, "reboot": rebootInfoScript, "bundle": bundleScript, "hashes": hashes, "compromise": compromiseScript} {
 		for _, sh := range shells {
 			cmd := exec.Command(sh, "-n")
 			cmd.Stdin = strings.NewReader(probeHeader + s + "\nsec end\n")

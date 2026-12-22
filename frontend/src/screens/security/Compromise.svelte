@@ -79,10 +79,10 @@
       <div class="card intro">
         <Explain
           items={[
-            { tone: 'what', label: 'Что это', text: 'Проверка ищет шесть самых частых следов взлома: чужие программы с правами root, подменённые системные программы (как debsums), незнакомые задачи по расписанию и службы, процессы из временных папок и майнеры, лишние ключи входа, подмену системных библиотек.' },
+            { tone: 'what', label: 'Что это', text: 'Проверка ищет самые частые следы взлома: руткиты и файлы известных вирусов, майнеры и спрятанные процессы, подозрительные соединения, незнакомые задачи и службы, лишние ключи и подмену входа, подменённые системные программы, веб-шеллы, опасные контейнеры и стёртые журналы.' },
             { tone: 'why', label: 'Зачем', text: 'Взломанный сервер редко выглядит взломанным: сайт работает, а на нём тихо майнят криптовалюту, рассылают спам или держат запасной вход. Эти следы видно, только если знать, куда смотреть.' },
             { tone: 'changes', label: 'Как это работает', text: 'Первая проверка запоминает, как сервер выглядит сейчас. Следующие показывают, что появилось нового. То, что вы знаете, отметьте кнопкой «Это моё», и Bastion перестанет об этом напоминать.' },
-            { tone: 'risk', label: 'Важно', text: 'Это не антивирус. Чистый результат — хороший знак, но не гарантия. Проверка занимает до пары минут: Bastion просматривает весь диск.' },
+            { tone: 'risk', label: 'Важно', text: 'Это не антивирус. Чистый результат — хороший знак, но не гарантия. Проверка занимает несколько минут: Bastion просматривает весь диск.' },
           ]}
         />
         <div class="row" style="margin-top:14px">
@@ -90,7 +90,7 @@
         </div>
       </div>
     {:else if !v && L.st.busy}
-      <div class="empty"><div class="pulse muted">Просматриваю диск, программы, расписание и ключи… это может занять пару минут</div></div>
+      <div class="empty"><div class="pulse muted">Просматриваю диск, процессы, соединения, расписание и ключи… это может занять несколько минут</div></div>
     {/if}
 
     {#if v}
@@ -102,6 +102,7 @@
           <b>{v.verdict}</b>
           <div class="muted small">{countLine}</div>
           {#if v.first}<div class="note small"><Info size={12} /> Это первая проверка: Bastion запомнил, как сервер выглядит сейчас. В следующий раз он покажет только то, что появилось нового.</div>{/if}
+          {#if v.extended}<div class="note small"><Info size={12} /> Bastion научился искать больше следов. То, что новые проверки нашли сейчас, он запомнил; дальше покажет только новое.</div>{/if}
           {#if !v.root}<div class="note small warn"><AlertTriangle size={12} /> Bastion вошёл без прав администратора: часть файлов не видна, проверка неполная.</div>{/if}
         </div>
       </div>
@@ -139,7 +140,9 @@
                       {#if f.advice}<p class="fadvice"><b>Что делать:</b> {f.advice}</p>{/if}
                       <div class="facts">
                         {#if f.path}<button class="btn sm ghost" onclick={() => openFiles(folder(f.path ?? ''))}><FolderOpen size={13} /> Открыть папку</button>{/if}
-                        {#if s.id === 'keys'}<button class="btn sm ghost" onclick={() => openSecurity('users')}>Пользователи и ключи</button>{/if}
+                        {#if s.id === 'keys' || s.id === 'access'}<button class="btn sm ghost" onclick={() => openSecurity('users')}>Пользователи и ключи</button>{/if}
+                        {#if s.id === 'network'}<button class="btn sm ghost" onclick={() => openSecurity('ports')}>Порты наружу</button>{/if}
+                        {#if s.id === 'logs'}<button class="btn sm ghost" onclick={() => openSecurity('logins')}>Кто заходил</button>{/if}
                         {#if f.level !== 'info'}
                           <button class="btn sm" disabled={accepting === f.key} onclick={() => accept([f.key], 'Запомнил как нормальное — больше не покажу')} title="Вы знаете, что это: Bastion перестанет об этом напоминать"><Check size={13} /> Это моё</button>
                         {/if}

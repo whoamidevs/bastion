@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -16,7 +17,8 @@ import (
 // Not an antivirus and not an IDS — a handful of cheap, telling checks:
 // programs with root rights that no package installed, system programs that
 // differ from their packages, things that start on their own, processes run
-// from temporary folders, keys nobody here knows about.
+// from temporary folders, keys nobody here knows about. Rootkits, tampered
+// logins, web shells, containers and wiped logs are in compromise_more.go.
 //
 // The first run remembers what the server looks like; later runs point out
 // what is new. Anything the user marks «Это моё» is remembered as normal.
@@ -48,7 +50,8 @@ type CompSection struct {
 // CompromiseView is the whole result.
 type CompromiseView struct {
 	At       time.Time     `json:"at"`
-	First    bool          `json:"first"` // nothing was remembered before this check
+	Extended bool          `json:"extended"` // new checks were added since the last run and ran for the first time
+	First    bool          `json:"first"`    // nothing was remembered before this check
 	Root     bool          `json:"root"`
 	Level    string        `json:"level"` // clean | warn | danger
 	Verdict  string        `json:"verdict"`
@@ -56,24 +59,44 @@ type CompromiseView struct {
 }
 
 type compBaseline struct {
+	Rev   int             `json:"rev"` // compRev of the last check
 	At    time.Time       `json:"at"`
 	Known map[string]bool `json:"known"` // marked normal: not shown
 	Seen  map[string]bool `json:"seen"`  // shown or noticed before: not "new"
 }
 
-const compromiseScript = `T=""; has timeout && T="timeout 120"
+const compromiseScript = `T=""; has timeout && T="timeout 90"
 sec whoami
 id -u
 sec passwd
 cat /etc/passwd 2>/dev/null
 sec suid
-S=$( { $T find / -xdev \( -path /proc -o -path /sys -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /snap -o -path /var/snap \) -prune -o -type f \( -perm -4000 -o -perm -2000 \) -print 2>/dev/null
-  for d in /tmp /var/tmp /dev/shm /home /root /opt /usr/local; do [ -d "$d" ] && $T find "$d" -xdev -type f \( -perm -4000 -o -perm -2000 \) -print 2>/dev/null; done; } | sort -u | head -n 500)
+# Programs with root rights and names made to be overlooked. The places they are
+# usually left in go first: a walk over a huge disk may not finish in time.
+FIRST="/usr/bin /usr/sbin /bin /sbin /usr/local/bin /usr/local/sbin /usr/lib /usr/libexec /etc /tmp /var/tmp /dev/shm /root /usr/share"
+R=""; for d in $FIRST; do [ -d "$d" ] && [ ! -L "$d" ] && R="$R $d"; done
+A=/; D=" $(stat -c %d / 2>/dev/null) "
+for d in /usr /var /home /opt /srv /usr/local /var/www; do
+  n=$(stat -c %d "$d" 2>/dev/null) || continue
+  case "$D" in *" $n "*) ;; *) A="$A $d"; D="$D$n ";; esac
+done
+walk() {
+  $T find "$@" -xdev \( -path /proc -o -path /sys -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /snap -o -path /var/snap \) -prune -o \( -type f \( -perm -4000 -o -perm -2000 \) -o -name '...' -o -name '....' -o -name '.. *' -o -name '. *' -o -name ' ' -o -name '  ' \) -print 2>/dev/null
+  case $? in 124|143) echo "@@cut";; esac
+}
+W=$({ walk $R; walk $A; } | sort -u | head -n 1000)
+CUT=$(printf '%s\n' "$W" | grep -x '@@cut'); W=$(printf '%s\n' "$W" | grep -vx '@@cut')
+ODD='/(\.\.\.\.?|\.\.? [^/]*|  ?)$'
+S=$(printf '%s\n' "$W" | grep -vE "$ODD" | head -n 500)
 printf '%s\n' "$S"
+sec walkcut
+[ -n "$CUT" ] && echo cut
+sec oddnames
+{ printf '%s\n' "$W" | grep -E "$ODD"; find /dev -xdev \( -name '...' -o -name '.. *' -o -name '. *' \) 2>/dev/null; } | head -n 30 | sed 's/$/|/'
 sec suidpkg
 owned() {
   if has dpkg; then
-    while IFS= read -r f; do [ -n "$f" ] || continue; printf '%s\n' "$f"; case "$f" in /usr/*) printf '%s\n' "${f#/usr}";; /lib/*|/bin/*|/sbin/*) printf '/usr%s\n' "$f";; esac; done | tr '\n' '\0' | xargs -0 -r dpkg -S 2>/dev/null | sed 's/^[^:]*: //'
+    while IFS= read -r f; do [ -n "$f" ] || continue; printf '%s\n' "$f"; case "$f" in /usr/*) printf '%s\n' "${f#/usr}";; /lib/*|/bin/*|/sbin/*) printf '/usr%s\n' "$f";; esac; done | tr '\n' '\0' | xargs -0 -r dpkg -S 2>/dev/null | sed 's/^[^/]*: //'
   elif has rpm; then
     while IFS= read -r f; do [ -n "$f" ] && rpm -qf "$f" >/dev/null 2>&1 && printf '%s\n' "$f"; done
   else
@@ -84,13 +107,13 @@ printf '%s\n' "$S" | owned
 sec verify
 if has dpkg; then
   echo "@@tool dpkg"
-  P=""; for p in coreutils openssh-server openssh-client sudo passwd login procps util-linux bash dash systemd libpam-modules libpam-runtime libc-bin iproute2 net-tools findutils grep sed tar gzip cron curl wget psmisc lsof; do
+  P=""; for p in coreutils openssh-server openssh-client sudo passwd login procps util-linux bash dash systemd libpam-modules libpam-runtime libpam0g libc6 libc-bin libkeyutils1 kmod openssl dpkg apt e2fsprogs openssh-sftp-server iproute2 net-tools findutils grep sed tar gzip cron curl wget psmisc lsof; do
     dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -q ' installed$' && P="$P $p"
   done
   [ -n "$P" ] && $T dpkg --verify $P 2>/dev/null
 elif has rpm; then
   echo "@@tool rpm"
-  P=""; for p in coreutils openssh-server openssh-clients sudo shadow-utils util-linux bash systemd pam procps-ng iproute findutils grep sed tar gzip cronie curl wget; do rpm -q "$p" >/dev/null 2>&1 && P="$P $p"; done
+  P=""; for p in coreutils openssh-server openssh-clients sudo shadow-utils util-linux bash systemd pam procps-ng glibc keyutils-libs kmod openssl rpm e2fsprogs iproute findutils grep sed tar gzip cronie curl wget; do rpm -q "$p" >/dev/null 2>&1 && P="$P $p"; done
   [ -n "$P" ] && $T rpm -V $P 2>/dev/null
 fi
 sec preload
@@ -104,9 +127,9 @@ fi
 sec unitpkg
 [ -n "$U" ] && systemctl show -p FragmentPath $U 2>/dev/null | sed -n 's/^FragmentPath=//p' | grep . | owned
 sec shellrc
-for f in /etc/profile /etc/bash.bashrc /etc/profile.d/*.sh /etc/rc.local /root/.bashrc /root/.profile /root/.bash_profile /home/*/.bashrc /home/*/.profile /home/*/.bash_profile; do
+for f in /etc/profile /etc/bash.bashrc /etc/profile.d/*.sh /etc/rc.local /root/.bashrc /root/.profile /root/.bash_profile /root/.bash_login /root/.bash_logout /root/.zshrc /home/*/.bashrc /home/*/.profile /home/*/.bash_profile /home/*/.bash_login /home/*/.bash_logout /home/*/.zshrc /etc/zsh/zshrc /etc/environment; do
   [ -f "$f" ] || continue
-  L=$(grep -v '^[[:space:]]*#' "$f" 2>/dev/null | grep -E 'curl|wget|base64|/dev/tcp|/tmp/|/var/tmp/|/dev/shm|nc |python|perl|php|chattr|xmrig|LD_PRELOAD|socat' | head -n 20)
+  L=$(grep -v '^[[:space:]]*#' "$f" 2>/dev/null | grep -E 'curl|wget|base64|/dev/tcp|/tmp/|/var/tmp/|/dev/shm|nc |python|perl|php|chattr|xmrig|LD_PRELOAD|socat|HISTFILE|HISTSIZE=0|/bin/\.local|alias +(sudo|su|ssh|passwd)=' | head -n 20)
   [ -n "$L" ] && { printf '@@f %s\n' "$f"; printf '%s\n' "$L"; }
 done
 sec procs
@@ -119,13 +142,13 @@ for p in /proc/[0-9]*; do
 done
 sec top
 ps -eo pid=,user=,pcpu=,comm=,args= --sort=-pcpu 2>/dev/null | head -n 15
-` + scheduledScript + `
+` + compromiseMoreScript + scheduledScript + `
 sec keys
 ` + authorizedKeysDump
 
 // Compromise looks for signs of a break-in on a server.
 func (a *App) Compromise(id string) (CompromiseView, error) {
-	secs, err := a.probe(id, compromiseScript, 4*time.Minute)
+	secs, err := a.probe(id, compromiseScript, 10*time.Minute)
 	if err != nil {
 		return CompromiseView{}, err
 	}
@@ -150,7 +173,7 @@ func (a *App) Compromise(id string) (CompromiseView, error) {
 		}
 	}
 	normal := normalKeys(secs, local)
-	if !had {
+	if !had || base.Rev < compRev {
 		for k := range normal {
 			if !alarming[k] {
 				base.Known[k] = true
@@ -166,6 +189,7 @@ func (a *App) Compromise(id string) (CompromiseView, error) {
 	if !had {
 		base.At = v.At
 	}
+	base.Rev = compRev
 	_ = a.saveCompBaseline(id, base)
 	return v, nil
 }
@@ -298,6 +322,7 @@ func normalKeys(secs map[string]string, local map[string]string) map[string]bool
 			out["key:"+k.User+"\x00"+k.FP] = true
 		}
 	}
+	moreNormalKeys(secs, out)
 	return out
 }
 
@@ -341,16 +366,10 @@ func parseUnits(sec string) []unitInfo {
 
 func buildCompromise(secs map[string]string, local map[string]string, base compBaseline, first bool, now time.Time) CompromiseView {
 	v := CompromiseView{At: now, First: first, Root: strings.TrimSpace(secs["whoami"]) == "0"}
-	known := func(k string) bool { return base.Known[k] }
-	// add files a finding unless it was marked normal; "new" only makes sense
-	// once something was remembered.
-	add := func(s *CompSection, f CompFinding) {
-		if known(f.Key) {
-			return
-		}
-		s.Findings = append(s.Findings, f)
-	}
-	isNew := func(k string) bool { return !first && !known(k) && !base.Seen[k] }
+	c := &compCheck{secs: secs, base: base, first: first, fresh: first || base.Rev < compRev}
+	v.Extended = c.fresh && !first
+	// "new" only makes sense once something was remembered.
+	add, isNew := c.add, c.isNew
 
 	passwd := map[string]int{}
 	var uid0 []string
@@ -368,10 +387,11 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 			uid0 = append(uid0, f[0])
 		}
 	}
+	c.passwd, c.uid0 = passwd, uid0
 
 	// 1. Programs with root rights.
 	suid := CompSection{ID: "suid", Title: "Программы с правами root",
-		What: "Ищет программы, которые при запуске получают права администратора (их называют SUID). Обычно таких пара десятков, и все они из системных пакетов: passwd, sudo, su, mount.",
+		What: "Ищет программы, которые при запуске получают права администратора (их называют SUID), и программы с отдельными особыми правами. Обычно таких пара десятков, и все они из системных пакетов: passwd, sudo, su, mount.",
 		Why:  "Взломщик, однажды получив права root, часто оставляет себе такую программу-«отмычку». Потом любой пользователь сервера запускает её и снова становится root, даже если дыру уже закрыли.",
 		Do:   "Не удаляйте программу сразу: сначала посмотрите, когда она появилась, и смените пароли и ключи. Если программу ставили вы сами, нажмите «Это моё».",
 	}
@@ -385,6 +405,10 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 			add(&suid, CompFinding{Key: key, Level: "danger", Title: p, Path: p, New: isNew(key),
 				Detail: "Программа с правами root лежит во временной, скрытой или домашней папке. Системные программы там не живут.",
 				Advice: "Почти наверняка это «отмычка» взломщика. Не запускайте её; смените пароли и ключи и проверьте, кто заходил на сервер."})
+		case reShellTool.MatchString(path.Base(p)):
+			add(&suid, CompFinding{Key: "suidtool:" + p, Level: "danger", Title: p, Path: p, New: isNew("suidtool:" + p),
+				Detail: "Обычной программе выданы права root. Через неё любой пользователь сервера выполняет что угодно от имени администратора.",
+				Advice: "Система так никогда не делает: это «отмычка». Снимите права командой chmod u-s,g-s " + p + " и смените пароли и ключи."})
 		case noPkg:
 			if !first {
 				add(&suid, CompFinding{Key: key, Level: "warn", Title: p, Path: p, New: isNew(key), Detail: "Появилась после первой проверки и не принадлежит ни одному пакету."})
@@ -397,14 +421,18 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 			add(&suid, CompFinding{Key: key, Level: "info", Title: p, Path: p, New: true, Detail: "Появилась после прошлой проверки, но пришла вместе с установленным пакетом — скорее всего, всё в порядке."})
 		}
 	}
+	c.moreSUID(&suid)
 	suid.Summary = fmt.Sprintf("Проверено программ: %d", len(files))
+	if strings.TrimSpace(secs["walkcut"]) != "" {
+		suid.Note = "Диск очень большой: главные папки просмотрены полностью, остальные только частично."
+	}
 	if noPkg {
 		suid.Note = "На сервере нет dpkg или rpm: нельзя узнать, какие программы пришли из пакетов. Показываем только новые и лежащие в странных местах."
 	}
 
 	// 2. System programs swapped.
 	bins := CompSection{ID: "bins", Title: "Подмена системных программ",
-		What: "Сверяет важные системные программы (ssh, sudo, ls, ps, bash и ещё два десятка) с контрольными суммами из их пакетов. Это то же, что делает debsums, только ничего не нужно устанавливать.",
+		What: "Сверяет важные системные программы (ssh, sudo, ls, ps, bash и ещё три десятка) с контрольными суммами из их пакетов. Это то же, что делает debsums, только ничего не нужно устанавливать. Ещё ищет посторонние программы в системных папках и двойников системных команд.",
 		Why:  "Опытные взломщики подменяют ls, ps или ssh своими версиями. Поддельный ls не показывает их файлы, ps не показывает их процессы, а ssh записывает ваши пароли.",
 		Do:   "Если программа изменена, этой системе больше нельзя доверять. Переустановите пакет, а надёжнее всего перенесите данные на чистый сервер.",
 	}
@@ -437,6 +465,7 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 				Advice: "Переустановите пакет с этой программой (apt install --reinstall …) и смените пароли: подменённая программа могла их записывать."})
 		}
 	}
+	c.moreBins(&bins)
 	switch tool {
 	case "":
 		bins.Note = "На сервере нет dpkg или rpm — сверять не с чем."
@@ -446,7 +475,7 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 
 	// 3. Schedules and autostart.
 	auto := CompSection{ID: "autostart", Title: "Расписание и автозапуск",
-		What: "Смотрит всё, что запускается само: задачи по расписанию (cron, таймеры), службы, которые включаются при загрузке, и команды в файлах входа (.bashrc, /etc/profile).",
+		What: "Смотрит всё, что запускается само: задачи по расписанию (cron, таймеры), службы, которые включаются при загрузке, личные службы пользователей, команды в файлах входа (.bashrc, /etc/profile), в приветствии, при подключении сети и устройств, при обновлении пакетов.",
 		Why:  "Так вредоносная программа переживает перезагрузку и возвращается, даже если её процесс убили.",
 		Do:   "Незнакомую задачу или службу сначала изучите: что за файл запускается и кто его создал. Если это ваше, нажмите «Это моё», и Bastion перестанет её показывать.",
 	}
@@ -530,11 +559,12 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 			Detail: "Выполняется при каждом входе на сервер (" + file + "). Подозрительно: " + why + ".",
 			Advice: "Если строку добавили не вы, уберите её из файла и выясните, как она туда попала."})
 	}
+	c.moreAutostart(&auto)
 	auto.Summary = fmt.Sprintf("Задач по расписанию: %d, служб при загрузке: %d", nTasks, len(units))
 
 	// 4. Processes.
 	procs := CompSection{ID: "procs", Title: "Подозрительные процессы",
-		What: "Ищет запущенные программы, которые работают из временных папок (/tmp, /dev/shm) или из скрытых папок, уже удалены с диска, а также известные майнеры криптовалюты.",
+		What: "Ищет запущенные программы, которые работают из временных папок (/tmp, /dev/shm) или из скрытых папок, уже удалены с диска или никогда там не были, притворяются частью системы, скрыты из списка процессов, а также известные майнеры криптовалюты.",
 		Why:  "Вирусы любят временные папки, потому что писать туда может кто угодно. После запуска они часто удаляют свой файл, чтобы его не нашли. Майнеры занимают процессор сервера, чтобы зарабатывать для чужого кошелька.",
 		Do:   "Майнер или программа из /tmp — почти наверняка взлом. Пометка «удалена с диска» часто остаётся просто после обновления: перезапустите службу или сервер, и она исчезнет.",
 	}
@@ -565,6 +595,10 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 		case reMiner.MatchString(path + " " + args):
 			add(&procs, CompFinding{Key: key, Level: "danger", Title: title, New: isNew(key), Detail: who + ". Похоже на майнер криптовалюты: " + path + ".",
 				Advice: "Сервер почти наверняка взломан. Найдите, как майнер запускается (расписание, службы), и только потом остановите процесс — иначе он вернётся."})
+		case strings.HasPrefix(path, "/memfd:runc"): // Docker starts containers this way
+		case strings.HasPrefix(path, "/memfd:"):
+			add(&procs, CompFinding{Key: key, Level: "danger", Title: title, New: isNew(key), Detail: who + ". Программа работает прямо из памяти, на диске её никогда не было: " + path + ".",
+				Advice: "Так запускают вредоносные программы, чтобы не оставлять файлов. Сохраните сведения о процессе до его остановки: после неё ничего не останется."})
 		case tempPath(path):
 			add(&procs, CompFinding{Key: key, Level: "danger", Title: title, New: isNew(key), Detail: who + ". Программа запущена из временной папки: " + path + map[bool]string{true: ", и её файл уже удалён", false: ""}[deleted] + ".",
 				Advice: "Обычные программы так не работают. Сохраните сведения о процессе, найдите, кто его запустил, затем остановите."})
@@ -589,6 +623,7 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 		add(&procs, CompFinding{Key: key, Level: "danger", Title: strings.Join(f[4:], " "), New: isNew(key), Detail: "PID " + f[0] + ", пользователь " + f[1] + ", процессор " + f[2] + "%. Похоже на майнер криптовалюты.",
 			Advice: "Сервер почти наверняка взломан. Найдите, как майнер запускается (расписание, службы), и только потом остановите процесс."})
 	}
+	c.moreProcs(&procs)
 	if len(procs.Findings) == 0 {
 		procs.Summary = "Ничего подозрительного среди запущенных программ"
 	}
@@ -626,26 +661,11 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 	}
 	keys.Summary = fmt.Sprintf("Ключей на сервере: %d", len(all))
 
-	// 6. Other classic traces.
-	other := CompSection{ID: "other", Title: "Другие признаки",
-		What: "Ещё два классических следа: подмена системных библиотек через файл /etc/ld.so.preload и лишний пользователь с правами root (UID 0).",
-		Why:  "Через ld.so.preload вредоносный код подмешивается в каждую программу на сервере и может прятать файлы и процессы. Второй пользователь с UID 0 — это запасной root, который легко не заметить.",
-		Do:   "Обычно ld.so.preload пуст, а UID 0 есть только у root. Если это не так и вы ничего такого не настраивали, сервер, скорее всего, взломан.",
+	v.Sections = []CompSection{c.rootkit(), procs, c.network(), auto, keys, c.access(), suid, bins, c.files()}
+	if d := c.containers(); d != nil {
+		v.Sections = append(v.Sections, *d)
 	}
-	if pre := nonEmptyLines(secs["preload"]); len(pre) > 0 {
-		key := "preload:" + strings.Join(pre, "|")
-		add(&other, CompFinding{Key: key, Level: "danger", Title: "/etc/ld.so.preload не пуст", Path: "/etc/ld.so.preload", New: isNew(key),
-			Detail: "В каждую программу подмешивается: " + strings.Join(pre, ", ") + ".",
-			Advice: "Обычно этот файл пуст. Если вы ничего туда не добавляли, это почти наверняка руткит — программа, которая прячет взлом."})
-	}
-	for _, u := range uid0 {
-		key := "uid0:" + u
-		add(&other, CompFinding{Key: key, Level: "danger", Title: "Пользователь " + u + " с правами root", Path: "/etc/passwd", New: isNew(key),
-			Detail: "У пользователя " + u + " UID 0 — он такой же всемогущий, как root.",
-			Advice: "Если вы его не создавали, это запасной вход взломщика: удалите пользователя и смените пароли."})
-	}
-
-	v.Sections = []CompSection{suid, bins, auto, procs, keys, other}
+	v.Sections = append(v.Sections, c.logs())
 	order := map[string]int{"": 0, "info": 1, "warn": 2, "danger": 3}
 	top := 0
 	for i := range v.Sections {

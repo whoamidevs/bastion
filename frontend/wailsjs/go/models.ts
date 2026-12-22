@@ -372,6 +372,7 @@ export namespace desktop {
 	export class CompromiseView {
 	    // Go type: time
 	    at: any;
+	    extended: boolean;
 	    first: boolean;
 	    root: boolean;
 	    level: string;
@@ -385,6 +386,7 @@ export namespace desktop {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.at = this.convertValues(source["at"], null);
+	        this.extended = source["extended"];
 	        this.first = source["first"];
 	        this.root = source["root"];
 	        this.level = source["level"];
