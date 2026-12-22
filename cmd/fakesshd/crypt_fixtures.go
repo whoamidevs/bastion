@@ -17,6 +17,7 @@ type cryptFake struct {
 	pass    string
 	size    string
 	dirs    []string
+	mode    string
 	plain   bool
 	swap    string
 	backup  bool
@@ -61,7 +62,8 @@ func cryptFixture(cmd string, stdin []byte) (string, int, bool) {
 	switch args[0] {
 	case "info", "jobs":
 		return f.info(args[0] == "info"), 0, true
-	case "setup":
+	case "setup", "setup-parts":
+		f.mode = strings.TrimPrefix(strings.TrimPrefix(args[0], "setup"), "-")
 		time.Sleep(2 * time.Second)
 		f.state, f.pass, f.size, f.dirs, f.phase = "open", in[0], args[1], args[2:], "created"
 		if len(f.dirs) == 0 {
@@ -153,6 +155,7 @@ func (f *cryptFake) info(full bool) string {
 	p("systemd=1\npkg=apt\ncontainer=\nkernel=1\nmem_kb=4000000\nfree_kb=62000000\ndocker=1\nautoreboot=1\nstate=%s\nphase=%s", f.state, f.phase)
 	if f.state == "none" {
 		p("dir=/var/lib/docker\t6900000\t\ndir=/var/lib/containerd\t1900000\t\ndir=/data/coolify\t52000\t")
+		p("data=/var/lib/docker/volumes/bot_postgres/_data\t74000\t\ndata=/var/lib/docker/volumes/bot_redis/_data\t44000\t\ndata=/opt/forum/data\t1210000\t\ndata=/opt/forum/uploads\t380000\t\ndata=/opt/lumo/data\t96000\t\ndata=/opt/old\t10\t/opt/old — это ссылка на другую папку.")
 	} else {
 		var g int
 		_, _ = fmt.Sscan(f.size, &g)
@@ -164,6 +167,9 @@ func (f *cryptFake) info(full bool) string {
 			p("plain=1")
 		}
 	}
+	p("mode=%s", f.mode)
+	p("ct=/bot-q1b2\ttrue\tq1b2\tshop-bot\nct=/worker-q1b2\ttrue\tq1b2\tshop-bot\nct=/db-q1b2\ttrue\tq1b2\tshop-bot\nct=/redis-q1b2\ttrue\tq1b2\tshop-bot\nct=/forum\ttrue\tsrc\t\nct=/lumo\ttrue\t\t\nct=/lumo-old\tfalse\t\t\nct=/legacy\ttrue\t\t\nct=/coolify\ttrue\tsource\t\nct=/coolify-db\ttrue\tsource\t\nct=/monitoring\ttrue\t\t")
+	p("src=db-q1b2\t/var/lib/docker/volumes/bot_postgres/_data\tvolume\nsrc=redis-q1b2\t/var/lib/docker/volumes/bot_redis/_data\tvolume\nsrc=forum\t/opt/forum/data\tbind\nsrc=forum\t/opt/forum/uploads\tbind\nsrc=lumo\t/opt/lumo/data\tbind\nsrc=lumo-old\t/opt/lumo/data\tbind\nsrc=legacy\t/opt/old\tbind\nsrc=monitoring\t/\tbind")
 	switch f.swap {
 	case "open", "restore":
 		p("swap=/swapfile\t2097148\t51200\t0")

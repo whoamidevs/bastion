@@ -118,7 +118,7 @@ export function EncryptClose(arg1:string):Promise<void>;
 
 export function EncryptContinue(arg1:string):Promise<void>;
 
-export function EncryptCreate(arg1:string,arg2:string,arg3:number,arg4:Array<string>,arg5:boolean):Promise<void>;
+export function EncryptCreate(arg1:string,arg2:string,arg3:number,arg4:Array<string>,arg5:boolean,arg6:boolean):Promise<void>;
 
 export function EncryptDestroy(arg1:string):Promise<void>;
 

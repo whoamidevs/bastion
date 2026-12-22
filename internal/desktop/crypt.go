@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math/big"
 	"net/url"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -40,6 +39,7 @@ type CryptDir struct {
 	Path    string `json:"path"`
 	SizeKB  int64  `json:"size_kb"`
 	Problem string `json:"problem,omitempty"` // why it cannot be moved
+	Owner   string `json:"owner,omitempty"`   // the site it belongs to
 }
 
 // CryptSwap is one swap file or partition.
@@ -62,7 +62,10 @@ type CryptInfo struct {
 	State       string      `json:"state"` // none | closed | open
 	Phase       string      `json:"phase"` // "" | created | copying | switching | done | leaving
 	Problem     string      `json:"problem,omitempty"`
+	Mode        string      `json:"mode"` // "" the whole of Docker | parts: chosen sites only
 	Dirs        []CryptDir  `json:"dirs"`
+	Outside     []CryptDir  `json:"outside"` // the sites' folders outside Docker and Coolify
+	Sites       []CryptSite `json:"sites"`
 	Docker      bool        `json:"docker"`
 	DockerState string      `json:"docker_state"`
 	LiveRestore bool        `json:"live_restore"`
@@ -88,9 +91,11 @@ type CryptInfo struct {
 }
 
 func parseCryptInfo(out string) CryptInfo {
-	v := CryptInfo{State: "none", Dirs: []CryptDir{}, Swap: []CryptSwap{}, Missing: []string{}, Job: CryptJob{Lines: []string{}}, BackupJob: CryptJob{Lines: []string{}}}
+	v := CryptInfo{State: "none", Dirs: []CryptDir{}, Outside: []CryptDir{}, Sites: []CryptSite{}, Swap: []CryptSwap{}, Missing: []string{}, Job: CryptJob{Lines: []string{}}, BackupJob: CryptJob{Lines: []string{}}}
 	num := func(s string) int64 { n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64); return n }
 	facts := map[string]string{}
+	var cts []cryptContainer
+	var data []CryptDir
 	job := func(name string) *CryptJob {
 		if name == "backup" {
 			return &v.BackupJob
@@ -106,6 +111,22 @@ func parseCryptInfo(out string) CryptInfo {
 		case "dir":
 			if f := strings.Split(val, "\t"); len(f) == 3 {
 				v.Dirs = append(v.Dirs, CryptDir{Path: f[0], SizeKB: num(f[1]), Problem: f[2]})
+			}
+		case "data":
+			if f := strings.Split(val, "\t"); len(f) == 3 {
+				data = append(data, CryptDir{Path: f[0], SizeKB: num(f[1]), Problem: f[2]})
+			}
+		case "ct":
+			if f := strings.Split(val, "\t"); len(f) == 4 {
+				cts = append(cts, cryptContainer{name: strings.TrimPrefix(f[0], "/"), running: f[1] == "true", project: f[2], title: f[3]})
+			}
+		case "src":
+			if f := strings.Split(val, "\t"); len(f) == 3 {
+				for i := range cts {
+					if cts[i].name == f[0] {
+						cts[i].src = append(cts[i].src, f[1])
+					}
+				}
 			}
 		case "swap":
 			if f := strings.Split(val, "\t"); len(f) == 4 {
@@ -129,7 +150,13 @@ func parseCryptInfo(out string) CryptInfo {
 	if s := facts["state"]; s != "" {
 		v.State = s
 	}
-	v.Phase = facts["phase"]
+	v.Phase, v.Mode = facts["phase"], facts["mode"]
+	if v.State == "none" {
+		v.Sites = buildCryptSites(cts, data, nil)
+		v.Outside = outsideDirs(v.Sites, v.Dirs)
+	} else {
+		v.Sites = buildCryptSites(cts, data, v.Dirs)
+	}
 	v.Docker, v.DockerState, v.LiveRestore, v.AutoReboot, v.Plain = yes("docker"), facts["docker_active"], yes("live_restore"), yes("autoreboot"), yes("plain")
 	v.Missing = append(v.Missing, strings.Fields(facts["missing"])...)
 	v.Files = int(num(facts["files"]))
@@ -316,8 +343,9 @@ func (a *App) rememberCrypt(id, password string, remember bool) {
 	}
 }
 
-// EncryptCreate makes the storage and starts moving dirs into it.
-func (a *App) EncryptCreate(id, password string, sizeGB int, dirs []string, remember bool) error {
+// EncryptCreate makes the storage and starts moving dirs into it. With parts the
+// folders belong to single sites, and only those wait for the password.
+func (a *App) EncryptCreate(id, password string, sizeGB int, dirs []string, parts, remember bool) error {
 	if err := checkCryptPassword(password); err != nil {
 		return err
 	}
@@ -328,8 +356,14 @@ func (a *App) EncryptCreate(id, password string, sizeGB int, dirs []string, reme
 		return fmt.Errorf("сначала подтвердите или откатите «%s»", busy)
 	}
 	args := []string{"setup", strconv.Itoa(sizeGB)}
+	if parts {
+		if len(dirs) == 0 {
+			return errors.New("выберите хотя бы один сайт")
+		}
+		args[0] = "setup-parts"
+	}
 	for _, d := range dirs {
-		if d == "" || path.Clean(d) != d || !path.IsAbs(d) || strings.Count(d, "/") < 2 {
+		if !cryptDirOK(d) {
 			return fmt.Errorf("папку %s переносить нельзя", d)
 		}
 		args = append(args, d)

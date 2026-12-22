@@ -133,6 +133,11 @@ func TestCryptReboot(t *testing.T) {
 		t.Logf("ok:  rebooted, SSH answers after %s", time.Since(t0).Round(time.Second))
 	}
 
+	if os.Getenv("BASTION_CRYPT_PARTS") != "" {
+		connect()
+		cryptPartsReboot(t, a, id, run, must, info, wait, reboot)
+		return
+	}
 	connect()
 	site(true)
 	v := info()
@@ -146,7 +151,7 @@ func TestCryptReboot(t *testing.T) {
 		dirs, kb = append(dirs, d.Path), kb+d.SizeKB
 	}
 	pass, _ := a.EncryptSuggest()
-	must("create and move", a.EncryptCreate(id, pass, int(kb/1048576)+3, dirs, false))
+	must("create and move", a.EncryptCreate(id, pass, int(kb/1048576)+3, dirs, false, false))
 	wait()
 	site(true)
 	must("encrypt swap", a.EncryptSwap(id, "encrypt"))
@@ -192,6 +197,82 @@ func TestCryptReboot(t *testing.T) {
 	reboot()
 	site(true)
 	if v = info(); v.State != "none" || v.DockerState == "inactive" {
+		t.Fatalf("%+v", v)
+	}
+}
+
+// cryptPartsReboot: only one site of the machine goes into the storage. "web"
+// on port 80 stays outside, "blog" on 8081 with /opt/blog and "db" with a volume
+// are inside, "eye" watches the whole disk.
+func cryptPartsReboot(t *testing.T, a *App, id string, run func(string) string, must func(string, error), info func() CryptInfo, wait, reboot func()) {
+	code := func(port string) string {
+		return run("curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:" + port + "/")
+	}
+	soon := func(what string, ok func() bool) {
+		t.Helper()
+		for i := 0; i < 60; i++ {
+			if ok() {
+				t.Log("ok: ", what)
+				return
+			}
+			time.Sleep(time.Second)
+		}
+		t.Fatalf("%s: %s", what, run("docker ps -a; docker inspect -f '{{.Name}} {{.State.Error}}' blog db web"))
+	}
+	works := func() bool {
+		return code("80") == "200" && code("8081") == "200" && run("docker exec db psql -U postgres -tAc 'select count(*) from t'") == "1000"
+	}
+	soon("everything works", works)
+	v := info()
+	var dirs []string
+	for _, s := range v.Sites {
+		t.Logf("%+v", s)
+		if s.Name == "blog" || s.Name == "db" {
+			for _, d := range s.Dirs {
+				dirs = append(dirs, d.Path)
+			}
+		}
+	}
+	if len(dirs) != 2 {
+		t.Fatal(dirs)
+	}
+	pass, _ := a.EncryptSuggest()
+	must("create and move", a.EncryptCreate(id, pass, 3, dirs, true, false))
+	wait()
+	soon("everything works from the storage", works)
+	must("delete the old copy", a.EncryptPurge(id))
+	wait()
+	for i := 0; i < 2; i++ {
+		reboot()
+		soon("the other site is up without the password", func() bool { return code("80") == "200" })
+		time.Sleep(3 * time.Second)
+		if v = info(); v.State != "closed" || v.Mode != "parts" {
+			t.Fatalf("%+v", v)
+		}
+		if code("8081") == "200" || run("docker inspect -f '{{.State.Running}}' db") != "false" {
+			t.Fatal("the chosen sites run while the storage is closed")
+		}
+		if out := run("grep -rls SECRET-BLOG /opt /var/lib/docker/volumes"); out != "" {
+			t.Fatal("readable: ", out)
+		}
+		must("open", a.EncryptOpen(id, pass, false))
+		soon("everything works after the password", works)
+		wait()
+	}
+	must("close", a.EncryptClose(id))
+	if v = info(); v.State != "closed" || code("80") != "200" || code("8081") == "200" {
+		t.Fatalf("after closing: %+v", v)
+	}
+	must("open", a.EncryptOpen(id, pass, false))
+	soon("everything works again", works)
+	wait()
+	must("move back", a.EncryptLeave(id))
+	wait()
+	soon("everything works from the old folders", works)
+	must("destroy", a.EncryptDestroy(id))
+	reboot()
+	soon("everything works after a reboot without the storage", works)
+	if v = info(); v.State != "none" {
 		t.Fatalf("%+v", v)
 	}
 }

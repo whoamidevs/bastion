@@ -24,12 +24,20 @@
   let aware = $state(false);
   let size = $state(0);
   let off = $state<Record<string, boolean>>({}); // folders the user left out
+  let parts = $state(false); // chosen sites only, not the whole of Docker
+  let on = $state<Record<string, boolean>>({}); // sites the user chose
 
   const gb = 1048576;
-  const movable = $derived(v.dirs.filter((d) => !d.problem));
-  const chosen = $derived(movable.filter((d) => !off[d.path]));
+  const whole = $derived([...v.dirs, ...v.outside]);
+  const sites = $derived(v.sites.filter((s) => !s.problem));
+  const picked = $derived(sites.filter((s) => on[s.id]));
+  const chosen = $derived(parts ? picked.flatMap((s) => s.dirs) : whole.filter((d) => !d.problem && !off[d.path]));
+  const insideNames = $derived(v.sites.filter((s) => s.inside).map((s) => s.name));
+  const single = $derived(v.mode === 'parts'); // how the existing storage works
   const need = $derived(chosen.reduce((s, d) => s + d.size_kb, 0));
   const minSize = $derived(Math.ceil(need * 1.1 / gb) + 1);
+  // The size follows the choice until the user types their own.
+  let typed = $state(false);
   const maxSize = $derived(Math.max(0, Math.floor(v.free_kb / gb) - 3));
   const suggested = $derived(Math.max(minSize, Math.min(maxSize, Math.ceil((need * 2) / gb) + 5)));
   const running = $derived(v.job.state === 'running');
@@ -37,14 +45,25 @@
   const locked = $derived(v.state === 'open' && v.phase === 'done' && v.dirs.length > 0);
   const pct = $derived(v.job.kind === 'migrate' && v.expect_kb > 0 && v.job.lines.length < 2 ? Math.min(99, Math.round((v.used_kb / v.expect_kb) * 100)) : 0);
   const files = '/srv/bastion-vault/files';
+  // Volumes are known by their names, not by the way to them inside Docker.
+  const shortDir = (p: string) => {
+    const m = p.match(/\/volumes\/([^/]+)\/_data$/);
+    return m ? `том ${/^[0-9a-f]{64}$/.test(m[1]) ? m[1].slice(0, 12) : m[1]}` : p;
+  };
 
   function start(a: Ask) {
     ask = a;
     err = password = fresh = '';
     saved = aware = false;
     remember = v.remembered;
-    size = a === 'grow' ? Math.ceil(v.image_kb / gb) + 5 : suggested;
+    typed = false;
+    if (a === 'grow') size = Math.ceil(v.image_kb / gb) + 5;
   }
+  $effect(() => {
+    if (ask === 'create' && !typed) size = suggested;
+  });
+  const what = (d: desktop.CryptDir) =>
+    d.owner ? `данные «${d.owner}»` : d.path === '/data/coolify' ? 'настройки, пароли и ключи Coolify' : d.path.includes('containerd') ? 'образы контейнеров' : 'сайты и базы в Docker';
   async function run(what: string, fn: () => Promise<unknown>, done = '') {
     busy = what;
     err = '';
@@ -63,8 +82,8 @@
   }
   const open = () => run('open', () => api.EncryptOpen(server.ID, password, remember), v.docker && v.dirs.length ? 'Хранилище открыто. Сайты поднимутся в течение минуты.' : 'Хранилище открыто.');
   const create = () =>
-    run('create', () => api.EncryptCreate(server.ID, password, size, chosen.map((d) => d.path), remember), chosen.length ? 'Хранилище создано, переношу данные.' : 'Хранилище создано.');
-  const createOK = $derived([...password].length >= 12 && saved && aware && size >= minSize && size <= maxSize);
+    run('create', () => api.EncryptCreate(server.ID, password, size, chosen.map((d) => d.path), parts, remember), chosen.length ? 'Хранилище создано, переношу данные.' : 'Хранилище создано.');
+  const createOK = $derived([...password].length >= 12 && saved && aware && (!parts || chosen.length > 0) && size >= minSize && size <= maxSize);
 </script>
 
 <div class="card" class:alarm={v.state === 'closed'}>
@@ -74,7 +93,7 @@
       <h3>Зашифрованное хранилище</h3>
       <p class="muted en-small">
         {#if v.state === 'none'}Не создано: сайты, базы и пароли лежат на диске открыто
-        {:else if v.state === 'closed'}Закрыто{v.dirs.length ? ': сайты не работают, пока вы не введёте пароль' : ''}
+        {:else if v.state === 'closed'}Закрыто{!v.dirs.length ? '' : single ? `: пока вы не введёте пароль, не ${insideNames.length === 1 ? 'работает' : 'работают'} ${insideNames.join(', ') || 'выбранные сайты'}` : ': сайты не работают, пока вы не введёте пароль'}
         {:else if locked}Открыто и работает. После перезагрузки сервера понадобится пароль
         {:else}Открыто{/if}
       </p>
@@ -98,9 +117,9 @@
   {:else if v.state === 'none'}
     <Explain
       items={[
-        { tone: 'what', label: 'Что это', text: 'Большой зашифрованный файл на диске сервера, внутри которого живут Docker и Coolify: сайты, базы, пароли и ключи. Прочитать его можно только с вашим паролем. На самом сервере пароль не хранится.' },
+        { tone: 'what', label: 'Что это', text: 'Большой зашифрованный файл на диске сервера. Внутрь можно перенести Docker и Coolify целиком или только выбранные сайты и ботов. Прочитать его можно только с вашим паролем. На самом сервере пароль не хранится.' },
         { tone: 'why', label: 'Зачем', text: 'Хостер, его сотрудник или покупатель списанного диска может снять копию вашего диска или снимка сервера. Без пароля в ней ничего не прочесть.' },
-        { tone: 'changes', label: 'Что изменится', text: 'После каждой перезагрузки сервера сайты не поднимутся, пока вы не введёте пароль здесь, в Bastion. Сам сервер и вход по SSH будут работать как обычно.' },
+        { tone: 'changes', label: 'Что изменится', text: 'После каждой перезагрузки сервера сайты из хранилища не поднимутся, пока вы не введёте пароль здесь, в Bastion. Сам сервер и вход по SSH будут работать как обычно.' },
         { tone: 'risk', label: 'Чего это не даёт', text: 'Пока хранилище открыто, ключ находится в памяти сервера, и хостер технически может снять её копию. Полностью от хостера защищает только собственное оборудование. А если вы забудете пароль, данные не вернёт никто.' },
       ]}
     />
@@ -113,7 +132,7 @@
 
   {#if v.job.state && v.state !== 'closed' && (running || v.job.state !== 'ok')}
     <div class="en-box">
-      <b>{v.job.kind === 'leave' ? 'Возврат данных' : v.job.kind === 'purge' ? 'Удаление старой копии' : 'Перенос данных в хранилище'}</b>
+      <b>{v.job.kind === 'leave' ? 'Возврат данных' : v.job.kind === 'resume' ? 'Запуск сайтов' : v.job.kind === 'purge' ? 'Удаление старой копии' : 'Перенос данных в хранилище'}</b>
       <JobView job={v.job} {pct} />
       {#if running}<p class="muted en-small" style="margin-top:8px">Можно закрыть Bastion: сервер закончит сам.</p>
       {:else if v.job.state === 'broken'}<p class="bad en-small">Работа прервалась, например из-за перезагрузки. Данные целы.</p>{/if}
@@ -157,7 +176,8 @@
     <div class="facts">
       <Meter label="Занято в хранилище" value={v.used_kb + v.vault_free_kb ? (v.used_kb / (v.used_kb + v.vault_free_kb)) * 100 : 0} detail={`${bytes(v.used_kb * 1024)} из ${bytes(v.image_kb * 1024)}`} />
       {#if v.dirs.length}
-        <div class="en-small inside"><span class="muted">{v.phase === 'done' ? 'Внутри:' : 'Будет внутри:'}</span>{#each v.dirs as d}<span class="pill dim mono">{d.path}</span>{/each}</div>
+        <div class="en-small inside"><span class="muted">{v.phase === 'done' ? 'Внутри:' : 'Будет внутри:'}</span>{#if single && insideNames.length}{#each insideNames as n}<span class="pill dim">{n}</span>{/each}{:else}{#each v.dirs as d}<span class="pill dim mono">{d.path}</span>{/each}{/if}</div>
+        {#if single}<p class="en-small muted">Остальные сайты лежат на диске открыто и от пароля не зависят. Чтобы поменять набор, верните данные обратно, удалите хранилище и создайте новое.</p>{/if}
       {/if}
       <p class="en-small muted">Свои файлы, которые нужно прятать, кладите в папку <span class="mono selectable">{files}</span> <button class="btn ghost sm" onclick={() => openFiles(files)}><FolderOpen size={13} /> открыть</button></p>
     </div>
@@ -179,23 +199,41 @@
     <div class="en-form">
       <section>
         <h4>Что перенести</h4>
-        {#each v.dirs as d}
+        {#if v.sites.length}
+          <div class="modes" role="radiogroup" aria-label="Что перенести">
+            <label class:on={!parts}><input type="radio" name="vault-mode" checked={!parts} onchange={() => (parts = false)} /> Всё целиком</label>
+            <label class:on={parts}><input type="radio" name="vault-mode" checked={parts} onchange={() => (parts = true)} /> Отдельные сайты и боты</label>
+          </div>
+        {/if}
+        {#if parts}
+          <p class="muted en-small">Пароль после перезагрузки понадобится только выбранным, остальные поднимутся сами.</p>
+          <div class="sites">
+            {#each v.sites as s (s.id)}
+              <label class="en-chk" class:dimmed={!!s.problem}><input type="checkbox" checked={!s.problem && !!on[s.id]} disabled={!!s.problem} onchange={(e) => (on[s.id] = e.currentTarget.checked)} />
+                <span><b>{s.name}</b> <span class="muted">{s.size_kb ? `· ${bytes(s.size_kb * 1024)}` : ''}{s.running ? '' : ' · остановлен'}</span>
+                  <br /><span class="muted en-small">{#if s.problem}{s.problem}{:else}{s.containers.length > 1 ? `Контейнеры: ${s.containers.join(', ')}. ` : ''}Папки: <span class="mono">{s.dirs.map((d) => shortDir(d.path)).join(', ')}</span>{/if}</span></span></label>
+            {/each}
+          </div>
+          <p class="warn en-small limits"><AlertTriangle size={13} /> <span>Прячутся базы и файлы выбранных сайтов. Код, логи и переменные контейнеров, в том числе токены ботов и пароли от баз, Docker хранит в своих папках: они останутся открытыми. Чтобы спрятать и их, выберите «Всё целиком».</span></p>
+        {:else}
+        {#each whole as d (d.path)}
           <label class="en-chk"><input type="checkbox" checked={!d.problem && !off[d.path]} disabled={!!d.problem} onchange={(e) => (off[d.path] = !e.currentTarget.checked)} />
-            <span><span class="mono">{d.path}</span> <span class="muted">· {bytes(d.size_kb * 1024)}{d.path === '/data/coolify' ? ' · настройки, пароли и ключи Coolify' : d.path.includes('containerd') ? ' · образы контейнеров' : ' · сайты и базы в Docker'}</span>{#if d.problem}<br /><span class="warn en-small">{d.problem} Перенести не получится.</span>{/if}</span></label>
+            <span><span class="mono">{d.path}</span> <span class="muted">· {bytes(d.size_kb * 1024)} · {what(d)}</span>{#if d.problem}<br /><span class="warn en-small">{d.problem} Перенести не получится.</span>{/if}</span></label>
         {:else}
           <p class="muted en-small">Docker и Coolify на сервере нет. Хранилище будет обычной зашифрованной папкой для ваших файлов: <span class="mono">{files}</span></p>
         {/each}
         {#if Object.values(off).some(Boolean)}<p class="warn en-small">То, что вы не отметили, останется на диске открытым.</p>{/if}
+        {/if}
       </section>
       <section>
         <h4>Размер</h4>
-        <div class="row"><input type="number" class="en-num" min={minSize} max={maxSize} bind:value={size} aria-label="Размер в гигабайтах" /> ГБ <span class="muted en-small">от {minSize} до {maxSize}. Позже можно увеличить, уменьшить нельзя</span></div>
+        <div class="row"><input type="number" class="en-num" min={minSize} max={maxSize} bind:value={size} oninput={() => (typed = true)} aria-label="Размер в гигабайтах" /> ГБ <span class="muted en-small">от {minSize} до {maxSize}. Позже можно увеличить, уменьшить нельзя</span></div>
         {#if maxSize < minSize}<p class="bad en-small">На диске не хватает места: на время переноса нужны и старая копия, и новая. Освободите место или увеличьте диск у хостера.</p>{/if}
       </section>
       <NewPassword bind:value={password} bind:saved label="Пароль хранилища" lost="Я сохранил пароль в надёжном месте, не на этом сервере. Если он потеряется, данные не вернёт никто, даже Bastion." />
       <label class="en-chk"><input type="checkbox" bind:checked={remember} /> <span>Сохранить пароль ещё и {keychainIn}, чтобы открывать хранилище одной кнопкой</span></label>
-      <label class="en-chk"><input type="checkbox" bind:checked={aware} /> <span>Понимаю: после каждой перезагрузки сервера сайты не поднимутся, пока я не введу пароль{chosen.length ? '. Сейчас, во время переноса, они остановятся на несколько минут' : ''}</span></label>
-      {#if v.live_restore && chosen.length}<p class="warn en-small">В Docker включён live-restore: перенос не начнётся, пока его не выключить в /etc/docker/daemon.json.</p>{/if}
+      <label class="en-chk"><input type="checkbox" bind:checked={aware} /> <span>Понимаю: после каждой перезагрузки сервера {parts ? 'выбранные сайты' : 'сайты'} не поднимутся, пока я не введу пароль{chosen.length ? '. Сейчас, во время переноса, они остановятся на несколько минут' : ''}</span></label>
+      {#if v.live_restore && chosen.length && !parts}<p class="warn en-small">В Docker включён live-restore: перенос не начнётся, пока его не выключить в /etc/docker/daemon.json.</p>{/if}
       {@render error()}
     </div>
     {#snippet footer()}
@@ -205,7 +243,7 @@
   </Modal>
 {:else if ask === 'close'}
   <Modal title="Закрыть хранилище?" onclose={() => (ask = '')}>
-    <p>{v.dirs.length ? 'Docker остановится, и все сайты перестанут работать, пока вы снова не введёте пароль.' : 'Файлы внутри станут недоступны, пока вы снова не введёте пароль.'}</p>
+    <p>{v.dirs.length && single ? `Остановятся: ${insideNames.join(', ')}. Они не будут работать, пока вы снова не введёте пароль. Остальные сайты это не затронет.` : v.dirs.length ? 'Docker остановится, и все сайты перестанут работать, пока вы снова не введёте пароль.' : 'Файлы внутри станут недоступны, пока вы снова не введёте пароль.'}</p>
     {@render error()}
     {#snippet footer()}<button class="btn" onclick={() => (ask = '')}>Отмена</button><button class="btn danger" disabled={!!busy} onclick={() => run('close', () => api.EncryptClose(server.ID))}><Lock size={14} /> {busy ? 'Закрываю…' : 'Закрыть'}</button>{/snippet}
   </Modal>
@@ -242,7 +280,7 @@
   </Modal>
 {:else if ask === 'leave'}
   <Modal title="Вернуть данные на обычный диск?" danger onclose={() => (ask = '')}>
-    <p>Docker и Coolify переедут обратно в открытые папки, и прочитать их сможет любой, у кого есть копия диска. Сайты ненадолго остановятся. Пароль после перезагрузки больше не понадобится.</p>
+    <p>{single ? 'Данные выбранных сайтов' : 'Docker и Coolify'} переедут обратно в открытые папки, и прочитать их сможет любой, у кого есть копия диска. Сайты ненадолго остановятся. Пароль после перезагрузки больше не понадобится.</p>
     {@render error()}
     {#snippet footer()}<button class="btn" onclick={() => (ask = '')}>Отмена</button><button class="btn danger" disabled={!!busy} onclick={() => run('leave', () => api.EncryptLeave(server.ID))}><Undo2 size={14} /> Вернуть</button>{/snippet}
   </Modal>
@@ -288,6 +326,46 @@
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
+  }
+  .modes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .modes label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  .modes label.on {
+    border-color: var(--accent);
+    background: var(--accent-bg);
+  }
+  .sites {
+    display: grid;
+    gap: 10px;
+    max-height: 300px;
+    overflow: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+  }
+  .dimmed {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .limits {
+    display: flex;
+    gap: 6px;
+  }
+  .limits > :global(svg) {
+    flex: none;
+    margin-top: 2px;
   }
   .facts {
     display: grid;

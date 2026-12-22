@@ -26,6 +26,8 @@ docker volume create pgdata >/dev/null; docker volume create mydata >/dev/null
 docker run -q -d --name pg --restart always -e POSTGRES_PASSWORD="p'w" -v pgdata:/var/lib/postgresql/data postgres:16-alpine >/dev/null
 docker run -q -d --name my --restart always -e MARIADB_ROOT_PASSWORD=rootpw -v mydata:/var/lib/mysql mariadb:11 >/dev/null
 docker run -q -d --name web --restart always -p 8088:80 nginx:alpine >/dev/null
+mkdir -p /opt/site/data; echo SECRET-SITE > /opt/site/data/f
+docker run -q -d --name site --restart always -v /opt/site/data:/data nginx:alpine >/dev/null
 mkdir -p /data/coolify/source; [ -f /data/coolify/source/.env ] || echo 'APP_KEY=secret' > /data/coolify/source/.env
 chown 9999:0 /data/coolify/source/.env; chmod 640 /data/coolify/source/.env
 sleep 25
@@ -34,7 +36,7 @@ docker ps --format '{{.Names}}' | sort > /tmp/up; cat /tmp/up | tr '\n' ' '; ech
 env0=$(stat -c '%u:%g %a' /data/coolify/source/.env; md5sum < /data/coolify/source/.env)
 
 echo "### info"; v info | grep -v '^log' | tee /tmp/info
-dirs=$(sed -n 's/^dir=\([^\t]*\)\t.*/\1/p' /tmp/info); need=$(awk -F'\t' '/^dir=/{s+=$2} END{print int(s/1048576)+3}' /tmp/info)
+dirs="$(sed -n 's/^dir=\([^\t]*\)\t.*/\1/p' /tmp/info) $(sed -n 's/^data=\(\/opt[^\t]*\)\t.*/\1/p' /tmp/info)"; need=$(awk -F'\t' '/^dir=/{s+=$2} END{print int(s/1048576)+3}' /tmp/info)
 echo "need ${need} GB: $dirs"
 
 echo "### create"
@@ -49,6 +51,7 @@ t "docker folder is in the storage" mountpoint -q /var/lib/docker
 t "same containers" same_up
 t "database intact" test "$(docker exec pg psql -U postgres -tAc 'select count(*) from t')" = 1000
 t "owner, rights and contents kept" test "$env0" = "$(stat -c '%u:%g %a' /data/coolify/source/.env; md5sum < /data/coolify/source/.env)"
+t "the folder outside Docker moved too" mountpoint -q /opt/site/data; t "and its site reads it" docker exec site grep -q SECRET-SITE /data/f
 t "old copy still there" test -d /var/lib/docker.bastion-plain
 t "purge" v start vault purge; job vault ok "old copy deleted"
 t "old copy gone" test ! -e /var/lib/docker.bastion-plain
@@ -61,6 +64,7 @@ systemctl start docker.socket docker.service containerd 2>/dev/null
 t "docker does not start while closed" not systemctl is-active -q docker
 t "containerd does not start either" not systemctl is-active -q containerd
 t "nothing readable left in /data/coolify" test -z "$(ls -A /data/coolify)"
+t "nor in the folder outside Docker" test -z "$(ls -A /opt/site/data)"
 v open <<< "wrong password 9"; [ $? = 2 ] && ok "wrong password says so" || no "wrong password says so"
 t "still closed" not mountpoint -q /srv/bastion-vault
 s0=$SECONDS; t "open" v open <<< "$P1"; echo "took $((SECONDS-s0)) s"
@@ -78,6 +82,7 @@ t "really bigger" test "$(df -Pk /srv/bastion-vault | awk 'NR==2{print $2}')" -g
 t "containers did not notice" same_up
 
 echo "### swap"
+swapoff /dev/zram0 2>/dev/null # compressed memory never reaches the disk and is not our business
 swapon --show; [ -n "$(swapon --noheadings)" ] || { fallocate -l 512M /swapfile; chmod 600 /swapfile; mkswap /swapfile >/dev/null; swapon /swapfile; echo '/swapfile none swap sw 0 0' >> /etc/fstab; }
 cp /etc/fstab /tmp/fstab0; swapon --noheadings --raw --show=NAME,SIZE | sort > /tmp/swap0
 t "encrypt swap" v swap encrypt

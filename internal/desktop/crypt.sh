@@ -19,6 +19,12 @@
 #   done       the storage is in use
 #   leaving    copied back; folders are being swapped back
 #
+# With MODE=parts only the chosen sites live here. Their folders are replaced by
+# links into the storage instead of mounts, and Docker itself is not held: while
+# the storage is closed the links lead nowhere, Docker refuses to start exactly
+# these containers and everything else works. held lists the containers this
+# script stopped and has to start again.
+#
 # Every removal names its variable as ${X:?}: an empty one stops the script.
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
 PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin:/usr/local/bin"
@@ -39,16 +45,21 @@ UNITD=/etc/systemd/system
 UNITS="docker.service docker.socket containerd.service"
 DIRS=""
 PHASE=""
+MODE=""
 [ -f "$CONF" ] && . "$CONF"
 
 has() { command -v "$1" >/dev/null 2>&1; }
 die() { echo "!! $*" >&2; exit 1; }
 say() { echo "== $*"; }
 mounted() { mountpoint -q "$1" 2>/dev/null; }
+parts() { [ "$MODE" = parts ]; }
+linked() { [ "$(readlink "$1" 2>/dev/null)" = "$MNT/data$1" ]; }
+# Does the folder live in the storage right now?
+inside() { if parts; then linked "$1" && [ -d "$1" ]; else mounted "$1"; fi; }
 kb() { df -Pk "$1" 2>/dev/null | awk 'NR==2{print $4}'; }
 save() {
   mkdir -p "$ETC"
-  printf "DIRS='%s'\nPHASE='%s'\n" "$DIRS" "$PHASE" > "$CONF.tmp" && mv "$CONF.tmp" "$CONF"
+  printf "DIRS='%s'\nPHASE='%s'\nMODE='%s'\n" "$DIRS" "$PHASE" "$MODE" > "$CONF.tmp" && mv "$CONF.tmp" "$CONF"
   sync
 }
 phase() { PHASE=$1; save; }
@@ -74,8 +85,37 @@ candidates() {
   [ -d /data/coolify ] && echo /data/coolify
 }
 
+# Every folder of every container: container, folder, kind.
+mounts() {
+  docker ps -aq --no-trunc 2>/dev/null | xargs -r docker inspect --type container --format '{{$n := .Name}}{{range .Mounts}}{{$n}}	{{.Source}}	{{.Type}}{{println}}{{end}}' 2>/dev/null | sed -n 's#^/##p'
+}
+
+# Folders with the containers' own data: volumes and folders of the server, but
+# nothing that belongs to the system, to Docker or to Coolify itself.
+data_dirs() {
+  R=$(docker_root)
+  mounts | awk -F'\t' '$3=="bind"||$3=="volume"{print $2}' | sort -u | while IFS= read -r d; do
+    case "$d" in
+      "$R"/volumes/*/_data) ;;
+      "$R"|"$R"/*|/var/lib/containerd|/var/lib/containerd/*) continue;;
+      /data/coolify/services/*/*|/data/coolify/applications/*/*|/data/coolify/databases/*/*) ;;
+      /data/coolify|/data/coolify/*) continue;;
+      */.ssh|*/.ssh/*|*/.docker|*/.docker/*) continue;;
+      /home/*/*|/root/*|/var/lib/*|/var/www|/var/www/*) ;;
+      /home/*|/var/*) continue;;
+      /*/*) ;;
+      *) continue;;
+    esac
+    [ -d "$d" ] && [ -z "$(system_dir "$d")" ] && echo "$d"
+  done
+}
+system_dir() {
+  case "$1/" in /bin/*|/boot/*|/dev/*|/etc/*|/lib*/*|/proc/*|/run/*|/sbin/*|/sys/*|/usr/*|/var/run/*|/var/log/*|/var/lib/dpkg/*|/var/lib/apt/*|/var/lib/systemd/*|"$VAR"/*|"$MNT"/*) echo 1;; esac
+}
+
 # Why a folder cannot be moved, or nothing.
 obstacle() {
+  [ -z "$(system_dir "$1")" ] || { echo "$1 — системная папка."; return; }
   [ -L "$1" ] && { echo "$1 — это ссылка на другую папку."; return; }
   mounted "$1" && { echo "$1 уже лежит на отдельном диске."; return; }
   case "$1" in *[!A-Za-z0-9/._-]*) echo "В пути $1 есть необычные символы."; return;; esac
@@ -107,8 +147,14 @@ cmd_info() {
   fi
   echo "state=$st"
   echo "phase=$PHASE"
+  echo "mode=$MODE"
+  if has docker; then
+    docker ps -aq 2>/dev/null | xargs -r docker inspect --type container --format 'ct={{.Name}}	{{.State.Running}}	{{with index .Config.Labels "com.docker.compose.project"}}{{.}}{{end}}	{{with index .Config.Labels "coolify.resourceName"}}{{.}}{{end}}' 2>/dev/null
+    mounts | sed 's/^/src=/'
+  fi
   if [ "$st" = none ]; then
     for d in $(candidates); do printf 'dir=%s\t%s\t%s\n' "$d" "$(du -xsk "$d" 2>/dev/null | cut -f1)" "$(obstacle "$d")"; done
+    has docker && data_dirs | while IFS= read -r d; do printf 'data=%s\t%s\t%s\n' "$d" "$(du -xsk "$d" 2>/dev/null | cut -f1)" "$(obstacle "$d")"; done
   else
     for d in $DIRS; do printf 'dir=%s\t0\t\n' "$d"; [ -d "$d$SUF" ] && echo "plain=1"; done
     has docker && echo "docker_active=$(systemctl is-active docker 2>/dev/null)"
@@ -167,6 +213,42 @@ cmd_job() {
 
 # Is Docker tied to the folders being moved?
 docker_here() { [ -n "$DIRS" ] && has docker; }
+
+# Containers whose data is in DIRS.
+on_dirs() { mounts | awk -F'\t' -v dirs="$DIRS" 'BEGIN{n=split(dirs,d," ")} {for(i=1;i<=n;i++) if($2==d[i]||index($2,d[i] "/")==1){print $1; next}}' | sort -u; }
+# And the rest of the same sites: a bot has no use for running without its database.
+members() {
+  on_dirs > "$VAR/on"
+  docker ps -aq | xargs -r docker inspect --type container --format '{{.Name}}	{{with index .Config.Labels "com.docker.compose.project"}}{{.}}{{end}}' 2>/dev/null | sed 's#^/##' > "$VAR/all"
+  awk -F'\t' 'pass==1{on[$1]=1} pass==2&&($1 in on)&&$2!=""{p[$2]=1} pass==3&&(($1 in on)||($2 in p)){print $1}' pass=1 "$VAR/on" pass=2 "$VAR/all" pass=3 "$VAR/all" | sort -u
+}
+# Stops whatever works with the folders: the chosen sites, or all of Docker.
+halt() {
+  has docker || return 0
+  if ! parts; then stop_docker; return; fi
+  members > "$VAR/ours"; running | comm -12 - "$VAR/ours" > "$VAR/now"
+  touch "$VAR/held"; sort -u "$VAR/held" "$VAR/now" > "$VAR/held.tmp" && mv "$VAR/held.tmp" "$VAR/held" || return 1
+  sync
+  [ ! -s "$VAR/now" ] || xargs docker stop -t 30 < "$VAR/now" >/dev/null 2>&1
+  [ -z "$(running | comm -12 - "$VAR/ours")" ]
+}
+# And starts it again. In parts mode fails if Docker refuses a container.
+revive() {
+  has docker || return 0
+  if ! parts; then start_docker && wait_docker; return; fi
+  wait_docker || return 1
+  for try in 1 2; do # a container may lean on the network of another one
+    : > "$VAR/refused"
+    [ -s "$VAR/held" ] || return 0
+    while read -r x; do
+      docker inspect --type container "$x" >/dev/null 2>&1 </dev/null || continue # replaced by a newer one meanwhile
+      docker start "$x" >/dev/null 2>"$VAR/err" </dev/null || { echo "$x" >> "$VAR/refused"; [ $try = 1 ] || echo "$x: $(tail -n 1 "$VAR/err")"; }
+    done < "$VAR/held"
+    [ -s "$VAR/refused" ] || { rm -f "${VAR:?}/held"; return 0; }
+    sleep 3
+  done
+  return 1
+}
 stop_docker() {
   has docker || return 0
   systemctl stop docker.socket docker.service >/dev/null 2>&1
@@ -201,13 +283,14 @@ wait_containers() {
 hold() {
   for u in $UNITS; do
     w=""; a=""
+    if parts; then a=" $(systemd-escape -p --suffix=mount "$MNT")"; else
     for x in $DIRS; do
       w="$w
 ConditionPathIsMountPoint=$x"
       a="$a $(systemd-escape -p --suffix=mount "$x")"
-    done
+    done; fi
     mkdir -p "$UNITD/$u.d"
-    printf '# Bastion: waits until the encrypted storage is opened\n[Unit]\nAfter=%s%s\n' "$a" "$w" > "$UNITD/$u.d/bastion-vault.conf"
+    printf '# Bastion: goes together with the encrypted storage\n[Unit]\nAfter=%s%s\n' "$a" "$w" > "$UNITD/$u.d/bastion-vault.conf"
     chmod 755 "$UNITD/$u.d"; chmod 644 "$UNITD/$u.d/bastion-vault.conf"
   done
   systemctl daemon-reload
@@ -230,8 +313,20 @@ bind_all() {
 }
 unbind_all() { for d in $DIRS; do while mounted "$d"; do umount "$d" 2>/dev/null || return 1; done; done; }
 
+# A folder that came to life where the link or the original should be.
+aside() { [ -d "$1" ] && [ ! -L "$1" ] || return 0; rmdir "${1:?}" 2>/dev/null || mv "$1" "$1.bastion-stray-$(date +%s)"; }
+
 # Swaps every original folder for the one in the storage. Safe to repeat.
 switch_in() {
+  if parts; then
+    for d in $DIRS; do
+      linked "$d" && continue
+      [ -d "$MNT/data$d" ] || { echo "!! В хранилище нет $d." >&2; return 1; }
+      if [ -e "$d$SUF" ]; then aside "$d" || return 1; else mv "$d" "$d$SUF" || return 1; fi
+      ln -s "$MNT/data$d" "$d" || return 1
+    done
+    sync; return 0
+  fi
   for d in $DIRS; do
     mounted "$d" && continue
     [ -e "$d$SUF" ] || mv "$d" "$d$SUF" || return 1
@@ -240,6 +335,14 @@ switch_in() {
 }
 # And back. Safe to repeat.
 switch_out() {
+  if parts; then
+    for d in $DIRS; do
+      [ -e "$d$SUF" ] || continue
+      if linked "$d"; then rm -f "${d:?}" || return 1; else aside "$d" || return 1; fi
+      mv "$d$SUF" "$d" || return 1
+    done
+    sync; return 0
+  fi
   unbind_all || return 1
   for d in $DIRS; do
     [ -e "$d$SUF" ] || continue
@@ -255,6 +358,14 @@ open_dev() {
 }
 check_key() { printf '%s' "$KEY" | cryptsetup open --test-passphrase --type luks2 --key-file - "$IMG" 2>/dev/null || { echo "!! Пароль не подошёл." >&2; exit 2; }; }
 
+# Where a folder goes. The way to it stays passable for programs that are not root.
+place() {
+  mkdir -p "$MNT/data$1" || return 1
+  x=$1; while x=${x%/*}; [ -n "$x" ]; do chmod 711 "$MNT/data$x"; done
+  chmod 711 "$MNT" "$MNT/data"
+}
+
+cmd_setup_parts() { MODE=parts; cmd_setup "$@"; }
 cmd_setup() { # size in GB; folders to move
   G=$1; shift
   getkey
@@ -264,6 +375,7 @@ cmd_setup() { # size in GB; folders to move
     [ -d "$d" ] || die "Папки $d нет."
     o=$(obstacle "$d"); [ -z "$o" ] || die "$o"
     [ ! -e "$d$SUF" ] || die "Рядом уже есть $d$SUF: проверьте и уберите эту папку."
+    for x in "$@"; do case "$x" in "$d"/*) die "Папка $x лежит внутри $d: выберите что-то одно.";; esac; done
   done
   [ "$(kb /var/lib)" -gt $((G * 1048576 + 2097152)) ] || die "На диске не хватает места: нужно ${G} ГБ и ещё 2 ГБ про запас."
   { has cryptsetup && has rsync; } || install_pkgs "cryptsetup-bin rsync" "cryptsetup rsync"
@@ -274,43 +386,53 @@ cmd_setup() { # size in GB; folders to move
   open_dev || { undo; die "Шифрованный раздел создан, но не открылся: похоже, хостинг не разрешает шифрование дисков."; }
   { mkfs.ext4 -q -m 0 -i 8192 "$DEV" && mkdir -p "$MNT" && mount -o noatime "$DEV" "$MNT"; } || { undo; die "Не удалось подготовить хранилище."; }
   mkdir -p "$MNT/data" "$MNT/files" "$KEEP"
-  DIRS="$*"; rm -f "${VAR:?}/missing"
+  DIRS="$*"; rm -f "${VAR:?}/missing" "${VAR:?}/held"
   if [ -n "$DIRS" ]; then phase created; else phase done; fi
 }
 
 do_migrate() {
   mounted "$MNT" || die "Хранилище закрыто."
-  case "$PHASE" in created|copying) ;; switching) switch_and_start; return;; *) die "Переносить нечего.";; esac
-  if has docker && live_restore; then die "В Docker включён live-restore: контейнеры не остановятся вместе с ним. Выключите его в /etc/docker/daemon.json."; fi
-  t=0; for d in $DIRS; do o=$(obstacle "$d"); [ -z "$o" ] || die "$o"; t=$((t + $(du -xsk "$d" | cut -f1))); done
+  # A chosen site may have started on its old folder again after a reboot, so
+  # parts look at every folder anew; what is already switched stays switched.
+  case "$PHASE" in created|copying) ;; switching) parts || { switch_and_start; return; };; *) die "Переносить нечего.";; esac
+  if ! parts && has docker && live_restore; then die "В Docker включён live-restore: контейнеры не остановятся вместе с ним. Выключите его в /etc/docker/daemon.json."; fi
+  TODO=""; for d in $DIRS; do { parts && { linked "$d" || [ -e "$d$SUF" ]; }; } || TODO="$TODO $d"; done
+  t=0; for d in $TODO; do o=$(obstacle "$d"); [ -z "$o" ] || die "$o"; t=$((t + $(du -xsk "$d" | cut -f1))); done
   echo $t > "$VAR/expect_kb"
   [ $((t + t / 20 + 524288)) -lt $(( $(kb "$MNT") + $(du -xsk "$MNT/data" | cut -f1) )) ] || die "Данные не помещаются в хранилище: увеличьте его."
-  phase copying
+  [ "$PHASE" = switching ] || phase copying
   say "Копирую данные. Сайты пока работают как обычно"
-  for d in $DIRS; do
-    mkdir -p "$MNT/data$d"
+  for d in $TODO; do
+    place "$d"
     # Files change under a working server; the second pass settles it.
     rsync -aHAXSx --numeric-ids --delete "$d/" "$MNT/data$d/" >/dev/null 2>&1
   done
-  running > "$VAR/before"
+  touch "$VAR/held"; running | sort -u - "$VAR/held" > "$VAR/before"
   was=$(systemctl is-active docker 2>/dev/null)
-  back() { say "Возвращаю Docker в работу, ничего не изменилось"; [ "$was" = active ] && start_docker; phase copying; die "$1"; }
+  back() {
+    if parts; then say "Запускаю сайты снова, ничего не изменилось"; revive
+    else say "Возвращаю Docker в работу, ничего не изменилось"; [ "$was" = active ] && start_docker; fi
+    [ "$PHASE" = switching ] || phase copying
+    die "$1"
+  }
   if docker_here; then
-    say "Останавливаю Docker: сайты временно недоступны"
-    stop_docker || back "Docker не остановился."
+    if parts; then say "Останавливаю выбранные сайты, остальные работают"; halt || back "Не все контейнеры остановились."
+    else say "Останавливаю Docker: сайты временно недоступны"; halt || back "Docker не остановился."; fi
   fi
-  for d in $DIRS; do
+  for d in $TODO; do
     # What a stopped Docker leaves mounted is only in the way.
     awk -v d="$d/" 'index($2,d)==1{print $2}' /proc/mounts | sort -r | while read -r m; do umount "$m" 2>/dev/null; done
     m=$(awk -v d="$d/" 'index($2,d)==1{print $2; exit}' /proc/mounts); [ -z "$m" ] || back "Внутри $d что-то ещё используется: $m."
   done
   say "Докопирую то, что изменилось за это время"
-  for d in $DIRS; do rsync -aHAXSx --numeric-ids --delete "$d/" "$MNT/data$d/" || back "Копирование $d не удалось."; done
+  for d in $TODO; do rsync -aHAXSx --numeric-ids --delete "$d/" "$MNT/data$d/" || back "Копирование $d не удалось."; done
   say "Сверяю копию с оригиналом"
-  for d in $DIRS; do
+  for d in $TODO; do
     x=$(rsync -aHAXSxn --numeric-ids --delete --itemize-changes "$d/" "$MNT/data$d/" 2>&1 | head -n 5)
     [ -z "$x" ] || { echo "$x"; back "Копия $d отличается от оригинала: кто-то продолжает туда писать."; }
   done
+  # A deploy could have started a new container on the old folder meanwhile.
+  if parts && [ -n "$(on_dirs > "$VAR/on"; running | comm -12 - "$VAR/on")" ]; then back "Пока шёл перенос, один из выбранных сайтов запустили заново. Повторите, когда деплой закончится."; fi
   sync
   phase switching
   switch_and_start
@@ -321,16 +443,18 @@ switch_and_start() {
   say "Подключаю хранилище на место старых папок"
   if ! switch_in; then
     switch_out || die "Папки не удалось поменять местами и вернуть обратно: ими кто-то пользуется. Данные целы, нажмите «Продолжить»."
-    unhold; phase copying; start_docker; die "Папки не удалось поменять местами. Вернул всё как было."
+    unhold; phase copying; revive; die "Папки не удалось поменять местами. Вернул всё как было."
   fi
   if docker_here; then
-    say "Запускаю Docker"
-    if ! { start_docker && wait_docker; }; then
-      journalctl -u docker -n 15 --no-pager -o cat 2>/dev/null
-      say "Docker не запустился на новом месте, возвращаю как было"
-      stop_docker
+    if parts; then say "Запускаю сайты"; else say "Запускаю Docker"; fi
+    # Going back is only right while nobody has written to the new place: one
+    # container that started there may already have.
+    if ! revive && ! { parts && [ -n "$(running | comm -12 - "$VAR/held")" ]; }; then
+      if parts; then say "Docker не запустил сайты на новом месте, возвращаю как было"
+      else journalctl -u docker -n 15 --no-pager -o cat 2>/dev/null; say "Docker не запустился на новом месте, возвращаю как было"; fi
+      halt
       switch_out || die "Docker не запустился, и вернуть папки не удалось: ими кто-то пользуется. Данные целы, нажмите «Продолжить»."
-      unhold; phase copying; start_docker
+      unhold; phase copying; revive
       die "Docker не запустился из хранилища. Вернул всё как было, данные на месте."
     fi
     phase done
@@ -346,7 +470,9 @@ cmd_open() {
   if [ -t 0 ]; then
     printf 'Пароль хранилища: ' >&2; stty -echo; IFS= read -r KEY; stty echo; echo >&2
   else getkey; fi
+  shut=0
   if ! mounted "$MNT"; then
+    shut=1
     if [ -e "$DEV" ]; then check_key; fi
     e=$(open_dev 2>&1) || { case "$e" in *"No key available"*) echo "!! Пароль не подошёл." >&2; exit 2;; esac; die "Хранилище не открылось: $e"; }
     KEY=""
@@ -356,9 +482,12 @@ cmd_open() {
   case "$PHASE" in
     switching) cmd_start vault migrate;;
     leaving) cmd_start vault leave;;
+    copying) if parts && [ -s "$VAR/held" ]; then cmd_start vault resume; fi;;
     done)
-      bind_all || die "Папки из хранилища не подключились."
-      if docker_here; then systemctl daemon-reload; systemctl reset-failed $UNITS 2>/dev/null; systemctl start --no-block containerd.service docker.socket docker.service; fi
+      if parts; then
+        if docker_here && { [ $shut = 1 ] || [ -s "$VAR/held" ]; }; then cmd_start vault resume; fi
+      else bind_all || die "Папки из хранилища не подключились."
+      if docker_here; then systemctl daemon-reload; systemctl reset-failed $UNITS 2>/dev/null; systemctl start --no-block containerd.service docker.socket docker.service; fi; fi
       # A copy missed while the storage was closed is made now.
       if [ -f "$UNITD/bastion-backup.timer" ] && [ -z "$(find "$VAR/backup.ok" -mmin -1560 2>/dev/null)" ]; then systemctl start --no-block bastion-backup.service; fi
       ;;
@@ -366,18 +495,49 @@ cmd_open() {
   return 0
 }
 
+# The chosen sites after the storage was closed: those this script stopped, and
+# those Docker itself could not start (it remembers why).
+do_resume() {
+  wait_docker || die "Docker не отвечает."
+  say "Запускаю сайты из хранилища"
+  members > "$VAR/ours"; running | comm -12 - "$VAR/ours" > "$VAR/now"
+  touch "$VAR/held"
+  on_dirs | xargs -r docker inspect --type container --format '{{if and (not .State.Running) .State.Error (ne .HostConfig.RestartPolicy.Name "no")}}{{.Name}}{{end}}' 2>/dev/null | sed -n 's#^/##p' | sort -u - "$VAR/held" > "$VAR/held.tmp" && mv "$VAR/held.tmp" "$VAR/held"
+  [ -s "$VAR/held" ] || { say "Готово: сайты уже работают"; return 0; }
+  docker ps -a --format '{{.Names}}' | sort > "$VAR/all"
+  sort -u "$VAR/held" "$VAR/now" | comm -12 - "$VAR/all" > "$VAR/before"
+  revive || echo "-- Docker запустил не все контейнеры"
+  # The rest of these sites ran all this time without their database.
+  [ ! -s "$VAR/now" ] || xargs docker restart -t 10 < "$VAR/now" >/dev/null 2>&1
+  wait_containers || say "Поднялись не все: $(tr '\n' ' ' < "$VAR/missing")"
+  say "Готово: сайты работают"
+}
+
+# Locks the device. A container that sees the whole disk of the server keeps its
+# own view of the storage even after it is unmounted here; restarting drops it.
+lock_dev() {
+  [ -e "$DEV" ] || return 0
+  cryptsetup close "$MAP" 2>/dev/null && return 0
+  no=$(cat "/sys/class/block/$(basename "$(readlink -f "$DEV")")/dev")
+  grep -ls " $no " /proc/[0-9]*/mountinfo 2>/dev/null | cut -d/ -f3 | while read -r x; do grep -oE '[0-9a-f]{64}' "/proc/$x/cgroup" 2>/dev/null | head -n 1; done | sort -u | xargs -r docker restart -t 10 >/dev/null 2>&1
+  n=0; until cryptsetup close "$MAP" 2>/dev/null; do n=$((n+1)); [ $n -gt 10 ] && return 1; sleep 1; done
+}
+
 cmd_close() {
   systemctl is-active --quiet bastion-vault-job && die "Сначала дождитесь конца работы с хранилищем."
   mounted "$MNT" || { [ ! -e "$DEV" ] || cryptsetup close "$MAP"; return 0; }
   systemctl stop bastion-backup.service bastion-backup-job.service 2>/dev/null
-  if docker_here && [ "$PHASE" = done ]; then stop_docker || die "Docker не остановился."; fi
+  if docker_here && [ "$PHASE" = done ]; then
+    if parts; then halt || { revive >/dev/null; die "Сайты не остановились. Оставил хранилище открытым."; }
+    else stop_docker || die "Docker не остановился."; fi
+  fi
   sync
-  if ! { unbind_all && umount "$MNT"; }; then
+  if ! { { parts || unbind_all; } && umount "$MNT"; }; then
     who=$(fuser -vm "$MNT" 2>&1 | awk 'NR>2{print $NF}' | sort -u | head -n 5 | tr '\n' ' ')
-    if [ "$PHASE" = done ] && bind_all && docker_here; then start_docker; fi
+    if [ "$PHASE" = done ] && { parts || bind_all; } && docker_here; then revive >/dev/null; fi
     die "Хранилище кем-то занято${who:+: $who}. Оставил его открытым."
   fi
-  cryptsetup close "$MAP" || die "Хранилище отключено, но не закрылось."
+  lock_dev || die "Хранилище отключено, но не закрылось."
 }
 
 cmd_grow() { # new size in GB
@@ -400,7 +560,7 @@ cmd_passwd() { # stdin: old, new
 
 do_purge() {
   [ "$PHASE" = done ] || die "Перенос ещё не закончен."
-  for d in $DIRS; do mounted "$d" || die "Хранилище закрыто: сначала откройте его и проверьте сайты."; done
+  for d in $DIRS; do inside "$d" || die "Хранилище закрыто: сначала откройте его и проверьте сайты."; done
   for d in $DIRS; do
     [ -d "$d$SUF" ] || continue
     grep -q " $d$SUF/" /proc/mounts && die "Старая копия $d ещё используется."
@@ -419,27 +579,27 @@ do_leave() {
     leaving) ;;
     done)
       [ -n "$DIRS" ] || die "Возвращать нечего."
-      for d in $DIRS; do mounted "$d" || die "Сначала откройте хранилище."; done
-      if has docker && live_restore; then die "В Docker включён live-restore: контейнеры не остановятся вместе с ним."; fi
+      for d in $DIRS; do inside "$d" || die "Сначала откройте хранилище."; done
+      if ! parts && has docker && live_restore; then die "В Docker включён live-restore: контейнеры не остановятся вместе с ним."; fi
       running > "$VAR/before"
       need=0; for d in $DIRS; do a=$(du -xsk "$MNT/data$d" | cut -f1); b=0; [ -d "$d$SUF" ] && b=$(du -xsk "$d$SUF" | cut -f1); [ "$a" -gt "$b" ] && need=$((need + a - b)); done
       [ "$(kb /var/lib)" -gt $((need + 1048576)) ] || die "На диске не хватает места, чтобы вернуть данные."
       say "Копирую данные обратно. Сайты пока работают как обычно"
       for d in $DIRS; do mkdir -p "$d$SUF"; rsync -aHAXSx --numeric-ids --delete "$MNT/data$d/" "$d$SUF/" >/dev/null 2>&1; done
-      say "Останавливаю Docker: сайты временно недоступны"
-      if docker_here; then stop_docker || die "Docker не остановился."; fi
+      if parts; then say "Останавливаю сайты из хранилища, остальные работают"; else say "Останавливаю Docker: сайты временно недоступны"; fi
+      if docker_here; then halt || { revive; die "Не всё остановилось. Данные остались в хранилище."; }; fi
       say "Докопирую то, что изменилось за это время"
       for d in $DIRS; do
-        rsync -aHAXSx --numeric-ids --delete "$MNT/data$d/" "$d$SUF/" || { start_docker; die "Копирование $d не удалось. Всё осталось в хранилище."; }
+        rsync -aHAXSx --numeric-ids --delete "$MNT/data$d/" "$d$SUF/" || { revive; die "Копирование $d не удалось. Всё осталось в хранилище."; }
       done
       sync; phase leaving;;
     *) die "Возвращать нечего.";;
   esac
-  if docker_here; then stop_docker; fi
+  if docker_here; then halt; fi
   switch_out || die "Папки не удалось вернуть на место: кто-то ими пользуется. Данные целы, нажмите «Продолжить»."
   unhold
-  if has docker; then say "Запускаю Docker"; start_docker && wait_docker && wait_containers && up=1; else up=1; fi
-  DIRS=""; phase done
+  if has docker; then if parts; then say "Запускаю сайты"; else say "Запускаю Docker"; fi; revive && wait_containers && up=1; else up=1; fi
+  DIRS=""; MODE=""; phase done
   # The copy in the storage goes only when everything works without it.
   if [ $up = 1 ] && mounted "$MNT"; then rm -rf --one-file-system "${MNT:?}/data"; mkdir -p "$MNT/data"; fi
   say "Готово: данные снова лежат на диске без шифрования"
@@ -448,12 +608,13 @@ do_leave() {
 cmd_destroy() {
   systemctl is-active --quiet bastion-vault-job && die "Сначала дождитесь конца работы с хранилищем."
   case "$PHASE" in done) [ -z "$DIRS" ] || die "В хранилище лежат рабочие данные: сначала верните их на место.";; switching|leaving) die "Перенос не закончен: сначала продолжите его.";; esac
+  if parts && [ -s "$VAR/held" ]; then revive >/dev/null; fi
   cmd_backup_off
   umount "$MNT" 2>/dev/null; mounted "$MNT" && die "Хранилище кем-то занято."
-  if [ -e "$DEV" ]; then cryptsetup close "$MAP" || die "Хранилище не закрылось."; fi
+  lock_dev || die "Хранилище не закрылось."
   [ -f "$IMG" ] && cryptsetup erase --batch-mode "$IMG" 2>/dev/null
   rm -f "${IMG:?}" "${CONF:?}"
-  for f in expect_kb missing before after vault.state vault.log; do rm -f "${VAR:?}/${f:?}"; done
+  for f in expect_kb missing before after held on all ours now refused err vault.state vault.log; do rm -f "${VAR:?}/${f:?}"; done
   rmdir "${MNT:?}" 2>/dev/null
   return 0
 }
@@ -642,6 +803,8 @@ do_backup() {
   set -- "$MNT/files" "$KEEP/dumps"
   r=$(docker_root); [ -n "$r" ] && [ -d "$r/volumes" ] && set -- "$@" "$r/volumes"
   [ -d /data/coolify ] && set -- "$@" /data/coolify
+  # Folders of single sites: a link would be copied as a link.
+  if parts; then set -- "$@" "$MNT/data"; else for d in $DIRS; do case "$d" in "$r"|/var/lib/containerd|/data/coolify) ;; *) set -- "$@" "$d";; esac; done; fi
   R unlock >/dev/null 2>&1
   R backup --quiet --tag bastion --host "$(hostname)" "$@"; rc=$?
   [ $rc = 0 ] || [ $rc = 3 ] || die "Копия не отправлена."
@@ -700,6 +863,7 @@ cmd_status() {
 c=$1; [ $# -gt 0 ] && shift
 case "$c" in
   info|jobs|setup|start|job|open|close|grow|passwd|destroy|swap|personal|status) "cmd_$c" "$@";;
+  setup-parts) cmd_setup_parts "$@";;
   swap-on) cmd_swap_on;; swap-off) cmd_swap_off;;
   backup-key) cmd_backup_key;; backup-set) cmd_backup_set;; backup-now) cmd_backup_now;; backup-off) cmd_backup_off;; backup-list) cmd_backup_list;;
   restic) R "$@";;

@@ -222,8 +222,8 @@ export function EncryptContinue(arg1) {
   return window['go']['desktop']['App']['EncryptContinue'](arg1);
 }
 
-export function EncryptCreate(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['desktop']['App']['EncryptCreate'](arg1, arg2, arg3, arg4, arg5);
+export function EncryptCreate(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['desktop']['App']['EncryptCreate'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
 export function EncryptDestroy(arg1) {

@@ -906,6 +906,7 @@ export namespace desktop {
 	    path: string;
 	    size_kb: number;
 	    problem?: string;
+	    owner?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new CryptDir(source);
@@ -916,6 +917,7 @@ export namespace desktop {
 	        this.path = source["path"];
 	        this.size_kb = source["size_kb"];
 	        this.problem = source["problem"];
+	        this.owner = source["owner"];
 	    }
 	}
 	export class CryptJob {
@@ -952,11 +954,58 @@ export namespace desktop {
 	        this.encrypted = source["encrypted"];
 	    }
 	}
+	export class CryptSite {
+	    id: string;
+	    name: string;
+	    containers: string[];
+	    running: boolean;
+	    dirs: CryptDir[];
+	    size_kb: number;
+	    inside: boolean;
+	    problem?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CryptSite(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.containers = source["containers"];
+	        this.running = source["running"];
+	        this.dirs = this.convertValues(source["dirs"], CryptDir);
+	        this.size_kb = source["size_kb"];
+	        this.inside = source["inside"];
+	        this.problem = source["problem"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CryptInfo {
 	    state: string;
 	    phase: string;
 	    problem?: string;
+	    mode: string;
 	    dirs: CryptDir[];
+	    outside: CryptDir[];
+	    sites: CryptSite[];
 	    docker: boolean;
 	    docker_state: string;
 	    live_restore: boolean;
@@ -989,7 +1038,10 @@ export namespace desktop {
 	        this.state = source["state"];
 	        this.phase = source["phase"];
 	        this.problem = source["problem"];
+	        this.mode = source["mode"];
 	        this.dirs = this.convertValues(source["dirs"], CryptDir);
+	        this.outside = this.convertValues(source["outside"], CryptDir);
+	        this.sites = this.convertValues(source["sites"], CryptSite);
 	        this.docker = source["docker"];
 	        this.docker_state = source["docker_state"];
 	        this.live_restore = source["live_restore"];
@@ -1051,6 +1103,7 @@ export namespace desktop {
 	        this.paths = source["paths"];
 	    }
 	}
+	
 	
 	export class DiagnoseStep {
 	    name: string;
