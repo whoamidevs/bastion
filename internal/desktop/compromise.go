@@ -506,7 +506,7 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 	unitNoPkg := unitOwned["@@nopkg"] || strings.TrimSpace(secs["unitpkg"]) == ""
 	units := parseUnits(secs["units"])
 	for _, u := range units {
-		if u.path == "" || unitNoPkg || pkgOwned(unitOwned, u.path) {
+		if u.path == "" || unitNoPkg || pkgOwned(unitOwned, u.path) || ownCryptUnit(u.id, u.exec) {
 			continue
 		}
 		key := "unit:" + u.id

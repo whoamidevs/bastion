@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 
 	"github.com/creack/pty"
@@ -212,11 +213,15 @@ func (s *Server) exec(cmd string, c ssh.Channel) int {
 	if s.opt.Hook != nil {
 		// Read stdin eagerly only for `sh -s` style commands where the script is piped.
 		var stdin []byte
-		if cmd == "sh -s" || cmd == "/bin/sh -s" {
+		if cmd == "/bin/sh -s" || strings.HasPrefix(cmd, "sh -s") || strings.Contains(cmd, "/bastion-vault") {
 			stdin, _ = io.ReadAll(c)
 		}
 		if out, code, ok := s.opt.Hook(cmd, stdin); ok {
-			io.WriteString(c, out)
+			if strings.HasPrefix(out, "!! ") {
+				io.WriteString(c.Stderr(), out)
+			} else {
+				io.WriteString(c, out)
+			}
 			return code
 		}
 		if stdin != nil {

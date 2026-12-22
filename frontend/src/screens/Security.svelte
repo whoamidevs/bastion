@@ -10,7 +10,8 @@
   import Scheduled from './security/Scheduled.svelte';
   import Drift from './security/Drift.svelte';
   import Compromise from './security/Compromise.svelte';
-  import { ShieldCheck, LogIn, Ban, Globe, Users as UsersIcon, Clock, FileDiff, ScanSearch } from 'lucide-svelte';
+  import Encryption from './security/Encryption.svelte';
+  import { ShieldCheck, LogIn, Ban, Globe, Users as UsersIcon, Clock, FileDiff, ScanSearch, Lock } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
 
@@ -18,6 +19,7 @@
   const subs: { id: SecTab; label: string; icon: any }[] = [
     { id: 'checks', label: 'Проверка', icon: ShieldCheck },
     { id: 'compromise', label: 'Признаки взлома', icon: ScanSearch },
+    { id: 'encrypt', label: 'Шифрование', icon: Lock },
     { id: 'logins', label: 'Кто заходил', icon: LogIn },
     { id: 'bans', label: 'Блокировки', icon: Ban },
     { id: 'ports', label: 'Порты наружу', icon: Globe },
@@ -39,12 +41,14 @@
       <s.icon size={14} />
       {s.label}
       {#if s.id === 'drift' && drift > 0}<span class="count">{drift}</span>{/if}
+      {#if s.id === 'encrypt' && app.vaultClosed[server.ID]}<span class="count">!</span>{/if}
     </button>
   {/each}
 </nav>
 
 {#if app.secTab === 'checks'}<Checks {server} />
 {:else if app.secTab === 'compromise'}<Compromise {server} />
+{:else if app.secTab === 'encrypt'}<Encryption {server} />
 {:else if app.secTab === 'logins'}<Logins {server} />
 {:else if app.secTab === 'bans'}<Bans {server} />
 {:else if app.secTab === 'ports'}<Exposure {server} />

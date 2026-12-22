@@ -35,6 +35,13 @@
 {#if !snap}
   <Waiting {server} />
 {:else}
+  {#if app.vaultClosed[server.ID]}
+    <button class="drift shut fade-in" onclick={() => openSecurity('encrypt')}>
+      <b>Зашифрованное хранилище закрыто</b>
+      <span class="muted">Сайты, которые в нём лежат, не работают.</span>
+      <span class="accent">Ввести пароль →</span>
+    </button>
+  {/if}
   {#if app.drift[server.ID]?.length}
     <button class="drift fade-in" onclick={() => openSecurity('drift')}>
       <b>Важные настройки изменены не через Bastion</b>

@@ -294,6 +294,9 @@ func parseTimers(timers, services string) []ScheduledTask {
 		case strings.HasPrefix(id, "bastion-rollback-"):
 			t.Origin = "bastion"
 			t.When = "страховка Bastion: откат изменений, если их не подтвердить"
+		case ownCryptUnit(id, t.Command):
+			t.Origin = "bastion"
+			t.When = "зашифрованная копия в другое место: " + t.When
 		case strings.HasPrefix(fp, "/usr/lib/") || strings.HasPrefix(fp, "/lib/"):
 			t.Origin = "package"
 		case strings.HasPrefix(fp, "/run/"):

@@ -182,6 +182,94 @@ export function DriftPaths(arg1) {
   return window['go']['desktop']['App']['DriftPaths'](arg1);
 }
 
+export function EncryptBackupFetch(arg1, arg2) {
+  return window['go']['desktop']['App']['EncryptBackupFetch'](arg1, arg2);
+}
+
+export function EncryptBackupKey(arg1) {
+  return window['go']['desktop']['App']['EncryptBackupKey'](arg1);
+}
+
+export function EncryptBackupList(arg1) {
+  return window['go']['desktop']['App']['EncryptBackupList'](arg1);
+}
+
+export function EncryptBackupNow(arg1) {
+  return window['go']['desktop']['App']['EncryptBackupNow'](arg1);
+}
+
+export function EncryptBackupOff(arg1) {
+  return window['go']['desktop']['App']['EncryptBackupOff'](arg1);
+}
+
+export function EncryptBackupSet(arg1, arg2) {
+  return window['go']['desktop']['App']['EncryptBackupSet'](arg1, arg2);
+}
+
+export function EncryptClose(arg1) {
+  return window['go']['desktop']['App']['EncryptClose'](arg1);
+}
+
+export function EncryptContinue(arg1) {
+  return window['go']['desktop']['App']['EncryptContinue'](arg1);
+}
+
+export function EncryptCreate(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['desktop']['App']['EncryptCreate'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function EncryptDestroy(arg1) {
+  return window['go']['desktop']['App']['EncryptDestroy'](arg1);
+}
+
+export function EncryptForget(arg1) {
+  return window['go']['desktop']['App']['EncryptForget'](arg1);
+}
+
+export function EncryptGrow(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['EncryptGrow'](arg1, arg2, arg3);
+}
+
+export function EncryptInUse(arg1) {
+  return window['go']['desktop']['App']['EncryptInUse'](arg1);
+}
+
+export function EncryptInfo(arg1) {
+  return window['go']['desktop']['App']['EncryptInfo'](arg1);
+}
+
+export function EncryptJobs(arg1) {
+  return window['go']['desktop']['App']['EncryptJobs'](arg1);
+}
+
+export function EncryptLeave(arg1) {
+  return window['go']['desktop']['App']['EncryptLeave'](arg1);
+}
+
+export function EncryptOpen(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['EncryptOpen'](arg1, arg2, arg3);
+}
+
+export function EncryptPassword(arg1, arg2, arg3) {
+  return window['go']['desktop']['App']['EncryptPassword'](arg1, arg2, arg3);
+}
+
+export function EncryptPersonal(arg1) {
+  return window['go']['desktop']['App']['EncryptPersonal'](arg1);
+}
+
+export function EncryptPurge(arg1) {
+  return window['go']['desktop']['App']['EncryptPurge'](arg1);
+}
+
+export function EncryptSuggest() {
+  return window['go']['desktop']['App']['EncryptSuggest']();
+}
+
+export function EncryptSwap(arg1, arg2) {
+  return window['go']['desktop']['App']['EncryptSwap'](arg1, arg2);
+}
+
 export function Exposure(arg1) {
   return window['go']['desktop']['App']['Exposure'](arg1);
 }

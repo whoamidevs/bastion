@@ -55,6 +55,9 @@ func main() {
 
 	hook := func(cmd string, stdin []byte) (string, int, bool) {
 		s := string(stdin)
+		if out, code, ok := cryptFixture(cmd, stdin); ok {
+			return out, code, true
+		}
 		switch {
 		case strings.Contains(s, "Bastion security audit collector"):
 			return secFx, 0, true

@@ -180,6 +180,8 @@ export function eventLabel(ev: string): string {
       return 'адрес в исключениях';
     case 'reboot':
       return 'перезагрузка';
+    case 'encrypt':
+      return 'шифрование';
     case 'log-download':
       return 'лог скачан';
     default:

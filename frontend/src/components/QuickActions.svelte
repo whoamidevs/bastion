@@ -25,6 +25,12 @@
     }
   });
 
+  // With an encrypted storage the sites wait for its password after a reboot.
+  let encrypted = $state(false);
+  $effect(() => {
+    if (confirm && server.state === 'online') void api.EncryptInUse(server.ID).then((x) => (encrypted = x)).catch(() => {});
+  });
+
   async function reboot() {
     rebooting = true;
     try {
@@ -78,6 +84,7 @@
   <Modal title="Перезагрузить {server.Name}?" danger onclose={() => (confirm = false)}>
     <p>Сервер выключится и загрузится заново: сайты и службы будут недоступны примерно минуту, все подключения (терминал, файлы) оборвутся.</p>
     <p class="muted" style="margin-top:8px">Bastion подождёт, пока сервер загрузится, и подключится сам{server.auth_method === 'keyboard-interactive' || server.auth_method === 'password' ? ' — понадобится ввести код или пароль' : ''}.</p>
+    {#if encrypted}<p class="warn" style="margin-top:8px">На сервере есть зашифрованное хранилище. После перезагрузки сайты не поднимутся, пока вы не введёте его пароль: Безопасность → Шифрование.</p>{/if}
     {#snippet footer()}
       <button class="btn" onclick={() => (confirm = false)}>Отмена</button>
       <button class="btn danger" onclick={reboot} disabled={rebooting}><Power size={14} /> Перезагрузить</button>

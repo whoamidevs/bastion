@@ -98,6 +98,50 @@ export function DownloadPaths(arg1:string,arg2:Array<string>,arg3:string):Promis
 
 export function DriftPaths(arg1:string):Promise<Array<string>>;
 
+export function EncryptBackupFetch(arg1:string,arg2:string):Promise<void>;
+
+export function EncryptBackupKey(arg1:string):Promise<string>;
+
+export function EncryptBackupList(arg1:string):Promise<Array<desktop.CryptCopy>>;
+
+export function EncryptBackupNow(arg1:string):Promise<void>;
+
+export function EncryptBackupOff(arg1:string):Promise<void>;
+
+export function EncryptBackupSet(arg1:string,arg2:desktop.CryptBackup):Promise<void>;
+
+export function EncryptClose(arg1:string):Promise<void>;
+
+export function EncryptContinue(arg1:string):Promise<void>;
+
+export function EncryptCreate(arg1:string,arg2:string,arg3:number,arg4:Array<string>,arg5:boolean):Promise<void>;
+
+export function EncryptDestroy(arg1:string):Promise<void>;
+
+export function EncryptForget(arg1:string):Promise<void>;
+
+export function EncryptGrow(arg1:string,arg2:string,arg3:number):Promise<void>;
+
+export function EncryptInUse(arg1:string):Promise<boolean>;
+
+export function EncryptInfo(arg1:string):Promise<desktop.CryptInfo>;
+
+export function EncryptJobs(arg1:string):Promise<desktop.CryptInfo>;
+
+export function EncryptLeave(arg1:string):Promise<void>;
+
+export function EncryptOpen(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
+export function EncryptPassword(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function EncryptPersonal(arg1:string):Promise<Array<desktop.CryptPersonal>>;
+
+export function EncryptPurge(arg1:string):Promise<void>;
+
+export function EncryptSuggest():Promise<string>;
+
+export function EncryptSwap(arg1:string,arg2:string):Promise<void>;
+
 export function Exposure(arg1:string):Promise<desktop.ExposureView>;
 
 export function Extract(arg1:string,arg2:string):Promise<string>;

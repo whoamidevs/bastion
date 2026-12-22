@@ -16,7 +16,7 @@ export type Toast = { id: number; kind: 'info' | 'ok' | 'warn' | 'error'; text: 
 export type StageEvent = { id: string; stage: string; detail?: string; at: number };
 
 export type View = 'welcome' | 'server' | 'settings' | 'keys';
-export type SecTab = 'checks' | 'compromise' | 'logins' | 'bans' | 'ports' | 'users' | 'scheduled' | 'drift';
+export type SecTab = 'checks' | 'compromise' | 'encrypt' | 'logins' | 'bans' | 'ports' | 'users' | 'scheduled' | 'drift';
 export type Tab = 'overview' | 'stats' | 'security' | 'services' | 'docker' | 'coolify' | 'logs' | 'playbooks' | 'plugins' | 'files' | 'terminal' | 'journal';
 
 export const app = $state({
@@ -28,6 +28,7 @@ export const app = $state({
   tab: 'overview' as Tab,
   secTab: 'checks' as SecTab,
   drift: {} as Record<string, string[]>, // watched files changed outside Bastion, by server
+  vaultClosed: {} as Record<string, boolean>, // encrypted storage waits for its password, by server
   palette: false,
   ask: '' as '' | 'reboot' | 'issue', // a dialog another screen should open (command palette)
   history: {} as Record<string, stats.History>,

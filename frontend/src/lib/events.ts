@@ -82,6 +82,9 @@ export function bootstrap() {
       toast('warn', `${s?.Name ?? 'Сервер'}: важные настройки изменены не через Bastion — посмотрите «Безопасность → Изменения»`, 9000);
     }
   });
+  EventsOn('server:vault', (ev: { id: string; closed: boolean }) => {
+    app.vaultClosed[ev.id] = ev.closed;
+  });
   EventsOn('server:route', (info: any) => {
     app.routes[info.server_id] = info;
   });

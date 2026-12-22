@@ -589,6 +589,225 @@ export namespace desktop {
 		    return a;
 		}
 	}
+	export class CryptBackup {
+	    kind: string;
+	    password: string;
+	    time: string;
+	    endpoint: string;
+	    bucket: string;
+	    key_id: string;
+	    secret: string;
+	    region: string;
+	    host: string;
+	    port: number;
+	    user: string;
+	    path: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CryptBackup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.password = source["password"];
+	        this.time = source["time"];
+	        this.endpoint = source["endpoint"];
+	        this.bucket = source["bucket"];
+	        this.key_id = source["key_id"];
+	        this.secret = source["secret"];
+	        this.region = source["region"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.user = source["user"];
+	        this.path = source["path"];
+	    }
+	}
+	export class CryptCopy {
+	    id: string;
+	    // Go type: time
+	    time: any;
+	    paths: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CryptCopy(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.time = this.convertValues(source["time"], null);
+	        this.paths = source["paths"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CryptDir {
+	    path: string;
+	    size_kb: number;
+	    problem?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CryptDir(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.size_kb = source["size_kb"];
+	        this.problem = source["problem"];
+	    }
+	}
+	export class CryptJob {
+	    state: string;
+	    kind: string;
+	    lines: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CryptJob(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.kind = source["kind"];
+	        this.lines = source["lines"];
+	    }
+	}
+	export class CryptSwap {
+	    path: string;
+	    size_kb: number;
+	    used_kb: number;
+	    encrypted: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CryptSwap(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.size_kb = source["size_kb"];
+	        this.used_kb = source["used_kb"];
+	        this.encrypted = source["encrypted"];
+	    }
+	}
+	export class CryptInfo {
+	    state: string;
+	    phase: string;
+	    problem?: string;
+	    dirs: CryptDir[];
+	    docker: boolean;
+	    docker_state: string;
+	    live_restore: boolean;
+	    auto_reboot: boolean;
+	    plain: boolean;
+	    missing: string[];
+	    files: number;
+	    mem_kb: number;
+	    free_kb: number;
+	    image_kb: number;
+	    used_kb: number;
+	    vault_free_kb: number;
+	    expect_kb: number;
+	    swap: CryptSwap[];
+	    swap_mode: string;
+	    backup: boolean;
+	    backup_time: string;
+	    backup_where: string;
+	    backup_ok: number;
+	    job: CryptJob;
+	    backup_job: CryptJob;
+	    remembered: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CryptInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.phase = source["phase"];
+	        this.problem = source["problem"];
+	        this.dirs = this.convertValues(source["dirs"], CryptDir);
+	        this.docker = source["docker"];
+	        this.docker_state = source["docker_state"];
+	        this.live_restore = source["live_restore"];
+	        this.auto_reboot = source["auto_reboot"];
+	        this.plain = source["plain"];
+	        this.missing = source["missing"];
+	        this.files = source["files"];
+	        this.mem_kb = source["mem_kb"];
+	        this.free_kb = source["free_kb"];
+	        this.image_kb = source["image_kb"];
+	        this.used_kb = source["used_kb"];
+	        this.vault_free_kb = source["vault_free_kb"];
+	        this.expect_kb = source["expect_kb"];
+	        this.swap = this.convertValues(source["swap"], CryptSwap);
+	        this.swap_mode = source["swap_mode"];
+	        this.backup = source["backup"];
+	        this.backup_time = source["backup_time"];
+	        this.backup_where = source["backup_where"];
+	        this.backup_ok = source["backup_ok"];
+	        this.job = this.convertValues(source["job"], CryptJob);
+	        this.backup_job = this.convertValues(source["backup_job"], CryptJob);
+	        this.remembered = source["remembered"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class CryptPersonal {
+	    kind: string;
+	    title: string;
+	    why: string;
+	    paths: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CryptPersonal(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.title = source["title"];
+	        this.why = source["why"];
+	        this.paths = source["paths"];
+	    }
+	}
+	
 	export class DiagnoseStep {
 	    name: string;
 	    ok: boolean;

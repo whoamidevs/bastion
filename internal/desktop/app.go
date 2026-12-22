@@ -389,6 +389,7 @@ func (a *App) DeleteServer(id string) error {
 	}
 	_ = vault.Delete(secretKey(sv.ID, coolifyTokenPrompt))
 	_ = vault.Delete(secretKey(sv.ID, coolifyScopePrompt))
+	_ = vault.Delete(secretKey(sv.ID, cryptPrompt))
 	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "delete"})
 	a.emitServers()
 	return nil
@@ -615,6 +616,7 @@ func (a *App) Connect(id string) error {
 		go a.pollLoop(ctx, s, c)
 		go a.refreshEnv(ctx, s, c)
 		go a.checkDriftQuietly(id)
+		go a.checkVaultQuietly(id)
 	}()
 	return nil
 }
