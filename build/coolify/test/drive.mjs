@@ -56,13 +56,17 @@ const helpers = `
 window.sl = (ms) => new Promise((r) => setTimeout(r, ms));
 window.vis = (s, root = document) => [...root.querySelectorAll(s)].filter((e) => e.checkVisibility());
 window.type = async (ph, v) => { const i = vis('main input').find((i) => i.placeholder === ph); if (!i) throw new Error('no field with «' + ph + '»'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); await sl(100); };
-window.reqs = []; window.pending = 0;
+window.reqs = []; window.pending = 0; window.stamps = [];
+// Coolify takes 200 requests a minute; a person does not click that fast.
+window.pace = async () => { for (;;) { const now = Date.now(); window.stamps = window.stamps.filter((t) => now - t < 62000); if (window.stamps.length < 130) return; await sl(1000); } };
 if (!window.__wrapped) {
   window.__wrapped = true;
   const app = window.go.desktop.App, was = app.CoolifyCall;
+  const whole = app.Coolify;
+  app.Coolify = async (id) => { for (let i = 0; i < 5; i++) window.stamps.push(Date.now()); return whole(id); };
   app.CoolifyCall = async (id, m, p, b) => {
-    window.pending++;
-    try { const r = await was(id, m, p, b); window.reqs.push({ m, p, code: r.code, err: r.code >= 200 && r.code < 300 ? '' : r.body.slice(0, 600), sent: r.code >= 400 ? b.slice(0, 600) : '' }); return r; }
+    window.pending++; window.stamps.push(Date.now());
+    try { const r = await was(id, m, p, b); window.reqs.push({ m, p, at: Date.now(), code: r.code, err: r.code >= 200 && r.code < 300 ? '' : r.body.slice(0, 600), sent: r.code >= 400 ? b.slice(0, 600) : '' }); return r; }
     catch (e) { window.reqs.push({ m, p, code: -1, err: String(e), sent: '' }); throw e; }
     finally { window.pending--; }
   };
@@ -86,6 +90,7 @@ const failed = [];
 let count = 0;
 /** One step; its code runs in the page. expect: a refusal that is right. */
 async function step(name, code, { expect = null, ms = 180000 } = {}) {
+  await js('window.pace()');
   const from = await js('window.reqs.length');
   let err = '';
   let out;
@@ -154,7 +159,7 @@ await shot('team');
 
 
 const status = (kind, name, want, ms) => `for (let i = 0; i < ${ms / 3000}; i++) { const r = (await api1('GET', '/${kind}')).find((x) => x.name === ${JSON.stringify(name)}); window.last = r?.status; if (${want}.test(r?.status ?? '')) return r.status; await sl(3000); } throw new Error('status is ' + window.last);`;
-await step('catalog', `${home} await press('создать'); vis('main .what').find((e) => e.textContent.includes('каталога')).querySelector('input').click(); for (let i = 0; i < 40 && !document.querySelector('.catalog'); i++) await sl(500); const n = document.querySelectorAll('.catalog .tpl').length; if (n < 50) throw new Error('only ' + n + ' services: ' + document.querySelector('main').innerText.slice(-300)); await press('Отмена'); return n + ' shown, ' + (document.querySelector('main').innerText.match(/из (\\d+)/)?.[1] ?? n) + ' in all';`);
+await step('catalog', `${home} await press('создать'); vis('main .what').find((e) => e.textContent.includes('каталога')).querySelector('input').click(); for (let i = 0; i < 40 && !document.querySelector('.catalog'); i++) await sl(500); const n = document.querySelectorAll('.catalog .tpl').length; if (n < 50) throw new Error('only ' + n + ' services: ' + document.querySelector('main').innerText.slice(-300)); await press('Отмена'); return n + ' shown, ' + (document.querySelector('main').innerText.match(/из (\\d{2,})/)?.[1] ?? n) + ' in all';`);
 await step('create: postgres', create('База данных', [['Какая', 'postgresql'], ['Название', 'mainpg']]));
 await step('create: app from an image', create('Docker-образа', [['Образ', 'nginx'], ['Тег', 'alpine'], ['Порт приложения', '80'], ['Название', 'web']]));
 await step('create: app from a Dockerfile', create('из Dockerfile', [['Текст Dockerfile', 'FROM nginx:alpine\nRUN echo hello > /usr/share/nginx/html/index.html'], ['Порт приложения', '80'], ['Название', 'inline'], ['Сразу запустить', false]]));
@@ -189,6 +194,10 @@ await step('clone', `await type('название копии', 'web-copy'); awai
 await step('deploy by tag', `${section('Команда и журнал')} await nav('Метки', 1); await press('деплой всех'); await yes();`);
 
 // A copy of the database, a change after it, and the copy brought back.
+// More requests than Coolify takes: the open form must stay, and saving must
+// go through once Coolify answers again.
+await step('too many requests', `${open('web')} await fill('Описание', 'после паузы'); for (let k = 0; k < 14; k++) { const r = await Promise.all(Array.from({ length: 20 }, () => window.go.desktop.App.CoolifyCall('cooltest', 'GET', '/version', ''))); if (r.some((x) => x.code === 429)) break; } if (!window.reqs.some((r) => r.code === 429)) throw new Error('Coolify did not refuse'); vis('main button').filter((b) => b.textContent.trim() === 'Сохранить').pop().click(); for (let i = 0; i < 90; i++) { await sl(1000); if (!vis('main nav.cf-subnav').length) throw new Error('the screen was taken away'); const a = window.reqs.findLast((r) => r.m === 'PATCH'); if (a?.code === 200 && a.at > Date.now() - 90000) { await sl(3000); const d = vis('main label').find((l) => l.textContent.trim().startsWith('Описание')).querySelector('input').value; if (d !== 'после паузы') throw new Error('the field holds ' + d); return 'saved after ' + (i + 1) + ' s'; } } throw new Error('not saved');`, { expect: /^429 /, ms: 240000 });
+
 // Asked from the database itself, past Coolify and Bastion.
 let pg = '';
 const sql = (q) => execFileSync('sudo', ['docker', 'exec', pg, 'psql', '-U', 'postgres', '-d', 'postgres', '-tAc', q], { encoding: 'utf8' }).trim();

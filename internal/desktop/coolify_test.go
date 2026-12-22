@@ -38,6 +38,7 @@ func TestCoolifyAnswers(t *testing.T) {
 		"token":     {401, `{"message":"Unauthenticated."}`},
 		"disabled":  {403, `{"message":"You are not allowed to access the API."}`},
 		"forbidden": {403, `{"message":"Missing required permissions: write"}`},
+		"busy":      {429, `{"message":"Too Many Attempts."}`},
 		"down":      {0, "curl: (7) Failed to connect"},
 	} {
 		if got := coolifyProblem(ans); got != want {

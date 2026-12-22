@@ -49,7 +49,7 @@ type CoolifyView struct {
 	HasToken    bool                `json:"has_token"`
 	FullToken   bool                `json:"full_token"`        // made by Bastion with every right
 	OK          bool                `json:"ok"`                // the API answered with this token
-	Problem     string              `json:"problem,omitempty"` // token | disabled | forbidden | down | curl
+	Problem     string              `json:"problem,omitempty"` // token | disabled | forbidden | busy | down | curl
 	Error       string              `json:"error,omitempty"`   // what Coolify said
 	Version     string              `json:"version,omitempty"`
 	Resources   []CoolifyResource   `json:"resources"`
@@ -214,6 +214,8 @@ func coolifyProblem(ans coolifyAnswer) string {
 		return "disabled"
 	case ans.code == 403:
 		return "forbidden"
+	case ans.code == 429:
+		return "busy" // more requests a minute than Coolify takes
 	default:
 		return "down"
 	}
@@ -436,6 +438,9 @@ func coolifyFail(ans coolifyAnswer) error {
 		e.Msg, e.Hint = "В Coolify выключен доступ по API.", "Включите «API Access» в настройках Coolify."
 	case "forbidden":
 		e.Msg, e.Hint = "У токена не хватает прав на это действие.", "Создайте в Coolify токен с правами на запись и деплой."
+	}
+	if ans.code == 429 {
+		e.Msg, e.Hint = "Coolify получил слишком много запросов за минуту.", "Подождите минуту и повторите."
 	}
 	if ans.code == 0 {
 		e.Msg, e.Hint = "Coolify не ответил.", "Проверьте, что контейнер coolify запущен."

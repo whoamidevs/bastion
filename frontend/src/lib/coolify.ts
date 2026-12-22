@@ -32,12 +32,26 @@ function detail(body: string): string {
   return body.length > 400 ? body.slice(0, 400) + '…' : body;
 }
 
+let toldBusy = 0;
+
 /**
  * Sends one request to Coolify (path is below /api/v1) and returns the parsed
  * answer. Throws CoolifyError with a message in plain words otherwise.
  */
 export async function cf<T = any>(server: string, method: string, path: string, body?: unknown): Promise<T> {
-  const r = await api.CoolifyCall(server, method, path, body === undefined ? '' : JSON.stringify(body));
+  const ask = () => api.CoolifyCall(server, method, path, body === undefined ? '' : JSON.stringify(body));
+  let r = await ask();
+  // Coolify takes 200 requests a minute and turns the rest away before doing
+  // anything, so any of them may be sent again.
+  for (const wait of [5, 10, 20, 30]) {
+    if (r.code !== 429) break;
+    if (Date.now() - toldBusy > 60000) {
+      toldBusy = Date.now();
+      toast('info', 'Coolify принимает не больше 200 запросов в минуту. Подождите немного: Bastion повторит сам.', 8000);
+    }
+    await new Promise((ok) => setTimeout(ok, wait * 1000));
+    r = await ask();
+  }
   if (r.code >= 200 && r.code < 300) {
     if (!r.body) return undefined as T;
     try {
@@ -54,6 +68,7 @@ export async function cf<T = any>(server: string, method: string, path: string, 
   else if (r.code === 403) msg = 'У токена нет права на это действие. Нажмите «токен» и создайте токен с полными правами.';
   else if (r.code === 404 && r.body.includes('"docs"')) msg = 'Установленная версия Coolify этого ещё не умеет. Обновите Coolify в его панели.';
   else if (r.code === 404) msg = 'Coolify не нашёл такой объект: возможно, его уже удалили. Обновите список.';
+  else if (r.code === 429) msg = 'Coolify получил слишком много запросов за минуту. Подождите минуту и повторите.';
   else if (r.code === 400 || r.code === 409 || r.code === 422) throw new CoolifyError(r.code, `Coolify не принял данные: ${raw}`);
   else msg = 'Coolify не выполнил запрос.';
   throw new CoolifyError(r.code, `${msg}\nТехнически: HTTP ${r.code}: ${raw}`);

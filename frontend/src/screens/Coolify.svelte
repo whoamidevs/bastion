@@ -22,6 +22,7 @@
   type Res = desktop.CoolifyResource;
   let view = $state<desktop.CoolifyView | null>(null);
   let busy = $state(false);
+  let stale = $state(false); // the last quiet refresh failed, the old list is shown
   let loadedFor = $state('');
   let acting = $state(''); // "<action>:<uuid>" while a command runs
   let confirm = $state<{ action: string; res: Res; text: string; button: string } | null>(null);
@@ -48,8 +49,15 @@
   async function load(quiet = false) {
     if (!quiet) busy = true;
     try {
-      view = await api.Coolify(server.ID);
-      loadedFor = server.ID;
+      const id = server.ID;
+      const v = await api.Coolify(id);
+      if (id !== server.ID) return;
+      // A refresh nobody asked for must not take away what is open: a form
+      // would lose everything typed into it.
+      stale = quiet && loadedFor === id && !!view?.ok && !v.ok && (!!opened || creating || section !== 'resources' || v.problem === 'busy' || v.problem === 'down');
+      if (stale) return;
+      view = v;
+      loadedFor = id;
     } catch (e) {
       if (!quiet) toast('error', errText(e));
     } finally {
@@ -241,6 +249,9 @@
     {:else if view.problem === 'forbidden'}
       <p>Coolify отказал этому токену.</p>
       <p class="muted small" style="max-width:560px">У токена не хватает прав, либо в Coolify задан список разрешённых адресов для API. Создайте токен с правами read, write и deploy.</p>
+    {:else if view.problem === 'busy'}
+      <p>Coolify получил слишком много запросов за минуту.</p>
+      <p class="muted small" style="max-width:560px">Он принимает не больше 200 в минуту. Подождите минуту и нажмите «проверить снова».</p>
     {:else}
       <p>Coolify не отвечает.</p>
       <p class="muted small" style="max-width:560px">Возможно, его контейнер остановлен или перезапускается. Посмотреть можно во вкладке Docker: контейнер называется coolify.</p>
@@ -275,6 +286,7 @@
       <button class="btn sm ghost" onclick={() => load()} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /> обновить</button>
     </div>
   </div>
+  {#if stale}<p class="warn small">Coolify сейчас не отвечает, поэтому показано то, что было известно раньше.</p>{/if}
   {#if !view.full_token}
     <div class="cf-confirm calm fade-in">
       <span>Этот токен создан с неполными правами или вставлен вручную. Удаление, логи и значения переменных могут не работать. Создайте токен с полными правами — прежний токен «Bastion» будет отозван.</span>
