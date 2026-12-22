@@ -92,7 +92,7 @@
         values = { ...init };
       }
     } catch (e) {
-      err = errText(e);
+      if (!keepForm || !obj) err = errText(e); // a failed quiet refresh leaves the form alone
     } finally {
       busy = false;
     }
@@ -100,7 +100,33 @@
   $effect(() => {
     void base;
     void load();
+    return () => {
+      following++;
+      pending = '';
+    };
   });
+
+  // Coolify only queues the work: stopping alone may take half a minute. Look
+  // again until the state is the one asked for.
+  let following = 0;
+  let pending = $state('');
+  const goal: Record<string, [string, string]> = { stop: ['stopped', 'останавливается…'], start: ['running', 'запускается…'], deploy: ['running', ''], rebuild: ['running', ''] };
+  async function follow(action: string) {
+    const me = ++following;
+    const [want, label] = goal[action] ?? ['', ''];
+    pending = label;
+    const building = action === 'deploy' || action === 'rebuild';
+    const until = Date.now() + (building ? 600000 : want ? 120000 : 20000);
+    while (me === following && Date.now() < until) {
+      await new Promise((ok) => setTimeout(ok, building ? 10000 : 3000));
+      if (me !== following) return;
+      await load(true);
+      if (want && st.state === want) break;
+    }
+    if (me !== following) return;
+    pending = '';
+    onchanged();
+  }
 
   async function save() {
     saving = true;
@@ -127,7 +153,7 @@
         focusDeploy = dep;
         tab = 'deploys';
       }
-      setTimeout(() => void load(true), 2500);
+      void follow(action);
       onchanged();
     } catch (e) {
       toast('error', errText(e), 9000);
@@ -140,7 +166,7 @@
     try {
       await cf(server, 'POST', `${base}/${p.part}/${p.uuid}/${action}`);
       toast('ok', `${done[action]} «${p.human_name || p.name}».`);
-      setTimeout(() => void load(true), 2500);
+      void follow('part');
     } catch (e) {
       toast('error', errText(e), 9000);
     } finally {
@@ -184,7 +210,7 @@
 <div class="top fade-in">
   <button class="btn sm ghost" onclick={onclose}><ArrowLeft size={14} /> к списку</button>
   <h2>{title}</h2>
-  {#if obj}<span class="pill {stateClass(st.state)}">{stateLabel(status)}</span>{/if}
+  {#if obj}{#if pending}<span class="pill sky">{pending}</span>{:else}<span class="pill {stateClass(st.state)}">{stateLabel(status)}</span>{/if}{/if}
   {#each urls.slice(0, 2) as u}
     <button class="link mono small" onclick={() => BrowserOpenURL(u)} title="Открыть в браузере">{u.replace(/^https?:\/\//, '')} <ExternalLink size={11} /></button>
   {/each}

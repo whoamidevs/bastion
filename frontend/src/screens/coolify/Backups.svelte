@@ -94,7 +94,11 @@
   }
   const toggle = (p: Plan) => act(p.enabled ? 'Расписание выключено.' : 'Расписание включено.', () => cf(server, 'PATCH', `${base}/${p.uuid}`, { enabled: !p.enabled }));
   const runNow = (p: Plan) => act('Копия поставлена в очередь. Она появится в списке через минуту-другую.', () => cf(server, 'PATCH', `${base}/${p.uuid}`, { backup_now: true }));
-  const remove = (p: Plan) => act('Расписание и его копии удалены.', () => cf(server, 'DELETE', `${base}/${p.uuid}` + query({ delete_s3: alsoS3 })));
+  const remove = (p: Plan) =>
+    act('Расписание и его копии удалены.', async () => {
+      await cf(server, 'DELETE', `${base}/${p.uuid}` + query({ delete_s3: alsoS3 }));
+      if (runsFor === p.uuid) runsFor = ''; // its copies are gone with it
+    });
   const removeRun = (r: Run) => act('Копия удалена.', () => cf(server, 'DELETE', `${base}/${runsFor}/executions/${r.uuid}` + query({ delete_s3: alsoS3 })));
 
   async function loadRuns() {

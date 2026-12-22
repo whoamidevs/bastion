@@ -196,7 +196,7 @@ await step('deploy by tag', `${section('Команда и журнал')} await 
 // A copy of the database, a change after it, and the copy brought back.
 // More requests than Coolify takes: the open form must stay, and saving must
 // go through once Coolify answers again.
-await step('too many requests', `${open('web')} await fill('Описание', 'после паузы'); for (let k = 0; k < 14; k++) { const r = await Promise.all(Array.from({ length: 20 }, () => window.go.desktop.App.CoolifyCall('cooltest', 'GET', '/version', ''))); if (r.some((x) => x.code === 429)) break; } if (!window.reqs.some((r) => r.code === 429)) throw new Error('Coolify did not refuse'); vis('main button').filter((b) => b.textContent.trim() === 'Сохранить').pop().click(); for (let i = 0; i < 90; i++) { await sl(1000); if (!vis('main nav.cf-subnav').length) throw new Error('the screen was taken away'); const a = window.reqs.findLast((r) => r.m === 'PATCH'); if (a?.code === 200 && a.at > Date.now() - 90000) { await sl(3000); const d = vis('main label').find((l) => l.textContent.trim().startsWith('Описание')).querySelector('input').value; if (d !== 'после паузы') throw new Error('the field holds ' + d); return 'saved after ' + (i + 1) + ' s'; } } throw new Error('not saved');`, { expect: /^429 /, ms: 240000 });
+await step('too many requests', `${open('web')} await fill('Описание', 'после паузы'); for (let k = 0; k < 50; k++) { const r = await Promise.all(Array.from({ length: 6 }, () => window.go.desktop.App.CoolifyCall('cooltest', 'GET', '/version', ''))); if (r.some((x) => x.code === 429)) break; } if (!window.reqs.some((r) => r.code === 429)) throw new Error('Coolify did not refuse'); vis('main button').filter((b) => b.textContent.trim() === 'Сохранить').pop().click(); for (let i = 0; i < 90; i++) { await sl(1000); if (!vis('main nav.cf-subnav').length) throw new Error('the screen was taken away'); const a = window.reqs.findLast((r) => r.m === 'PATCH'); if (a?.code === 200 && a.at > Date.now() - 90000) { await sl(3000); const d = vis('main label').find((l) => l.textContent.trim().startsWith('Описание')).querySelector('input').value; if (d !== 'после паузы') throw new Error('the field holds ' + d); return 'saved after ' + (i + 1) + ' s'; } } throw new Error('not saved');`, { expect: /^429 /, ms: 240000 });
 
 // Asked from the database itself, past Coolify and Bastion.
 let pg = '';
@@ -232,7 +232,15 @@ await same('the data is as it was', async () => {
 await shot('restore');
 await step('one copy and the schedule are removed', `await press('Закрыть', 'main .card').catch(() => 0); if (!vis('main button[title="Удалить копию"]').length) await press('копии', 'main .card'); await press('Удалить копию', 'main .card'); await yes(); await press('Удалить расписание', 'main .card'); await yes();`);
 
-await step('stop and start', `${open('web')} await press('остановить'); if (vis('main .cf-confirm').length) await yes(); for (let i = 0; i < 20; i++) { await sl(2000); if (/^exited/.test((await api1('GET', '/applications')).find((a) => a.name === 'web').status)) break; } ${open('web')} await press('запустить');`);
+// The screen has to follow by itself, and Docker has to agree with it.
+const appUuid = await js(`api1('GET', '/applications').then((l) => l.find((a) => a.name === 'web').uuid)`);
+const up = () => execFileSync('sudo', ['docker', 'ps', '--format', '{{.Names}}'], { encoding: 'utf8' }).split('\n').filter((n) => n.startsWith(appUuid)).length;
+const follows = (button) => `for (let i = 0; i < 120; i++) { if (vis('main button').some((b) => b.textContent.trim() === '${button}')) return 'after ' + i + ' s'; await sl(1000); } throw new Error('the screen still shows: ' + vis('main .pill').map((p) => p.textContent).join(', ') + '; Coolify says ' + (await api1('GET', '/applications/${appUuid}')).status);`;
+await same('it runs in Docker', async () => { if (!up()) throw new Error('no container'); return up(); });
+await step('stop', `${open('web')} await press('остановить'); if (vis('main .cf-confirm').length) await yes(); ${follows('запустить')}`, { ms: 200000 });
+await same('Docker has stopped it', async () => { if (up()) throw new Error('still ' + up()); return 'yes'; });
+await step('start', `await press('запустить'); await nav('Настройки', 0); ${follows('остановить')}`, { ms: 200000 });
+await same('Docker runs it again', async () => { await until('container', () => up() > 0); return 'yes'; });
 for (const [kind, name] of [['applications', 'inline'], ['services', 'kuma'], ['databases', 'lite']])
   await step('remove ' + name, `${open(name)} await nav('Удаление', 0); const i = vis('main .card input[type=text]')[0]; if (i) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(name)}); i.dispatchEvent(new Event('input', { bubbles: true })); await sl(100); } const b = vis('main .card button').filter((b) => /danger/.test(b.className)).pop(); b.click(); await idle(); if (vis('main .cf-confirm').length) await yes(); for (let k = 0; k < 20; k++) { if (!(await api1('GET', '/${kind}')).some((x) => x.name === ${JSON.stringify(name)})) return; await sl(2000); } throw new Error('still there');`);
 
