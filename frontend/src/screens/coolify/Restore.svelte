@@ -20,7 +20,12 @@
   });
   $effect(() => {
     void base;
-    cf(server, 'GET', '/s3-storages').then((r) => (s3 = listOf(r).map((x) => [x.uuid, x.name]))).catch(() => (s3 = []));
+    cf(server, 'GET', '/s3-storages')
+      .then((r) => {
+        s3 = listOf(r).map((x) => [x.uuid, x.name]);
+        v.s3_storage_uuid ??= s3[0]?.[0];
+      })
+      .catch(() => (s3 = []));
   });
   const groups = $derived<Group[]>([
     {

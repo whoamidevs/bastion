@@ -3,7 +3,7 @@
   import { toast, errText } from '../../lib/state.svelte';
   import Fields, { type Group } from './Fields.svelte';
   import ServerDetail from './ServerDetail.svelte';
-  import { RefreshCw, Globe, Boxes, Plus, Settings2, Server as ServerIcon } from 'lucide-svelte';
+  import { RefreshCw, Globe, Boxes, Plus, Server as ServerIcon } from 'lucide-svelte';
 
   let { server }: { server: string } = $props();
 
@@ -14,6 +14,7 @@
   let panel = $state<{ uuid: string; kind: 'domains' | 'resources'; rows: any[] | null } | null>(null);
 
   const reach = (s: Srv) => s.is_reachable ?? s.settings?.is_reachable;
+  const proxyOf = (s: Srv) => (s.proxy?.type ?? s.proxy_type ?? '').toLowerCase();
   const usable = (s: Srv) => s.is_usable ?? s.settings?.is_usable;
 
   async function load() {
@@ -131,11 +132,10 @@
                 {:else}<span class="pill rose">нет связи</span>{/if}
               </td>
               <td class="cf-nowrap">
-                {#if s.proxy?.type || s.proxy_type}<span class="mono small">{(s.proxy?.type ?? s.proxy_type ?? '').toLowerCase()}</span>{/if}
-                {#if s.proxy?.status}<span class="pill {stateClass(stateOf(s.proxy.status).state)}">{stateLabel(s.proxy.status)}</span>{/if}
+                {#if proxyOf(s) === 'none'}<span class="muted">нет</span>{:else if proxyOf(s)}<span class="mono small">{proxyOf(s)}</span>{/if}
+                {#if s.proxy?.status && proxyOf(s) !== 'none'}<span class="pill {stateClass(stateOf(s.proxy.status).state)}">{stateLabel(s.proxy.status)}</span>{/if}
               </td>
               <td class="cf-actions"><div class="cf-acts">
-                <button class="btn sm ghost" onclick={() => (opened = s)}><Settings2 size={13} /> настройки</button>
                 <button class="btn sm ghost" class:active={panel?.uuid === s.uuid && panel.kind === 'domains'} onclick={() => show(s, 'domains')}><Globe size={13} /> адреса</button>
                 <button class="btn sm ghost" class:active={panel?.uuid === s.uuid && panel.kind === 'resources'} onclick={() => show(s, 'resources')}><Boxes size={13} /> что на нём</button>
               </div></td>
@@ -175,6 +175,7 @@
     margin-bottom: 14px;
   }
   .open {
+    padding: 0;
     text-align: left;
     color: inherit;
   }
