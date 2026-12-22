@@ -506,6 +506,7 @@ export namespace desktop {
 	    }
 	}
 	export class CleanupView {
+	    busy: boolean;
 	    images: CleanupImage[];
 	    images_err: boolean;
 	    cache: number;
@@ -517,6 +518,7 @@ export namespace desktop {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.busy = source["busy"];
 	        this.images = this.convertValues(source["images"], CleanupImage);
 	        this.images_err = source["images_err"];
 	        this.cache = source["cache"];

@@ -1,13 +1,15 @@
 <script lang="ts">
   // "Очистка места" on the Docker tab: finds what no container needs, shows it
   // with sizes and deletes only what is ticked. Volumes are never touched.
+  import { onDestroy } from 'svelte';
   import type { desktop } from '../../wailsjs/go/models';
   import { api } from '../lib/events';
   import { errText, toast } from '../lib/state.svelte';
   import { bytes } from '../lib/format';
+  import { cleanups, startCleanup } from '../lib/cleanup.svelte';
   import { Eraser, Search, X, AlertTriangle } from 'lucide-svelte';
 
-  let { serverID, blocked = false, cleaning = $bindable(false), onDone }: { serverID: string; blocked?: boolean; cleaning?: boolean; onDone: () => void } = $props();
+  let { serverID, blocked = false, onDone }: { serverID: string; blocked?: boolean; onDone: () => void } = $props();
 
   let view = $state<desktop.CleanupView | null>(null);
   let scanning = $state(false);
@@ -16,7 +18,8 @@
   let cache = $state(true);
   // Unticked by the user, or left alone from the start.
   let skip = $state<Record<string, boolean>>({});
-  let result = $state<desktop.CleanupResult | null>(null);
+  const cleaning = $derived(!!cleanups[serverID]?.busy);
+  const result = $derived(cleanups[serverID]?.result);
 
   const repoKey = (container: string, repo: string) => `${container}/${repo}`;
   const plan = (r: desktop.CleanupRegistry) => r.plans.find((p) => p.keep === keep)?.repos ?? [];
@@ -41,7 +44,7 @@
     const b = n % 100;
     return `${n} ${a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many}`;
   }
-  const versions = (n: number) => plural(n, 'версия', 'версии', 'версий');
+  const versions = (n: number, one = 'версия') => plural(n, one, 'версии', 'версий');
   const summary = $derived(
     [
       ...registries.flatMap((r) => r.repos.map((x) => `${x.repo}: ${versions(x.remove.length + x.untagged)}`)),
@@ -56,7 +59,7 @@
   async function scan() {
     scanning = true;
     asking = false;
-    result = null;
+    delete cleanups[serverID];
     try {
       const v = await api.DockerCleanupScan(serverID);
       skip = Object.fromEntries(v.images.filter((im) => im.hold).map((im) => [im.id, true]));
@@ -68,26 +71,24 @@
     }
   }
 
-  async function clean() {
+  function clean() {
     asking = false;
-    cleaning = true;
-    try {
-      const req = {
-        images: images.flatMap((im) => (im.refs.length ? im.refs : [im.id])),
-        cache: cacheOn,
-        keep,
-        registries: registries.map((r) => ({ container: r.container, repos: r.repos.map((x) => ({ repo: x.repo, tags: x.remove })) })),
-      };
-      result = await api.DockerCleanup(serverID, req as unknown as desktop.CleanupRequest);
-      view = null;
-    } catch (e) {
-      toast('error', errText(e), 12000);
-      view = null;
-    } finally {
-      cleaning = false;
+    const req = {
+      images: images.flatMap((im) => (im.refs.length ? im.refs : [im.id])),
+      cache: cacheOn,
+      keep,
+      registries: registries.map((r) => ({ container: r.container, repos: r.repos.map((x) => ({ repo: x.repo, tags: x.remove })) })),
+    };
+    view = null;
+    void startCleanup(serverID, req as unknown as desktop.CleanupRequest, () => {
+      if (!alive) return false;
       onDone();
-    }
+      return true;
+    });
   }
+  // The cleanup goes on when the user leaves the tab; its end is a toast then.
+  let alive = true;
+  onDestroy(() => (alive = false));
 
   function toggle(key: string) {
     skip[key] = !skip[key];
@@ -115,8 +116,10 @@
     <p class="muted small">Старые версии и образы, которые не нужны ни одному контейнеру. Сначала покажу список с размерами, без вашего согласия ничего не удалится.</p>
   {:else}
     {#if view.images_err}<p class="warn small">Docker не смог посчитать образы, поэтому их в списке нет.</p>{/if}
-    {#if nothing}<p class="muted">Лишнего нет: всё, что лежит в Docker, используется.</p>{/if}
+    {#if view.busy}<p class="warn">На сервере ещё идёт предыдущая очистка. Подождите несколько минут и посчитайте заново.</p>
+    {:else if nothing}<p class="muted">Лишнего нет: всё, что лежит в Docker, используется.</p>{/if}
 
+    {#if !view.busy}
     {#each view.registries as r (r.container)}
       {#if r.garbage >= small || r.plans.some((p) => p.repos.length)}
         <section>
@@ -139,13 +142,13 @@
               </label>
               <span class="mono size">{bytes(x.bytes)}</span>
               <details class="small">
-                <summary>Удалить {versions(x.remove.length + x.untagged)}</summary>
-                <p class="mono selectable tags">{x.remove.join(', ')}</p>
-                {#if x.untagged}<p class="muted">{x.remove.length ? 'И ещё ' : ''}{plural(x.untagged, 'сборка', 'сборки', 'сборок')} без тега: их тег уже перешёл к более новой.</p>{/if}
+                <summary>Удалить {versions(x.remove.length + x.untagged, 'версию')}</summary>
+                {#if x.remove.length}<p class="mono selectable tags">{x.remove.join(', ')}</p>{/if}
+                {#if x.untagged}<p class="muted">{x.remove.length ? 'И ещё ' : ''}{plural(x.untagged, 'сборка', 'сборки', 'сборок')} без тега: тег уже указывает на более новую.</p>{/if}
               </details>
             </div>
           {:else}
-            <p class="muted small">Старых версий сверх {keep} последних нет.</p>
+            <p class="muted small">Лишних версий нет.</p>
           {/each}
           {#if r.garbage >= small}
             <div class="item">
@@ -207,6 +210,7 @@
           <button class="btn sm primary" onclick={() => (asking = true)} disabled={!any || scanning || blocked}><Eraser size={13} /> Очистить</button>
         </div>
       {/if}
+    {/if}
     {/if}
   {/if}
 </div>

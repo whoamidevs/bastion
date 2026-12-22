@@ -62,6 +62,7 @@ type CleanupRegistry struct {
 
 // CleanupView is everything that can be deleted.
 type CleanupView struct {
+	Busy       bool              `json:"busy"` // a cleanup is running there right now
 	Images     []CleanupImage    `json:"images"`
 	ImagesErr  bool              `json:"images_err"` // Docker could not count them
 	Cache      int64             `json:"cache"`
@@ -118,7 +119,10 @@ func (a *App) DockerCleanupScan(id string) (CleanupView, error) {
 func (a *App) DockerCleanup(id string, req CleanupRequest) (CleanupResult, error) {
 	now, err := a.DockerCleanupScan(id)
 	if err != nil {
-		return CleanupResult{}, err
+		return CleanupResult{}, &sshx.UserError{Msg: "Очистка не началась, ничего не удалено: сервер не ответил.", Raw: err.Error()}
+	}
+	if now.Busy {
+		return CleanupResult{}, errors.New("очистка на этом сервере уже идёт. Подождите, пока она закончится")
 	}
 	calls, what := cleanupCalls(now, req)
 	if len(calls) == 0 {
@@ -128,12 +132,11 @@ func (a *App) DockerCleanup(id string, req CleanupRequest) (CleanupResult, error
 	if err != nil {
 		return CleanupResult{}, err
 	}
-	script := cleanupScript + "\nrun() {\nclean_begin\n" + strings.Join(calls, "\n") + "\nclean_end\n}\nrun\nexit 0\n"
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	// In a session of its own: giving up waiting must not kill it halfway,
 	// with the registry stopped.
-	r, err := c.RunInput(ctx, c.Sudo("if command -v setsid >/dev/null 2>&1; then exec setsid -w sh -s; else exec sh -s; fi"), []byte(script))
+	r, err := c.RunInput(ctx, c.Sudo("if command -v setsid >/dev/null 2>&1; then exec setsid -w sh -s; else exec sh -s; fi"), []byte(cleanupRun(calls)))
 	entry := journal.Entry{ServerID: id, Event: "docker"}
 	a.mu.Lock()
 	if s := a.sess(id); s != nil {
@@ -159,6 +162,12 @@ func (a *App) DockerCleanup(id string, req CleanupRequest) (CleanupResult, error
 	return res, nil
 }
 
+// cleanupRun is the whole script: a function, so that the shell has read all of
+// it before the first command runs.
+func cleanupRun(calls []string) string {
+	return cleanupScript + "\nrun() {\nclean_begin\n" + strings.Join(calls, "\n") + "\n}\nrun\nexit 0\n"
+}
+
 var (
 	cleanupRef  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$`)
 	cleanupRepo = regexp.MustCompile(`^[a-z0-9]+([._/-]+[a-z0-9]+)*$`)
@@ -169,21 +178,24 @@ var (
 // is both ticked and still unneeded gets in. what is the journal's wording.
 func cleanupCalls(now CleanupView, req CleanupRequest) (calls []string, what string) {
 	var parts []string
-	unused := map[string]bool{}
-	for _, im := range now.Images {
-		for _, ref := range im.targets() {
-			unused[ref] = true
-		}
+	ticked := map[string]bool{}
+	for _, ref := range req.Images {
+		ticked[ref] = cleanupRef.MatchString(ref)
 	}
 	n := 0
-	for _, ref := range req.Images {
-		if unused[ref] && cleanupRef.MatchString(ref) {
-			calls = append(calls, "clean_image "+sshx.ShellQuote(ref))
+	for _, im := range now.Images {
+		call, ok := fmt.Sprintf("clean_image %d", im.Bytes), true
+		for _, ref := range im.targets() {
+			ok = ok && ticked[ref] // a tag the user has not seen: someone needs it again
+			call += " " + sshx.ShellQuote(ref)
+		}
+		if ok {
+			calls = append(calls, call)
 			n++
 		}
 	}
 	if n > 0 {
-		parts = append(parts, fmt.Sprintf("тегов образов без контейнеров: %d", n))
+		parts = append(parts, fmt.Sprintf("образов без контейнеров: %d", n))
 	}
 	if req.Cache && now.Cache > 0 {
 		calls = append(calls, "clean_cache")
@@ -238,9 +250,11 @@ func parseCleanupResult(out string) CleanupResult {
 	for _, ln := range strings.Split(out, "\n") {
 		if t, ok := strings.CutPrefix(ln, "fail="); ok {
 			res.Errors = append(res.Errors, t)
-		} else if t, ok := strings.CutPrefix(ln, "freed_kb="); ok {
-			kb, _ := strconv.ParseInt(strings.TrimSpace(t), 10, 64)
-			res.Freed = max(0, kb*1024) // something else may have written meanwhile
+		} else if t, ok := strings.CutPrefix(ln, "freed="); ok {
+			n, _ := strconv.ParseInt(strings.TrimSpace(t), 10, 64)
+			res.Freed += n
+		} else if t, ok := strings.CutPrefix(ln, "freed_cache="); ok {
+			res.Freed += dockerBytes(t)
 		}
 	}
 	return res
@@ -267,6 +281,7 @@ func parseCleanup(out string) CleanupView {
 	for _, ln := range strings.Split(out, "\n") {
 		if s, ok := strings.CutPrefix(ln, "@@@ "); ok {
 			sec = s
+			v.Busy = v.Busy || s == "busy"
 			if name, ok := strings.CutPrefix(s, "registry "); ok {
 				reg = &registryData{container: name, pushed: map[string]map[string]int64{}, digest: map[string]map[string]string{}, revisions: map[string][]string{}, refs: map[string][]string{}, size: map[string]int64{}}
 				regs = append(regs, reg)

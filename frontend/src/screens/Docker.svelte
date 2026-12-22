@@ -3,6 +3,7 @@
   import { api } from '../lib/events';
   import { app, toast, errText } from '../lib/state.svelte';
   import Waiting from '../components/Waiting.svelte';
+  import { cleanups } from '../lib/cleanup.svelte';
   import DockerCleanup from '../components/DockerCleanup.svelte';
   import { newTab } from '../lib/terminals.svelte';
   import { RefreshCw, Play, Square, RotateCw, Pause, Trash2, ScrollText, Container, Box, Eraser, SlidersHorizontal, SquareTerminal } from 'lucide-svelte';
@@ -17,7 +18,6 @@
   let logs = $state('');
   let logsBusy = $state(false);
   let loadedFor = $state('');
-  let cleaning = $state(false); // «Очистка места» is deleting right now
 
   async function load(quiet = false) {
     if (!quiet) busy = true;
@@ -214,7 +214,7 @@
   $effect(() => {
     if (server.state !== 'online') return;
     const t = setInterval(() => {
-      if (!busy && !acting && !confirm && !cleaning) void load(true);
+      if (!busy && !acting && !confirm && !cleanups[server.ID]?.busy) void load(true);
     }, 15000);
     return () => clearInterval(t);
   });
@@ -258,7 +258,7 @@
     <button class="btn sm ghost" onclick={() => load()} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /> обновить</button>
   </div>
 
-  {#key server.ID}<DockerCleanup serverID={server.ID} blocked={!!acting} bind:cleaning onDone={() => load(true)} />{/key}
+  {#key server.ID}<DockerCleanup serverID={server.ID} blocked={!!acting} onDone={() => load(true)} />{/key}
 
   <div class="card fade-in">
     <div class="cardhead">

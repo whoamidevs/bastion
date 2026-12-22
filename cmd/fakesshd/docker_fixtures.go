@@ -20,7 +20,7 @@ func dockerFixture(script string) (string, bool) {
 		}
 		time.Sleep(4 * time.Second)
 		dockerCleaned.Store(true)
-		return "fail=shop:old: conflict: unable to remove repository reference \"shop:old\" (must force) - container 1f2e3d is using it\nfreed_kb=3355000\n", true
+		return "fail=shop:old: conflict: unable to remove repository reference \"shop:old\" (must force) - container 1f2e3d is using it\nfreed=3435520000\n", true
 	case strings.Contains(script, "sec ps\ndocker ps -a"):
 		return fxDocker, true
 	}

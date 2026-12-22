@@ -1,10 +1,14 @@
 package desktop
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"math/rand"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -95,7 +99,7 @@ func TestCleanupPlan(t *testing.T) {
 func TestCleanupCalls(t *testing.T) {
 	v := parseCleanup(fakeScan("localhost:5000/team/app:1.1"))
 	req := CleanupRequest{
-		Images: []string{"localhost:5000/team/app:1.4", "localhost:5000/team/app:1.5", "x; reboot"},
+		Images: []string{"localhost:5000/team/app:1.4", "app:again", "localhost:5000/team/app:1.5", "x; reboot"},
 		Cache:  true,
 		Keep:   2,
 		Registries: []CleanupRegistryPick{
@@ -105,14 +109,18 @@ func TestCleanupCalls(t *testing.T) {
 		},
 	}
 	calls, what := cleanupCalls(v, req)
-	if got := strings.Join(calls, "\n"); got != "clean_image 'localhost:5000/team/app:1.4'\nclean_cache\nregistry 'reg' 'team/app' 'team/app:1.2'" {
+	if got := strings.Join(calls, "\n"); got != "clean_image 43150000 'localhost:5000/team/app:1.4' 'app:again'\nclean_cache\nregistry 'reg' 'team/app' 'team/app:1.2'" {
 		t.Fatalf("calls:\n%s", got)
 	}
-	if what != "тегов образов без контейнеров: 1, кеш сборки, старых версий team/app: 2" {
+	if what != "образов без контейнеров: 1, кеш сборки, старых версий team/app: 2" {
 		t.Fatalf("what: %s", what)
 	}
 	if calls, _ := cleanupCalls(v, CleanupRequest{Registries: []CleanupRegistryPick{{Container: "reg"}}}); strings.Join(calls, "") != "registry 'reg' '' ''" {
 		t.Fatalf("garbage only: %v", calls)
+	}
+	// One of the image's tags was not on the list: the image stays.
+	if calls, _ := cleanupCalls(v, CleanupRequest{Images: []string{"localhost:5000/team/app:1.4"}}); len(calls) != 0 {
+		t.Fatalf("half of the tags: %v", calls)
 	}
 	// "Keep" that was never offered deletes nothing.
 	req = CleanupRequest{Keep: 0, Registries: []CleanupRegistryPick{{Container: "reg", Repos: []CleanupRepoPick{{Repo: "team/app", Tags: []string{"1.2"}}}}}}
@@ -139,8 +147,8 @@ func TestCleanupScript(t *testing.T) {
 			}
 		}
 	}
-	res := parseCleanupResult("fail=a: занят\nfreed_kb=2048\n")
-	if res.Freed != 2048*1024 || len(res.Errors) != 1 {
+	res := parseCleanupResult("fail=a: занят\nfreed=2048\nfreed_cache=1.5MB\nfreed_cache=\nfreed=2\n")
+	if res.Freed != 1502050 || len(res.Errors) != 1 {
 		t.Fatalf("result: %+v", res)
 	}
 }
@@ -158,6 +166,100 @@ func TestCleanupRealScan(t *testing.T) {
 		for _, p := range r.Plans {
 			for _, c := range p.Repos {
 				t.Logf("keep %d %s: %d MB, kept %v, remove %d, untagged %d", p.Keep, c.Repo, c.Bytes/1e6, c.Kept, len(c.Remove), c.Untagged)
+			}
+		}
+	}
+}
+
+// The estimate (Go) and the deletion (shell) must agree on what stays: random
+// registries go through both.
+func TestCleanupShellAgrees(t *testing.T) {
+	rounds := 25
+	rnd := rand.New(rand.NewSource(7))
+	for round := 0; round < rounds; round++ {
+		root, tmp := t.TempDir(), t.TempDir()
+		reg := &registryData{container: "reg", pushed: map[string]map[string]int64{}, digest: map[string]map[string]string{}, revisions: map[string][]string{}, refs: map[string][]string{}, size: map[string]int64{}}
+		hex := func(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprint(round, s)))) }
+		write := func(p, s string) {
+			t.Helper()
+			p = filepath.Join(root, p)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		repos := []string{"team", "team/app"} // one inside the other's folder
+		full := map[string]string{}
+		for _, repo := range repos {
+			var revs []string
+			for i := 0; i < 4+rnd.Intn(14); i++ {
+				d := hex(fmt.Sprint(repo, i))
+				full[short(d)] = d
+				body := `{"layers":["sha256:` + hex("layer"+fmt.Sprint(rnd.Intn(5))) + `"`
+				// Later ones are indexes of earlier ones, indexes among them too.
+				for k := 0; len(revs) > 0 && k < rnd.Intn(4); k++ {
+					x := revs[rnd.Intn(len(revs))]
+					body += `,"sha256:` + x + `"`
+					reg.refs[short(d)] = append(reg.refs[short(d)], short(x))
+				}
+				write("blobs/sha256/"+d[:2]+"/"+d+"/data", body+"]}")
+				write("repositories/"+repo+"/_manifests/revisions/sha256/"+d+"/link", "sha256:"+d)
+				reg.revisions[repo] = append(reg.revisions[repo], short(d))
+				revs = append(revs, d)
+			}
+			reg.digest[repo], reg.pushed[repo] = map[string]string{}, map[string]int64{}
+			for i := 0; i < 1+rnd.Intn(8); i++ {
+				tag, d := fmt.Sprintf("v%d", i), revs[rnd.Intn(len(revs))]
+				reg.digest[repo][tag], reg.pushed[repo][tag] = short(d), int64(i)
+				write("repositories/"+repo+"/_manifests/tags/"+tag+"/current/link", "sha256:"+d)
+			}
+		}
+		used := map[string]bool{}
+		usedList := "sha256:" + hex("something else") + "\n"
+		if rnd.Intn(2) == 0 {
+			d := reg.revisions["team"][rnd.Intn(len(reg.revisions["team"]))]
+			used[d], usedList = true, usedList+"sha256:"+full[d]+"\n"
+		}
+		if err := os.WriteFile(filepath.Join(tmp, "used"), []byte(usedList), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// What stays, by the plan's own rule.
+		keep := 1 + rnd.Intn(3)
+		for _, repo := range repos {
+			roots, versions := map[string]bool{}, map[string]bool{}
+			for d := range used {
+				roots[d] = true
+			}
+			for _, tag := range reg.newestFirst(repo) {
+				d := reg.digest[repo][tag]
+				if versions[d] || len(versions) < keep || used[d] {
+					versions[d], roots[d] = true, true
+				} else if err := os.RemoveAll(filepath.Join(root, "repositories", repo, "_manifests/tags", tag)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := []string{}
+			for d := range reg.reachable(repo, roots) {
+				want = append(want, full[d])
+			}
+			cmd := exec.Command("sh")
+			cmd.Stdin = strings.NewReader(cleanupScript + "\nROOT='" + root + "'; TMP='" + tmp + "'\ndrop_untagged " + repo + "\n")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			ents, err := os.ReadDir(filepath.Join(root, "repositories", repo, "_manifests/revisions/sha256"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []string{}
+			for _, e := range ents {
+				got = append(got, e.Name())
+			}
+			sort.Strings(want)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("round %d, %s, keep %d: the shell kept %d, the plan %d", round, repo, keep, len(got), len(want))
 			}
 		}
 	}
