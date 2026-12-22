@@ -41,9 +41,10 @@ jobs:
           # Both at once: each takes minutes and neither needs the other.
           bash build/coolify/test/server.sh > /tmp/server.log 2>&1 & server=$!
           bash build/coolify/test/app.sh > /tmp/app.log 2>&1 & app=$!
-          wait $server || { tail -60 /tmp/server.log; exit 1; }
-          wait $app || { tail -60 /tmp/app.log; exit 1; }
-          tail -5 /tmp/server.log /tmp/app.log
+          wait $app || { tail -n 60 /tmp/app.log; exit 1; }
+          echo "app ready after ${SECONDS} s"
+          wait $server || { tail -n 60 /tmp/server.log; exit 1; }
+          echo "Coolify ready after ${SECONDS} s"
 
       - name: Manage Coolify from Bastion
         run: bash build/coolify/test/run.sh
