@@ -43,7 +43,7 @@
   const common: Group = {
     title: 'Название и запуск',
     fields: [
-      { key: 'name', label: 'Название', hint: 'Можно оставить пустым: Coolify придумает сам.' },
+      { key: 'name', label: 'Название', hint: 'Не короче трёх букв. Можно оставить пустым: Coolify придумает сам.' },
       { key: 'instant_deploy', label: 'Сразу запустить', type: 'bool' },
     ],
   };

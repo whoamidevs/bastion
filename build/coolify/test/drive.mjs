@@ -4,6 +4,7 @@
 //
 //   node drive.mjs <screenshot dir>
 import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const [shots] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -153,15 +154,15 @@ await shot('team');
 
 
 const status = (kind, name, want, ms) => `for (let i = 0; i < ${ms / 3000}; i++) { const r = (await api1('GET', '/${kind}')).find((x) => x.name === ${JSON.stringify(name)}); window.last = r?.status; if (${want}.test(r?.status ?? '')) return r.status; await sl(3000); } throw new Error('status is ' + window.last);`;
-await step('catalog', `${home} await press('создать'); vis('main .what').find((e) => e.textContent.includes('каталога')).querySelector('input').click(); for (let i = 0; i < 40 && !document.querySelector('.catalog'); i++) await sl(500); const n = document.querySelectorAll('.catalog .tpl').length; if (n < 50) throw new Error('only ' + n + ' services: ' + document.querySelector('main').innerText.slice(-300)); await press('Отмена'); return n + ' shown';`);
-await step('create: postgres', create('База данных', [['Какая', 'postgresql'], ['Название', 'pg']]));
+await step('catalog', `${home} await press('создать'); vis('main .what').find((e) => e.textContent.includes('каталога')).querySelector('input').click(); for (let i = 0; i < 40 && !document.querySelector('.catalog'); i++) await sl(500); const n = document.querySelectorAll('.catalog .tpl').length; if (n < 50) throw new Error('only ' + n + ' services: ' + document.querySelector('main').innerText.slice(-300)); await press('Отмена'); return n + ' shown, ' + (document.querySelector('main').innerText.match(/из (\\d+)/)?.[1] ?? n) + ' in all';`);
+await step('create: postgres', create('База данных', [['Какая', 'postgresql'], ['Название', 'mainpg']]));
 await step('create: app from an image', create('Docker-образа', [['Образ', 'nginx'], ['Тег', 'alpine'], ['Порт приложения', '80'], ['Название', 'web']]));
 await step('create: app from a Dockerfile', create('из Dockerfile', [['Текст Dockerfile', 'FROM nginx:alpine\nRUN echo hello > /usr/share/nginx/html/index.html'], ['Порт приложения', '80'], ['Название', 'inline'], ['Сразу запустить', false]]));
 await step('create: app from git', create('открытого git', [['Адрес репозитория', 'https://github.com/coollabsio/coolify-examples'], ['Ветка', 'main'], ['Способ сборки', 'static'], ['Порт приложения', '80'], ['Название', 'gitapp'], ['Сразу запустить', false]]));
 await step('create: compose service', create('файла Docker Compose', [['Файл Docker Compose', 'services:\n  web:\n    image: nginx:alpine\n'], ['Название', 'stack']]));
 await step('create: sqlite', create('База данных', [['Какая', 'sqlite'], ['Название', 'lite'], ['Сразу запустить', false]]));
 await step('create: from the catalog', `${home} await press('создать'); vis('main .what').find((e) => e.textContent.includes('каталога')).querySelector('input').click(); for (let i = 0; i < 40 && !document.querySelector('.catalog'); i++) await sl(500); await fill('Название в каталоге Coolify', 'uptime-kuma'); await fill('Название', 'kuma'); await fill('Сразу запустить', false); await press('Создать');`);
-await step('postgres is running', status('databases', 'pg', '/^running/', 240000), { ms: 250000 });
+await step('postgres is running', status('databases', 'mainpg', '/^running/', 240000), { ms: 250000 });
 await step('the image app is running', status('applications', 'web', '/^running/', 240000), { ms: 250000 });
 await step('the compose service is running', status('services', 'stack', '/^running/', 180000), { ms: 190000 });
 
@@ -173,10 +174,10 @@ await step('Dockerfile text', `${open('inline')} await fill('Текст Dockerfi
 await step('service settings', `${open('stack')} await fill('Описание', 'стек'); await fill('Файл Docker Compose', 'services:\\n  web:\\n    image: nginx:alpine\\n    environment:\\n      - A=1\\n'); await press('Сохранить');`);
 await step('service parts', `await nav('Части сервиса', 0); await press('Настройки части', 'main .card').catch(async () => press('настройки', 'main .card')); await fill('Адреса', 'http://stack.example.com'); await press('Сохранить', 'main .card');`);
 await step('service logs, tasks, variables', `await nav('Логи', 0); await nav('Задачи', 0); await nav('Переменные окружения', 0);`);
-await step('database settings', `${open('pg')} await fill('Описание', 'база'); await fill('Память', '512m'); for (const d of vis('main details')) d.open = true; await sl(100); await fill('Свои настройки', 'max_connections = 50'); await press('Сохранить'); await nav('Логи', 0); await nav('Переменные окружения', 0);`);
+await step('database settings', `${open('mainpg')} await fill('Описание', 'база'); await fill('Память', '512m'); for (const d of vis('main details')) d.open = true; await sl(100); await fill('Свои настройки', 'max_connections = 50'); await press('Сохранить'); await nav('Логи', 0); await nav('Переменные окружения', 0);`);
 await step('variables', `${open('web')} await nav('Переменные окружения', 0); await press('добавить'); await fill('Имя', 'COLOR'); await fill('Значение', 'red'); await press('Добавить'); await press('Изменить', 'main .card'); const t = document.querySelector('main td textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'blue'); t.dispatchEvent(new Event('input', { bubbles: true })); await sl(80); await press('Сохранить'); await press('Удалить', 'main .card'); await yes();`);
 await step('volume', `await nav('Диски и файлы', 0); await press('подключить'); await fill('Название тома', 'uploads'); await fill('Где она будет в контейнере', '/up'); await press('Подключить'); if (!document.querySelector('main').innerText.includes('/up')) throw new Error('not in the list');`);
-await step('volume copies', `await press('копии', 'main .card'); await press('расписание копий', 'main .card'); await press('Создать', 'main .card').catch(() => press('Сохранить', 'main .card')); await press('сделать сейчас', 'main .card'); await press('убрать', 'main .card'); await yes();`);
+await step('volume copies', `await press('копии', 'main .card'); await press('делать копии', 'main .card'); await press('Сохранить расписание', 'main .card'); await press('сделать сейчас', 'main .card'); await press('убрать', 'main .card'); await yes();`, { expect: /^404 GET .*Storage backup schedule not found/ });
 await step('volume is taken off', `await press('Отключить', 'main .card'); await yes();`);
 await step('a file in the container', `await press('подключить'); await fill('Что подключить', 'file'); await fill('Где она будет в контейнере', '/etc/bastion.conf'); await fill('Содержимое файла', 'a=1'); await press('Подключить');`);
 await step('task', `await nav('Задачи', 0); await press('задача'); await fill('Название', 'date'); await fill('Команда', 'date'); await press('Добавить'); await press('Изменить', 'main .card'); await fill('Команда', 'date -u'); await press('Сохранить'); await press('запустить', 'main .card'); for (let i = 0; i < 20; i++) { await sl(2000); if (vis('main .cf-box').length) await press('запуски', 'main .card'); await press('запуски', 'main .card'); if (/UTC|готово/.test(document.querySelector('main .card').innerText)) break; } const text = document.querySelector('main .card').innerText; await press('Удалить', 'main .card'); await yes(); if (!/UTC|готово/.test(text)) throw new Error('no result: ' + text.slice(-300));`);
@@ -188,8 +189,37 @@ await step('clone', `await type('название копии', 'web-copy'); awai
 await step('deploy by tag', `${section('Команда и журнал')} await nav('Метки', 1); await press('деплой всех'); await yes();`);
 
 // A copy of the database, a change after it, and the copy brought back.
-await step('backup is made', `${open('pg')} await nav('Резервные копии', 0); await press('расписание копий'); await fill('Хранить на сервере, штук', '3'); await press('Создать'); await press('сделать сейчас', 'main .card'); const db = (await api1('GET', '/databases')).find((d) => d.name === 'pg'); for (let i = 0; i < 40; i++) { const b = await api1('GET', '/databases/' + db.uuid + '/backups'); const id = b[0]?.uuid; const e = id && (await api1('GET', '/databases/' + db.uuid + '/backups/' + id + '/executions')); const x = (e?.executions ?? e ?? [])[0]; window.last = x?.status + ' ' + (x?.message ?? ''); if (x?.status === 'success') return x.filename; if (x?.status === 'failed') break; await sl(3000); } throw new Error('copy: ' + window.last);`);
+// Asked from the database itself, past Coolify and Bastion.
+let pg = '';
+const sql = (q) => execFileSync('sudo', ['docker', 'exec', pg, 'psql', '-U', 'postgres', '-d', 'postgres', '-tAc', q], { encoding: 'utf8' }).trim();
+async function same(name, fn) {
+  count++;
+  try {
+    console.log('ok   ' + name + ': ' + (await fn()));
+  } catch (e) {
+    failed.push(name);
+    console.log('FAIL ' + name + ': ' + String(e.message).slice(0, 600));
+  }
+}
+await same('data before the copy', async () => {
+  pg = await js(`api1('GET', '/databases').then((l) => l.find((d) => d.name === 'mainpg').uuid)`);
+  await until('postgres', () => { try { return sql('select 1') === '1'; } catch { return false; } });
+  sql("create table notes(t text)");
+  sql("insert into notes values ('важное'), ('ещё одно')");
+  return sql("select string_agg(t, ', ') from notes");
+});
+await step('backup is made', `${open('mainpg')} await nav('Резервные копии', 0); await press('расписание копий'); await fill('Хранить на сервере, штук', '3'); await press('Создать'); await press('сделать сейчас', 'main .card'); const db = (await api1('GET', '/databases')).find((d) => d.name === 'mainpg'); for (let i = 0; i < 40; i++) { const b = await api1('GET', '/databases/' + db.uuid + '/backups'); const id = b[0]?.uuid; const e = id && (await api1('GET', '/databases/' + db.uuid + '/backups/' + id + '/executions')); const x = (e?.executions ?? e ?? [])[0]; window.last = x?.status + ' ' + (x?.message ?? ''); if (x?.status === 'success') return x.filename; if (x?.status === 'failed') break; await sl(3000); } throw new Error('copy: ' + window.last);`);
+await same('data is spoiled after the copy', async () => {
+  sql("update notes set t = 'испорчено'");
+  sql('create table extra(x int)');
+  return sql("select string_agg(t, ', ') from notes");
+});
 await step('backup is brought back', `await press('копии', 'main .card'); if (!vis('main button').some((b) => b.textContent.trim() === 'восстановить')) await press('копии', 'main .card'); await press('восстановить', 'main .card'); await fill('Сначала удалить то, что есть в базе', true); await press('Восстановить…', 'main .card'); await yes(); for (let i = 0; i < 40; i++) { const t = document.querySelector('main').innerText; if (t.includes('База восстановлена')) return 'restored'; if (/не удалось восстановить|Не получилось|Восстановление не удалось/i.test(t)) throw new Error(t.slice(-900)); await sl(2000); } throw new Error('no end: ' + document.querySelector('main').innerText.slice(-900));`);
+await same('the data is as it was', async () => {
+  const got = sql("select string_agg(t, ', ') from notes");
+  if (got !== 'важное, ещё одно') throw new Error('now: ' + got);
+  return got;
+});
 await shot('restore');
 await step('one copy and the schedule are removed', `await press('Закрыть', 'main .card').catch(() => 0); if (!vis('main button[title="Удалить копию"]').length) await press('копии', 'main .card'); await press('Удалить копию', 'main .card'); await yes(); await press('Удалить расписание', 'main .card'); await yes();`);
 
