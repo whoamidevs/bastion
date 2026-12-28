@@ -258,6 +258,13 @@ input::placeholder {
 .btn.icon {
   padding: 6px;
 }
+/* The global `svg { max-width: 100% }` makes WebKit count an icon as zero wide
+   when it sizes a table column, so a column of icon buttons came out too
+   narrow and the buttons ran over the cell on their left. */
+.btn svg {
+  flex: none;
+  max-width: none;
+}
 
 .card {
   background: var(--bg-1);

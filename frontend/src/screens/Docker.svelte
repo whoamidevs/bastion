@@ -482,10 +482,10 @@
     overflow-wrap: normal;
   }
   .name {
-    min-width: 170px;
+    min-width: 150px;
   }
   .image {
-    min-width: 150px;
+    min-width: 120px;
   }
   .ports {
     min-width: 90px;
@@ -535,14 +535,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 2px;
   }
-  /* Without this the narrow column squeezes the buttons until their icons
-     have no width at all. */
   .acts .btn {
-    flex: none;
-  }
-  .acts .btn :global(svg) {
     flex: none;
   }
   .actions .btn.active {
