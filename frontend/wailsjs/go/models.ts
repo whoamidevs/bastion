@@ -1274,6 +1274,56 @@ export namespace desktop {
 		    return a;
 		}
 	}
+	export class JunkDetail {
+	    name: string;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new JunkDetail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.bytes = source["bytes"];
+	    }
+	}
+	export class DiskUse {
+	    kind: string;
+	    name: string;
+	    bytes: number;
+	    details: JunkDetail[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DiskUse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.bytes = source["bytes"];
+	        this.details = this.convertValues(source["details"], JunkDetail);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class DockerContainer {
 	    id: string;
 	    name: string;
@@ -1618,6 +1668,43 @@ export namespace desktop {
 	    }
 	}
 	
+	
+	export class JunkItem {
+	    key: string;
+	    bytes: number;
+	    count: number;
+	    details: JunkDetail[];
+	
+	    static createFrom(source: any = {}) {
+	        return new JunkItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.bytes = source["bytes"];
+	        this.count = source["count"];
+	        this.details = this.convertValues(source["details"], JunkDetail);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class KeyServer {
 	    id: string;
 	    name: string;
@@ -2480,6 +2567,66 @@ export namespace desktop {
 	        this.entries = this.convertValues(source["entries"], FileEntry);
 	        this.truncated = source["truncated"];
 	        this.timed_out = source["timed_out"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ServerCleanupRequest {
+	    keys: string[];
+	    packages: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ServerCleanupRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.keys = source["keys"];
+	        this.packages = source["packages"];
+	    }
+	}
+	export class ServerJunk {
+	    busy: boolean;
+	    size: number;
+	    used: number;
+	    items: JunkItem[];
+	    docker: number;
+	    volumes: JunkDetail[];
+	    held: JunkDetail[];
+	    uses: DiskUse[];
+	    no_folders: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ServerJunk(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.busy = source["busy"];
+	        this.size = source["size"];
+	        this.used = source["used"];
+	        this.items = this.convertValues(source["items"], JunkItem);
+	        this.docker = source["docker"];
+	        this.volumes = this.convertValues(source["volumes"], JunkDetail);
+	        this.held = this.convertValues(source["held"], JunkDetail);
+	        this.uses = this.convertValues(source["uses"], DiskUse);
+	        this.no_folders = source["no_folders"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

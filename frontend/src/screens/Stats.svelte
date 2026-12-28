@@ -6,6 +6,7 @@
   import Waiting from '../components/Waiting.svelte';
   import Sparkline from '../components/Sparkline.svelte';
   import DiskSpace from '../components/DiskSpace.svelte';
+  import ServerCleanup from '../components/ServerCleanup.svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
   const snap = $derived(app.snapshots[server.ID]);
@@ -16,6 +17,7 @@
   <Waiting {server} />
 {:else}
   <div class="fade-in disks"><DiskSpace serverID={server.ID} disks={(snap.Disks ?? []) as any} /></div>
+  <div class="fade-in disks">{#key server.ID}<ServerCleanup serverID={server.ID} online={server.state === 'online'} docker={!!server.Env?.Docker} />{/key}</div>
   <div class="grid-2 fade-in">
     <div class="col">
       <div class="card">

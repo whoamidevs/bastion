@@ -30,7 +30,7 @@ export const app = $state({
   drift: {} as Record<string, string[]>, // watched files changed outside Bastion, by server
   vaultClosed: {} as Record<string, boolean>, // encrypted storage waits for its password, by server
   palette: false,
-  ask: '' as '' | 'reboot' | 'issue', // a dialog another screen should open (command palette)
+  ask: '' as '' | 'reboot' | 'issue' | 'junk', // a dialog another screen should open (command palette)
   history: {} as Record<string, stats.History>,
   snapshots: {} as Record<string, stats.Snapshot>,
   snapErrors: {} as Record<string, string>,

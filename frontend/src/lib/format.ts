@@ -152,6 +152,8 @@ export function eventLabel(ev: string): string {
       return 'сохранённый пароль удалён';
     case 'docker':
       return 'docker';
+    case 'cleanup':
+      return 'очистка';
     case 'save':
       return 'сервер сохранён';
     case 'delete':

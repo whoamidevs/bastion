@@ -250,6 +250,10 @@ export function SearchFiles(arg1:string,arg2:string,arg3:string):Promise<desktop
 
 export function Server(arg1:string):Promise<desktop.ServerView>;
 
+export function ServerCleanup(arg1:string,arg2:desktop.ServerCleanupRequest):Promise<desktop.CleanupResult>;
+
+export function ServerCleanupScan(arg1:string):Promise<desktop.ServerJunk>;
+
 export function Servers():Promise<Array<desktop.ServerView>>;
 
 export function ShellInput(arg1:string,arg2:string):Promise<void>;

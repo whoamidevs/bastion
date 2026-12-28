@@ -4,7 +4,7 @@
   import { onDestroy } from 'svelte';
   import type { desktop } from '../../wailsjs/go/models';
   import { api } from '../lib/events';
-  import { errText, toast } from '../lib/state.svelte';
+  import { app, errText, toast } from '../lib/state.svelte';
   import { bytes } from '../lib/format';
   import { cleanups, startCleanup } from '../lib/cleanup.svelte';
   import { Eraser, Search, X, AlertTriangle } from 'lucide-svelte';
@@ -80,7 +80,7 @@
       registries: registries.map((r) => ({ container: r.container, repos: r.repos.map((x) => ({ repo: x.repo, tags: x.remove })) })),
     };
     view = null;
-    void startCleanup(serverID, req as unknown as desktop.CleanupRequest, () => {
+    void startCleanup(serverID, serverID, 'Docker', () => api.DockerCleanup(serverID, req as unknown as desktop.CleanupRequest), () => {
       if (!alive) return false;
       onDone();
       return true;
@@ -90,6 +90,11 @@
   let alive = true;
   onDestroy(() => (alive = false));
 
+  function everywhere() {
+    app.ask = 'junk';
+    app.tab = 'stats';
+  }
+
   function toggle(key: string) {
     skip[key] = !skip[key];
     asking = false;
@@ -98,7 +103,7 @@
 
 <div class="card dc fade-in">
   <div class="head">
-    <h3><Eraser size={15} /> Очистка места</h3>
+    <h3><Eraser size={15} /> Очистка места в Docker</h3>
     {#if view && !cleaning}
       <button class="btn sm ghost" onclick={scan} disabled={scanning}>{scanning ? 'Считаю…' : 'посчитать заново'}</button>
       <button class="btn sm ghost icon" title="Закрыть" onclick={() => ((view = null), (asking = false))}><X size={13} /></button>
@@ -213,6 +218,7 @@
     {/if}
     {/if}
   {/if}
+  <p class="muted small else">Здесь только Docker. Логи, кеши и остальной диск: <button class="link" onclick={everywhere}>найти лишнее на всём сервере</button></p>
 </div>
 
 <style>
@@ -236,6 +242,14 @@
   }
   .small {
     font-size: 12px;
+  }
+  .dc .else {
+    margin-top: 12px;
+  }
+  .link {
+    padding: 0;
+    color: var(--accent);
+    text-decoration: underline;
   }
   section {
     margin: 14px 0 0;

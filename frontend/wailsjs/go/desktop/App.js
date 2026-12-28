@@ -486,6 +486,14 @@ export function Server(arg1) {
   return window['go']['desktop']['App']['Server'](arg1);
 }
 
+export function ServerCleanup(arg1, arg2) {
+  return window['go']['desktop']['App']['ServerCleanup'](arg1, arg2);
+}
+
+export function ServerCleanupScan(arg1) {
+  return window['go']['desktop']['App']['ServerCleanupScan'](arg1);
+}
+
 export function Servers() {
   return window['go']['desktop']['App']['Servers']();
 }
