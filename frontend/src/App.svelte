@@ -5,6 +5,7 @@
   import Toasts from './components/Toasts.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import Welcome from './screens/Welcome.svelte';
+  import Setup from './screens/Setup.svelte';
   import Settings from './screens/Settings.svelte';
   import ServerWizard from './screens/ServerWizard.svelte';
   import Overview from './screens/Overview.svelte';
@@ -26,6 +27,9 @@
   const server = $derived(selectedServer());
 </script>
 
+{#if app.setup}
+  <Setup />
+{:else if app.ready || !app.firstLook}
 <div class="shell">
   <Sidebar />
   <main>
@@ -61,6 +65,7 @@
     {/if}
   </main>
 </div>
+{/if}
 
 {#if app.wizard}
   <ServerWizard edit={app.wizard.edit} onclose={() => (app.wizard = null)} />
@@ -70,7 +75,7 @@
   {#if bs}<Baseline server={bs} onclose={() => (app.baseline = '')} />{/if}
 {/if}
 <PromptModal />
-<CommandPalette />
+{#if !app.setup}<CommandPalette />{/if}
 <Toasts />
 
 <style>

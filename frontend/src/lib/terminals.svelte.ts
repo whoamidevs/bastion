@@ -65,10 +65,16 @@ export const terms = $state({
 const handles = new Map<string, Handle>();
 let seq = 0;
 
-function palette(dark: boolean) {
-  return dark
-    ? { background: '#0e1016', foreground: '#e6e9ef', cursor: '#5eead4', selectionBackground: 'rgba(94,234,212,0.25)', black: '#1d2230', brightBlack: '#4c5366', red: '#fb7185', green: '#4ade80', yellow: '#fbbf24', blue: '#7dd3fc', magenta: '#c4b5fd', cyan: '#5eead4', white: '#e6e9ef' }
-    : { background: '#ffffff', foreground: '#171b26', cursor: '#0d9488', selectionBackground: 'rgba(13,148,136,0.2)', black: '#171b26', brightBlack: '#6b7387', red: '#be123c', green: '#15803d', yellow: '#b45309', blue: '#0369a1', magenta: '#6d4fd6', cyan: '#0f9b8e', white: '#f4f5f8' };
+/** The terminal wears the app's colours, whatever theme is chosen. */
+function palette() {
+  const css = getComputedStyle(document.documentElement);
+  const c = (name: string) => css.getPropertyValue(`--${name}`).trim();
+  const dark = app.theme === 'dark';
+  return {
+    background: c(dark ? 'bg' : 'bg-1'), foreground: c('text'), cursor: c('accent-2'), selectionBackground: c('border-strong'),
+    black: c(dark ? 'bg-3' : 'text'), brightBlack: c(dark ? 'text-4' : 'text-3'), white: c(dark ? 'text' : 'bg'),
+    red: c('rose'), green: c('mint'), yellow: c('amber'), blue: c('sky'), magenta: c('violet'), cyan: dark ? '#5eead4' : '#0f9b8e',
+  };
 }
 
 export function tabsOf(server: string): TermTab[] {
@@ -97,7 +103,7 @@ export function newTab(server: string, opts: { title?: string; command?: string 
     fontSize: terms.fontSize,
     lineHeight: 1.2,
     cursorBlink: true,
-    theme: palette(app.theme === 'dark'),
+    theme: palette(),
     allowProposedApi: true,
     scrollback: 10000,
     macOptionIsMeta: true,
@@ -449,7 +455,7 @@ export function setFont(px: number) {
 
 /** Brings every session in line with the theme and font size. */
 export function applyLook() {
-  const theme = palette(app.theme === 'dark');
+  const theme = palette();
   for (const [key, h] of handles) {
     h.term.options.theme = theme;
     if (h.term.options.fontSize !== terms.fontSize) {

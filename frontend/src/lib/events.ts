@@ -1,7 +1,7 @@
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import * as api from '../../wailsjs/go/desktop/App';
 import type { desktop } from '../../wailsjs/go/models';
-import { app, toast, setTheme, type Prompt, type StageEvent } from './state.svelte';
+import { app, toast, applyLook, type Prompt, type StageEvent } from './state.svelte';
 import { errLines } from './format';
 
 type StateEvent = { id: string; state: string; error?: string };
@@ -28,7 +28,7 @@ export async function refreshInfo() {
 }
 
 export function bootstrap() {
-  setTheme(app.theme);
+  applyLook();
   EventsOn('servers:changed', () => void refreshServers());
   EventsOn('server:state', (ev: StateEvent) => {
     const s = app.servers.find((x) => x.ID === ev.id);
@@ -89,6 +89,7 @@ export function bootstrap() {
     app.routes[info.server_id] = info;
   });
   Promise.all([refreshInfo(), refreshServers()])
+    .then(() => (app.setup = !app.info?.settings?.SetupDone && app.servers.length === 0))
     .catch((e) => toast('error', String(e)))
     .finally(() => (app.ready = true));
 }
