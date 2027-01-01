@@ -120,6 +120,7 @@
   .name {
     font-weight: 700;
     letter-spacing: 0.02em;
+    line-height: 1.15; /* two lines next to the traffic lights and the Tor mark */
   }
   .ver {
     font-size: 11px;
