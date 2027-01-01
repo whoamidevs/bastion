@@ -44,6 +44,8 @@ export const app = $state({
   keysFor: '' as string, // server the key manager should offer to switch keys on
   filter: '',
   infoLine: '',
+  update: null as desktop.UpdateInfo | null, // a newer version is out
+  updateOpen: false, // its dialog
 });
 
 let toastSeq = 0;

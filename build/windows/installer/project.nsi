@@ -10,6 +10,12 @@
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "FileFunc.nsh"
+!include "Sections.nsh"
+
+# 1, если установщик запустил сам Bastion, чтобы обновиться (ключ /UPDATE):
+# вопросов нет, видно только ход установки, в конце Bastion открывается снова.
+Var Updating
 
 VIProductVersion "${INFO_PRODUCTVERSION}.0"
 VIFileVersion    "${INFO_PRODUCTVERSION}.0"
@@ -55,10 +61,14 @@ InstallDirRegKey HKCU "Software\${INFO_PRODUCTNAME}" "InstallDir"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXECUTABLE}"
 !define MUI_FINISHPAGE_RUN_TEXT "$(RunNow)"
 
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipInUpdate
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipInUpdate
 !insertmacro MUI_PAGE_DIRECTORY
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipInUpdate
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipInUpdate
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -109,6 +119,9 @@ Function ${un}CloseApp
   ${If} $0 = 0
     Return
   ${EndIf}
+  ${If} $Updating = 1
+    Goto close # согласие уже дано в самом Bastion
+  ${EndIf}
   MessageBox MB_OKCANCEL|MB_ICONQUESTION "$(CloseApp)" /SD IDOK IDOK close
   Abort
   close:
@@ -155,8 +168,29 @@ FunctionEnd
 !insertmacro closeApp ""
 !insertmacro closeApp "un."
 
-Function .onInit
-  !insertmacro wails.checkArchitecture
+# Окно Bastion исчезает раньше, чем завершается процесс: ждёт до 25 секунд,
+# пока его файл можно будет заменить.
+Function WaitExe
+  StrCpy $1 0
+  ${Do}
+    ${IfNot} ${FileExists} "$INSTDIR\${PRODUCT_EXECUTABLE}"
+      Return
+    ${EndIf}
+    ClearErrors
+    FileOpen $0 "$INSTDIR\${PRODUCT_EXECUTABLE}" a
+    ${IfNot} ${Errors}
+      FileClose $0
+      Return
+    ${EndIf}
+    Sleep 500
+    IntOp $1 $1 + 1
+  ${LoopUntil} $1 > 50
+FunctionEnd
+
+Function SkipInUpdate
+  ${If} $Updating = 1
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Section "$(SecApp)" SEC_APP
@@ -164,6 +198,7 @@ Section "$(SecApp)" SEC_APP
   SetRegView 64
   SetShellVarContext current
   Call CloseApp
+  Call WaitExe
   Call WaitTor
 
   !insertmacro wails.webview2runtime
@@ -198,14 +233,44 @@ Section "$(SecApp)" SEC_APP
 
   # Первый запуск WebView2 в новом профиле длится несколько секунд. Bastion
   # проходит его здесь, невидимо, и сам закрывается (не дольше 30 секунд).
-  DetailPrint "$(Warming)"
-  ExecWait '"$INSTDIR\${PRODUCT_EXECUTABLE}" --warm'
+  ${If} $Updating <> 1
+    DetailPrint "$(Warming)"
+    ExecWait '"$INSTDIR\${PRODUCT_EXECUTABLE}" --warm'
+  ${EndIf}
 SectionEnd
 
 Section "$(SecDesktop)" SEC_DESKTOP
   SetShellVarContext current
   CreateShortcut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 SectionEnd
+
+Function .onInit
+  !insertmacro wails.checkArchitecture
+  StrCpy $Updating 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $Updating 1
+    SetAutoClose true
+    # Если значок с рабочего стола убрали, обновление его не возвращает.
+    !insertmacro UnselectSection ${SEC_DESKTOP}
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $Updating = 1
+    Exec '"$INSTDIR\${PRODUCT_EXECUTABLE}"'
+  ${EndIf}
+FunctionEnd
+
+# Не получилось (причина уже показана): открывается прежняя версия.
+Function .onInstFailed
+  ${If} $Updating = 1
+  ${AndIf} ${FileExists} "$INSTDIR\${PRODUCT_EXECUTABLE}"
+    Exec '"$INSTDIR\${PRODUCT_EXECUTABLE}"'
+  ${EndIf}
+FunctionEnd
 
 Section "un.$(SecApp)" UNSEC_APP
   SectionIn RO
