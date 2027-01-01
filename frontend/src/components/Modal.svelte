@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { overlay } from '../lib/motion';
   let {
     title,
     danger = false,
@@ -16,7 +17,8 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && onclose?.()}>
+<div class="host">
+<div class="backdrop" use:overlay={'.modal'} role="presentation" onmousedown={(e) => e.target === e.currentTarget && onclose?.()}>
   <div class="modal pop-in" class:danger style="width:{width}px" role="dialog" aria-modal="true">
     <header>
       <h2>{title}</h2>
@@ -28,8 +30,12 @@
     {/if}
   </div>
 </div>
+</div>
 
 <style>
+  .host {
+    display: none; /* the dialog itself is moved to the end of the page */
+  }
   .backdrop {
     position: fixed;
     inset: 0;

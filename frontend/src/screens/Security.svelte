@@ -2,6 +2,7 @@
   import type { desktop } from '../../wailsjs/go/models';
   import { app, type SecTab } from '../lib/state.svelte';
   import { api } from '../lib/events';
+  import { glide } from '../lib/motion';
   import Checks from './security/Checks.svelte';
   import Logins from './security/Logins.svelte';
   import Bans from './security/Bans.svelte';
@@ -35,7 +36,7 @@
   });
 </script>
 
-<nav class="subnav">
+<nav class="subnav" use:glide>
   {#each subs as s}
     <button class="sub" class:active={app.secTab === s.id} onclick={() => (app.secTab = s.id)}>
       <s.icon size={14} />
@@ -78,6 +79,7 @@
     font-size: 12.5px;
     border: 1px solid transparent;
     white-space: nowrap;
+    transition: color 0.15s, background 0.15s;
   }
   .sub:hover {
     color: var(--text);
@@ -85,7 +87,7 @@
   }
   .sub.active {
     color: var(--accent);
-    background: var(--accent-bg);
+    background: none; /* drawn by the highlight that glides here */
   }
   .count {
     background: var(--rose);

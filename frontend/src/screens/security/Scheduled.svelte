@@ -11,7 +11,7 @@
   const L = createLoader(() => api.Scheduled(server.ID));
   let filter = $state<'mine' | 'all' | 'package'>('mine');
   $effect(() => {
-    if (server.state === 'online' && !L.st.data && !L.st.busy) void L.load();
+    L.auto(server.state === 'online');
   });
   const v = $derived(L.st.data);
   const rows = $derived((v?.tasks ?? []).filter((t) => filter === 'all' || t.suspect || (filter === 'package' ? t.origin === 'package' : t.origin !== 'package')));

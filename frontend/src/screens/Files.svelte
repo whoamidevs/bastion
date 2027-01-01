@@ -7,8 +7,9 @@
   import { newTab, shq } from '../lib/terminals.svelte';
   import { bytes, time } from '../lib/format';
   import Waiting from '../components/Waiting.svelte';
+  import { ghost } from '../lib/motion';
   import Modal from '../components/Modal.svelte';
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import {
     Folder, FolderOpen, File as FileIcon, FileArchive, Link2, ArrowUp, RefreshCw, FolderPlus, FilePlus, Upload, Download, Trash2, Pencil, Save,
     Eye, EyeOff, Home, X, Search, Copy, Scissors, ClipboardPaste, Lock, Package, PackageOpen, Star, MoreHorizontal, ArrowDownUp, CheckCircle2,
@@ -23,12 +24,13 @@
   type SaveInfo = { backup?: string; check?: string; check_ok?: boolean | null; check_output?: string; restored?: boolean };
 
   // --- state -----------------------------------------------------------------
-  let listing = $state<Listing | null>(null);
+  // Raw: a folder may hold thousands of files, and it is always replaced whole.
+  let listing = $state.raw<Listing | null>(null);
   let pathInput = $state('');
   let showHidden = $state(false);
   let busy = $state(false);
   let error = $state('');
-  let picked = $state<string[]>([]); // checked rows (paths)
+  let picked = $state.raw<string[]>([]); // checked rows (paths)
   let anchor = $state<string | null>(null); // for shift-click ranges
   let opened = $state<Entry | null>(null); // file in the viewer
   let content = $state<Content | null>(null);
@@ -42,7 +44,7 @@
   let sortDesc = $state(false);
   let sizes = $state<Record<string, { bytes: number; partial: boolean } | 'busy'>>({});
   let clip = $state<{ mode: 'copy' | 'cut'; paths: string[]; from: string } | null>(null);
-  let search = $state<{ query: string; dir: string; busy: boolean; entries: Entry[]; truncated: boolean; timed_out: boolean } | null>(null);
+  let search = $state.raw<{ query: string; dir: string; busy: boolean; entries: Entry[]; truncated: boolean; timed_out: boolean } | null>(null);
   let menu = $state<{ x: number; y: number; entry: Entry | null } | null>(null);
   let ask = $state<{ kind: 'folder' | 'file' | 'archive'; value: string } | null>(null);
   let confirmDel = $state<string[] | null>(null);
@@ -53,22 +55,78 @@
 
   // --- derived ---------------------------------------------------------------
   const entries = $derived(listing?.entries ?? []);
+  const byName = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
   const visible = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     const list = entries.filter((e) => (showHidden || !e.name.startsWith('.')) && (!q || e.name.toLowerCase().includes(q)));
     const dir = sortDesc ? -1 : 1;
+    const when = sortKey === 'mtime' ? new Map(list.map((e) => [e.path, new Date(e.mod_time).getTime()])) : null;
     return list.sort((a, b) => {
       if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
       let d = 0;
       if (sortKey === 'size') d = (a.is_dir ? sizeOf(a.path) : a.size) - (b.is_dir ? sizeOf(b.path) : b.size);
-      else if (sortKey === 'mtime') d = new Date(a.mod_time).getTime() - new Date(b.mod_time).getTime();
-      if (d === 0) d = a.name.localeCompare(b.name, 'ru', { numeric: true, sensitivity: 'base' });
+      else if (when) d = when.get(a.path)! - when.get(b.path)!;
+      if (d === 0) d = byName.compare(a.name, b.name);
       return d * dir;
     });
   });
-  const pickedEntries = $derived(entries.filter((e) => picked.includes(e.path)));
+  const isPicked = $derived(new Set(picked));
+  const isCut = $derived(new Set(clip?.mode === 'cut' ? clip.paths : []));
+  const pickedEntries = $derived(entries.filter((e) => isPicked.has(e.path)));
   const pickedBytes = $derived(pickedEntries.reduce((n, e) => n + (e.is_dir ? 0 : e.size), 0));
-  const allPicked = $derived(visible.length > 0 && visible.every((e) => picked.includes(e.path)));
+  const allPicked = $derived(visible.length > 0 && visible.every((e) => isPicked.has(e.path)));
+
+  // Only the rows near the visible part of a long list are in the page: one
+  // with thousands of files would otherwise freeze the window for seconds.
+  const LONG = 80;
+  const AROUND = 15; // spare rows above and below, for quick scrolling
+  let tbody = $state<HTMLElement | null>(null);
+  let rowH = $state(31);
+  let span = $state.raw({ from: 0, to: LONG });
+  const rows = $derived.by(() => {
+    if (visible.length <= LONG) return { list: visible, above: 0, below: 0 };
+    const to = Math.min(visible.length, span.to);
+    const from = Math.max(0, Math.min(span.from, to - 1));
+    return { list: visible.slice(from, to), above: from * rowH, below: (visible.length - to) * rowH };
+  });
+  function look() {
+    const box = tbody?.closest('.content');
+    if (!tbody || !box) return;
+    const row = tbody.querySelector('tr[data-row]:not(:has(form))');
+    const h = row?.getBoundingClientRect().height;
+    if (h && Math.abs(h - rowH) > 0.01) rowH = h;
+    const top = box.getBoundingClientRect().top - tbody.getBoundingClientRect().top;
+    // In steps, so that most scroll events change nothing.
+    const first = Math.floor(top / rowH / 10) * 10;
+    const from = Math.max(0, first - AROUND);
+    const to = Math.max(from + 1, first + 10 + Math.ceil(box.clientHeight / rowH) + AROUND);
+    if (from !== span.from || to !== span.to) span = { from, to };
+  }
+  $effect(() => {
+    const box = tbody?.closest('.content');
+    if (!box || visible.length <= LONG) return;
+    look();
+    const ro = new ResizeObserver(look);
+    ro.observe(box);
+    box.addEventListener('scroll', look, { passive: true });
+    return () => {
+      ro.disconnect();
+      box.removeEventListener('scroll', look);
+    };
+  });
+  // Renaming by key starts in the row, which may be scrolled away.
+  $effect(() => {
+    const path = renaming?.entry.path;
+    const box = tbody?.closest('.content');
+    if (!path || !tbody || !box) return;
+    untrack(() => {
+      if (rows.list.some((e) => e.path === path)) return;
+      const i = visible.findIndex((e) => e.path === path);
+      if (i < 0) return;
+      box.scrollTop += tbody!.getBoundingClientRect().top - box.getBoundingClientRect().top + i * rowH - box.clientHeight / 2;
+      look();
+    });
+  });
   const crumbs = $derived.by(() => {
     const parts = (listing?.path ?? '').split('/').filter(Boolean);
     const out = [{ name: '/', path: '/' }];
@@ -136,7 +194,8 @@
         filter = '';
         search = null;
       } else {
-        picked = picked.filter((p) => l.entries.some((e: Entry) => e.path === p));
+        const there = new Set(l.entries.map((e: Entry) => e.path));
+        picked = picked.filter((p) => there.has(p));
       }
       if (!keepViewer && moved) closeViewer();
     } catch (e) {
@@ -426,7 +485,8 @@
   function openChmod(paths: string[]) {
     const first = entries.find((e) => e.path === paths[0]);
     const bits = bitsOf(first?.perms ?? '-rw-r--r--');
-    const anyDir = paths.some((p) => entries.find((e) => e.path === p)?.is_dir);
+    const chosen = new Set(paths);
+    const anyDir = entries.some((e) => e.is_dir && chosen.has(e.path));
     const fileBits = bits.map((b, i) => (i % 3 === 2 ? false : b));
     chmod = { paths, bits, recursive: false, fileBits, anyDir };
   }
@@ -700,14 +760,15 @@
                 <th>Права</th><th>Владелец</th><th></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody bind:this={tbody}>
               {#if listing.path !== '/'}
                 <tr class="frow" onclick={() => load(listing!.parent)}><td></td><td class="namecell"><div class="name"><Folder size={14} class="ico dim" /> <span class="muted">..</span></div></td><td></td><td></td><td></td><td></td><td></td></tr>
               {/if}
-              {#each visible as e (e.path)}
+              {#if rows.above}<tr aria-hidden="true"><td class="gap" colspan="7" style="height:{rows.above}px"></td></tr>{/if}
+              {#each rows.list as e (e.path)}
                 {@const sz = sizes[e.path]}
-                <tr class="frow" class:active={opened?.path === e.path} class:picked={picked.includes(e.path)} class:cut={clip?.mode === 'cut' && clip.paths.includes(e.path)} onclick={(ev) => rowClick(e, ev)} oncontextmenu={(ev) => openMenu(ev, e)}>
-                  <td onclick={(ev) => { ev.stopPropagation(); togglePick(e, ev); }}><input type="checkbox" checked={picked.includes(e.path)} aria-label="Выбрать {e.name}" tabindex="-1" /></td>
+                <tr class="frow" data-row class:active={opened?.path === e.path} class:picked={isPicked.has(e.path)} class:cut={isCut.has(e.path)} onclick={(ev) => rowClick(e, ev)} oncontextmenu={(ev) => openMenu(ev, e)}>
+                  <td onclick={(ev) => { ev.stopPropagation(); togglePick(e, ev); }}><input type="checkbox" checked={isPicked.has(e.path)} aria-label="Выбрать {e.name}" tabindex="-1" /></td>
                   <td class="namecell"><div class="name">
                     {#if e.is_dir}<FolderOpen size={14} class="ico accent" />{:else if e.is_link}<Link2 size={14} class="ico violet" />{:else if isArchive(e.name)}<FileArchive size={14} class="ico amber" />{:else}<FileIcon size={14} class="ico" />{/if}
                     {#if renaming?.entry.path === e.path}
@@ -743,6 +804,7 @@
                   {:else}Папка пуста{#if !showHidden && entries.length} (скрытые файлы спрятаны){/if}. Перетащите сюда файлы {fromFileManager}, чтобы загрузить их.{/if}
                 </td></tr>
               {/each}
+              {#if rows.below}<tr aria-hidden="true"><td class="gap" colspan="7" style="height:{rows.below}px"></td></tr>{/if}
             </tbody>
           </table>
         </div>
@@ -796,7 +858,7 @@
     {@const e = menu.entry}
     {@const t = targets(e)}
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
-    <div class="menu" style="left:{menu.x}px;top:{menu.y}px" role="menu" tabindex="-1" onclick={(ev) => ev.stopPropagation()}>
+    <div class="menu menu-in" use:ghost style="transform-origin:0 0;left:{menu.x}px;top:{menu.y}px" role="menu" tabindex="-1" onclick={(ev) => ev.stopPropagation()}>
       {#if e}
         <div class="mtitle mono">{t.length > 1 ? `Выбрано: ${t.length}` : e.name}</div>
         {#if t.length === 1}<button onclick={() => act(() => open(e))}>{#if e.is_dir}<FolderOpen size={13} /> Открыть папку{:else}<Eye size={13} /> Открыть{/if}</button>{/if}
@@ -902,14 +964,6 @@
     opacity: 0.5;
     pointer-events: none;
     transition: opacity 0.2s;
-  }
-  :global(.spin) {
-    animation: spin 0.9s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
   .files {
     display: grid;
@@ -1079,8 +1133,13 @@
     background: var(--accent);
     transition: transform 0.2s linear;
   }
+  .gap {
+    padding: 0;
+    border: 0;
+  }
   .frow {
     cursor: pointer;
+    height: 31px; /* the same for folders and files: a long list is placed by it */
   }
   .frow:hover td {
     background: var(--bg-hover);
@@ -1197,6 +1256,10 @@
     padding: 0;
     max-height: 60vh;
     overflow: auto;
+  }
+  .found li {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 29px;
   }
   .foundrow {
     display: flex;
