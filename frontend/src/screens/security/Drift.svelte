@@ -13,7 +13,7 @@
   const L = createLoader(() => api.ConfigWatch(server.ID));
   let busy = $state('');
   $effect(() => {
-    if (server.state === 'online' && !L.st.data && !L.st.busy) void L.load();
+    L.auto(server.state === 'online');
   });
   const v = $derived(L.st.data);
   $effect(() => {
@@ -43,16 +43,16 @@
 </script>
 
 {#if server.state !== 'online'}
-  <Waiting {server} text="Файлы сравниваются с копией Bastion после подключения." />
+  <Waiting {server} text="Файлы сравниваются с копией Bastion Terminal после подключения." />
 {:else}
   <div class="fade-in">
-    <SecHead title="Изменения настроек не через Bastion" sub="Bastion хранит копию файлов, которые решают, кто может войти и что запускается от root: настройки SSH, ключи, sudo, расписание, список пользователей, службы. После каждого изменения через Bastion копия обновляется — всё остальное появится здесь." busy={L.st.busy} at={v?.at as any} onrefresh={L.load}>
+    <SecHead title="Изменения настроек не через Bastion Terminal" sub="Bastion Terminal хранит копию файлов, которые решают, кто может войти и что запускается от root: настройки SSH, ключи, sudo, расписание, список пользователей, службы. После каждого изменения через Bastion Terminal копия обновляется — всё остальное появится здесь." busy={L.st.busy} at={v?.at as any} onrefresh={L.load}>
       {#if v && v.changes.length > 1}<button class="btn sm" disabled={busy !== ''} onclick={() => accept([])}><Check size={13} /> Это всё я — принять</button>{/if}
     </SecHead>
     {#if L.st.error}<p class="bad">{L.st.error}</p>{/if}
     {#if v}
       {#if v.fresh}
-        <div class="card ok-card">✔ Bastion запомнил текущее состояние {v.watched} файлов. Теперь любое изменение, сделанное не через Bastion, появится здесь и в уведомлении при подключении.</div>
+        <div class="card ok-card">✔ Bastion Terminal запомнил текущее состояние {v.watched} файлов. Теперь любое изменение, сделанное не через Bastion Terminal, появится здесь и в уведомлении при подключении.</div>
       {:else if v.changes.length === 0}
         <div class="card ok-card">✔ С {when(v.baseline_at as any)} ничего не менялось ({v.watched} файлов под наблюдением).</div>
       {/if}

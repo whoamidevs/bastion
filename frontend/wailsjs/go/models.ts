@@ -12,6 +12,8 @@ export namespace config {
 	    StrictHostKeys: boolean;
 	    TorOnly: boolean;
 	    Theme: string;
+	    SetupDone: boolean;
+	    NoUpdateCheck: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -30,6 +32,8 @@ export namespace config {
 	        this.StrictHostKeys = source["StrictHostKeys"];
 	        this.TorOnly = source["TorOnly"];
 	        this.Theme = source["Theme"];
+	        this.SetupDone = source["SetupDone"];
+	        this.NoUpdateCheck = source["NoUpdateCheck"];
 	    }
 	}
 
@@ -43,6 +47,7 @@ export namespace desktop {
 	    settings: config.Settings;
 	    routes: inventory.Route[];
 	    own_tor: boolean;
+	    can_update: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppInfo(source);
@@ -55,6 +60,7 @@ export namespace desktop {
 	        this.settings = this.convertValues(source["settings"], config.Settings);
 	        this.routes = this.convertValues(source["routes"], inventory.Route);
 	        this.own_tor = source["own_tor"];
+	        this.can_update = source["can_update"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2741,6 +2747,26 @@ export namespace desktop {
 		}
 	}
 	
+	export class UpdateInfo {
+	    version: string;
+	    notes: string;
+	    page: string;
+	    size: number;
+	    ready: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.notes = source["notes"];
+	        this.page = source["page"];
+	        this.size = source["size"];
+	        this.ready = source["ready"];
+	    }
+	}
 	export class UserView {
 	    name: string;
 	    uid: number;

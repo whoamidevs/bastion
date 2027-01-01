@@ -59,7 +59,7 @@ func TestMarkdown(t *testing.T) {
 		"| Маршрут | socks5(127.0.0.1:1080) → tor |",
 		"| ОС | Ubuntu 24.04.1 LTS (ядро 6.8.0-45-generic) |",
 		"| Дата | 2026-11-17 10:30 UTC |",
-		"| Bastion | 0.1.0-test |",
+		"| Bastion Terminal | 0.1.0-test |",
 		"## Оценка",
 		"## Сделать первым",
 		"## Все проверки",

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { app, openServer, setTheme, openKeys } from '../lib/state.svelte';
   import { scoreClass } from '../lib/format';
+  import { glide } from '../lib/motion';
   import Badge from './Badge.svelte';
-  import { Plus, Settings, Search, Star, Shield, Sun, Moon, ShieldCheck, KeyRound } from 'lucide-svelte';
+  import { Plus, Settings, Search, Star, Shield, Sun, Moon, ShieldCheck, KeyRound, Download } from 'lucide-svelte';
 
   const filtered = $derived.by(() => {
     const q = app.filter.trim().toLowerCase();
@@ -24,9 +25,9 @@
 <aside>
   <div class="brand" style="--wails-draggable: drag">
     <span class="logo"><Shield size={18} strokeWidth={2.4} /></span>
-    <span class="name">Bastion</span>
+    <span class="name">Bastion Terminal</span>
     <span class="ver muted">{app.info?.version ?? ''}</span>
-    {#if app.info?.settings?.TorOnly}<span class="toronly" title="Включён режим «Только через Tor»: Bastion не выходит в сеть мимо Tor"><ShieldCheck size={11} strokeWidth={2.6} /> Tor</span>{/if}
+    {#if app.info?.settings?.TorOnly}<span class="toronly" title="Включён режим «Только через Tor»: Bastion Terminal не выходит в сеть мимо Tor"><ShieldCheck size={11} strokeWidth={2.6} /> Tor</span>{/if}
   </div>
 
   <div class="search">
@@ -34,7 +35,7 @@
     <input placeholder="Поиск серверов" bind:value={app.filter} />
   </div>
 
-  <nav class="list">
+  <nav class="list" use:glide={'row'}>
     {#if app.servers.length === 0}
       <div class="hint muted">Серверов пока нет</div>
     {/if}
@@ -63,6 +64,9 @@
     {/each}
   </nav>
 
+  {#if app.update}
+    <button class="update" onclick={() => (app.updateOpen = true)}><Download size={14} /> Вышла версия {app.update.version}</button>
+  {/if}
   <div class="foot">
     <button class="btn primary grow" onclick={() => (app.wizard = {})}><Plus size={15} /> Сервер</button>
     <button class="btn icon" title="Тема" onclick={() => setTheme(app.theme === 'dark' ? 'light' : 'dark')}>
@@ -116,6 +120,7 @@
   .name {
     font-weight: 700;
     letter-spacing: 0.02em;
+    line-height: 1.15; /* two lines next to the traffic lights and the Tor mark */
   }
   .ver {
     font-size: 11px;
@@ -171,8 +176,7 @@
     background: var(--bg-hover);
   }
   .item.active {
-    background: var(--bg-3);
-    box-shadow: inset 2px 0 0 var(--accent);
+    background: none; /* drawn by the highlight that glides here */
   }
   .status {
     width: 8px;
@@ -252,6 +256,19 @@
     padding: 20px 12px;
     text-align: center;
     font-size: 12.5px;
+  }
+  .update {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 12px 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-s);
+    background: var(--mint-bg);
+    color: var(--mint);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
   }
   .foot {
     display: flex;

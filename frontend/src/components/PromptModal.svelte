@@ -48,7 +48,7 @@
           <input type="password" bind:value={text} autofocus autocomplete="off" placeholder="••••••••" />
           {#if prompt.can_remember}
             <label class="check"><input type="checkbox" bind:checked={remember} /> <span>Запомнить на этом компьютере</span></label>
-            <p class="muted hint">Пароль будет храниться {keychainIn}, а не в файлах Bastion, и подставится при следующем подключении. Забыть его можно на обзоре сервера.</p>
+            <p class="muted hint">Пароль будет храниться {keychainIn}, а не в файлах Bastion Terminal, и подставится при следующем подключении. Забыть его можно на обзоре сервера.</p>
           {/if}
         {:else}
           {#each prompt.questions ?? [] as q, i}

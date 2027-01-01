@@ -20,7 +20,7 @@
         root: 'права администратора (root или sudo)',
         key_login: 'вход по ключу, а не по паролю',
         systemd: 'система со службами systemd (обычные Ubuntu и Debian)',
-        firewall_known: 'понятный Bastion фаервол',
+        firewall_known: 'понятный Bastion Terminal фаервол',
       } as Record<string, string>
     )[r] ?? r;
   }
@@ -407,7 +407,7 @@
               <span class="muted small">{run.watchdog}</span>
             </div>
             <div class="track"><div class="bar" style="transform:translateX({(-deadlineLeft / watchdogTotal) * 100}%)"></div></div>
-            <p>Bastion откроет <b>новую</b> SSH-сессию тем же маршрутом. Если она работает, таймер снимается и изменения закрепляются. Если нет, сервер сам откатит конфиги по таймеру.</p>
+            <p>Bastion Terminal откроет <b>новую</b> SSH-сессию тем же маршрутом. Если она работает, таймер снимается и изменения закрепляются. Если нет, сервер сам откатит конфиги по таймеру.</p>
             <div class="row">
               <button class="btn primary" onclick={doConfirm}><CheckCircle2 size={14} /> Доступ есть — закрепить изменения</button>
               <button class="btn" onclick={() => (confirmRollback = true)}><RotateCcw size={14} /> Вернуть как было</button>

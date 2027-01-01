@@ -466,7 +466,7 @@ func (a *App) Extract(id, archive string) (string, error) {
 	archive = cleanRemote(archive)
 	kind := archiveKind(path.Base(archive))
 	if kind == "" {
-		return "", errors.New("это не архив, который умеет распаковывать Bastion (tar, tar.gz, tgz, tar.bz2, tar.xz, zip)")
+		return "", errors.New("это не архив, который умеет распаковывать Bastion Terminal (tar, tar.gz, tgz, tar.bz2, tar.xz, zip)")
 	}
 	c, s, err := a.sftpFor(id)
 	if err != nil {
@@ -931,7 +931,7 @@ func (a *App) RestoreBackup(id, backup, p string) error {
 	}
 	backup, p = cleanRemote(backup), cleanRemote(p)
 	if !strings.Contains(backup, "/.bastion-backups/") {
-		return errors.New("это не резервная копия Bastion")
+		return errors.New("это не резервная копия Bastion Terminal")
 	}
 	old, err := readSmall(c, backup)
 	if err != nil {

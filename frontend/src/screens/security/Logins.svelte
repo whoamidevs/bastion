@@ -16,7 +16,7 @@
   let geoBusy = $state(false);
 
   $effect(() => {
-    if (server.state === 'online' && !L.st.data && !L.st.busy) void L.load();
+    L.auto(server.state === 'online');
   });
 
   const v = $derived(L.st.data);
@@ -51,10 +51,10 @@
     return e.method_raw;
   }
   const origin: Record<string, { cls: string; label: string; hint: string }> = {
-    bastion: { cls: 'mint', label: 'Bastion', hint: 'Это подключение открыл Bastion на этом компьютере' },
-    yours: { cls: 'sky', label: 'ваш ключ', hint: 'Вход ключом, который лежит на этом компьютере, но не через Bastion (например, из терминала)' },
-    other: { cls: 'rose', label: 'не из Bastion', hint: 'Bastion не открывал это подключение, и ключ не с этого компьютера. Если это не вы и не ваши коллеги — сервер мог быть взломан' },
-    unknown: { cls: 'dim', label: 'до учёта', hint: 'Этот вход был раньше, чем Bastion начал запоминать свои подключения' },
+    bastion: { cls: 'mint', label: 'Bastion Terminal', hint: 'Это подключение открыл Bastion Terminal на этом компьютере' },
+    yours: { cls: 'sky', label: 'ваш ключ', hint: 'Вход ключом, который лежит на этом компьютере, но не через Bastion Terminal (например, из терминала)' },
+    other: { cls: 'rose', label: 'не из Bastion Terminal', hint: 'Bastion Terminal не открывал это подключение, и ключ не с этого компьютера. Если это не вы и не ваши коллеги — сервер мог быть взломан' },
+    unknown: { cls: 'dim', label: 'до учёта', hint: 'Этот вход был раньше, чем Bastion Terminal начал запоминать свои подключения' },
   };
 </script>
 
@@ -62,7 +62,7 @@
   <Waiting {server} text="Список входов читается из журнала SSH на подключённом сервере." />
 {:else}
   <div class="fade-in">
-    <SecHead title="Кто заходил за 30 дней" sub="Успешные входы по SSH из журнала сервера. Bastion помнит свои подключения и подсвечивает остальные — так видно, если на сервер заходил кто-то ещё." busy={L.st.busy} at={v?.at as any} onrefresh={L.load}>
+    <SecHead title="Кто заходил за 30 дней" sub="Успешные входы по SSH из журнала сервера. Bastion Terminal помнит свои подключения и подсвечивает остальные — так видно, если на сервер заходил кто-то ещё." busy={L.st.busy} at={v?.at as any} onrefresh={L.load}>
       {#if v?.events?.length}
         <button class="btn sm ghost" onclick={lookup} disabled={geoBusy} title="Адреса отправятся сервису country.is — через Tor, если сервер подключён через Tor. Больше ничего не передаётся."><Globe size={13} class={geoBusy ? 'spin' : ''} /> Показать страны</button>
       {/if}
@@ -73,8 +73,8 @@
         <div class="card main">
           <div class="chips">
             <button class="chip" class:active={only === 'all'} onclick={() => (only = 'all')}>Все · {v.events.length}</button>
-            <button class="chip" class:active={only === 'other'} class:alarm={v.others > 0} onclick={() => (only = 'other')}>Не из Bastion · {v.others}</button>
-            {#if v.tracked_from}<span class="muted small" style="margin-left:auto">Bastion отмечает свои входы с {when(v.tracked_from as any)}</span>{/if}
+            <button class="chip" class:active={only === 'other'} class:alarm={v.others > 0} onclick={() => (only = 'other')}>Не из Bastion Terminal · {v.others}</button>
+            {#if v.tracked_from}<span class="muted small" style="margin-left:auto">Bastion Terminal отмечает свои входы с {when(v.tracked_from as any)}</span>{/if}
           </div>
           {#if !v.source}
             <p class="muted">Журнал входов SSH не найден (нет journald и /var/log/auth.log) или для чтения нужны права root.</p>

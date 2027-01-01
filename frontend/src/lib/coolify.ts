@@ -47,7 +47,7 @@ export async function cf<T = any>(server: string, method: string, path: string, 
     if (r.code !== 429) break;
     if (Date.now() - toldBusy > 60000) {
       toldBusy = Date.now();
-      toast('info', 'Coolify принимает не больше 200 запросов в минуту. Подождите немного: Bastion повторит сам.', 8000);
+      toast('info', 'Coolify принимает не больше 200 запросов в минуту. Подождите немного: Bastion Terminal повторит сам.', 8000);
     }
     await new Promise((ok) => setTimeout(ok, wait * 1000));
     r = await ask();

@@ -33,7 +33,7 @@
 <div class="hist">
   <h3>Как менялась оценка</h3>
   {#if points.length < 2}
-    <p class="muted small">История появится после следующей проверки: Bastion запоминает каждую оценку и показывает, что её изменило.</p>
+    <p class="muted small">История появится после следующей проверки: Bastion Terminal запоминает каждую оценку и показывает, что её изменило.</p>
   {:else}
     <svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="График оценки безопасности">
       <line x1="4" x2={W - 4} y1={H - 4 - 0.8 * (H - 8)} y2={H - 4 - 0.8 * (H - 8)} class="grid" />

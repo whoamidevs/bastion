@@ -1,0 +1,83 @@
+name: macOS
+
+# Собирает Bastion Terminal для Mac (Apple Silicon и Intel в одном файле) и проверяет на
+# настоящей macOS, что приложение открывается и обновляет само себя. Когда
+# публикуется релиз, прикладывает к нему готовый архив: пока архива нет,
+# Bastion Terminal на Mac эту версию не предлагает.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths: [main.go, wails.json, 'internal/update/**', internal/desktop/update.go, 'build/darwin/**', .github/workflows/macos.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+jobs:
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: The release carries the version of the code
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          v=$(node -p "require('./wails.json').info.productVersion")
+          [ "$TAG" = "v$v" ] || { echo "::error::Тег $TAG, а в wails.json версия $v: Bastion Terminal не найдёт своё обновление"; exit 1; }
+
+      - name: Build
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+          bash build/darwin/package.sh
+
+      - name: Go tests
+        run: go test ./internal/update ./internal/config
+
+      - name: Open and update itself
+        run: bash build/darwin/test/update.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-screenshots
+          path: build/bin/shots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bastion-Terminal-macOS
+          path: build/bin/Bastion-Terminal-*-macOS.zip
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release'
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Bastion-Terminal-macOS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" Bastion-Terminal-*-macOS.zip --repo "$GITHUB_REPOSITORY" --clobber

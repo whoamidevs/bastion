@@ -20,6 +20,10 @@ export function Bans(arg1:string):Promise<desktop.BansView>;
 
 export function CancelTransfer(arg1:string):Promise<void>;
 
+export function CancelUpdate():Promise<void>;
+
+export function CheckUpdate():Promise<desktop.UpdateInfo>;
+
 export function ChmodPaths(arg1:string,arg2:Array<string>,arg3:string,arg4:string,arg5:boolean):Promise<void>;
 
 export function ClearCache():Promise<desktop.CacheReport>;
@@ -163,6 +167,8 @@ export function ImportSSHConfig(arg1:string):Promise<number>;
 export function Info():Promise<desktop.AppInfo>;
 
 export function InstallKey(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function InstallUpdate():Promise<void>;
 
 export function IssueBundle(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 

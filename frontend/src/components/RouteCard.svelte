@@ -55,7 +55,7 @@
       <b>Ваш компьютер</b>
       {#if info?.local_hidden}
         <span class="mono addr">скрыт</span>
-        <span class="note">режим «Только через Tor»: Bastion не узнаёт ваш адрес, чтобы не выходить в сеть мимо Tor</span>
+        <span class="note">режим «Только через Tor»: Bastion Terminal не узнаёт ваш адрес, чтобы не выходить в сеть мимо Tor</span>
       {:else}
         <span class="mono addr"><Flag cc={info?.local_cc} /> {info?.local_ip ?? (info?.local_err ? '—' : '…')}</span>
         {#if info?.local_cc}<span class="note country">{countryName(info.local_cc)}</span>{/if}

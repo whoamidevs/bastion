@@ -63,7 +63,7 @@ func listening(addr string) bool {
 func TorStartHint() string {
 	switch runtime.GOOS {
 	case "windows":
-		return "Запустите Tor Browser (Bastion сам найдёт его на порту 9150) или Tor Expert Bundle, либо укажите адрес Tor SOCKS в настройках."
+		return "Запустите Tor Browser (Bastion Terminal сам найдёт его на порту 9150) или Tor Expert Bundle, либо укажите адрес Tor SOCKS в настройках."
 	case "darwin":
 		return "Запустите Tor (brew services start tor) или Tor Browser, либо укажите адрес Tor SOCKS в настройках."
 	default:

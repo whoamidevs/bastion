@@ -21,7 +21,8 @@
       stroke-linecap="round"
       stroke-dasharray="{dash} {c}"
       transform="rotate(-90 {size / 2} {size / 2})"
-      style="transition: stroke-dasharray 0.8s var(--ease), stroke 0.4s"
+      class="arc"
+      style="--empty:0 {c}"
     />
   </svg>
   <div class="center">
@@ -32,6 +33,20 @@
 </div>
 
 <style>
+  .arc {
+    transition: stroke-dasharray 0.8s var(--ease), stroke 0.4s;
+    animation: fill 0.9s var(--ease);
+  }
+  @keyframes fill {
+    from {
+      stroke-dasharray: var(--empty);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .arc {
+      animation: none;
+    }
+  }
   .ring {
     position: relative;
     display: inline-block;

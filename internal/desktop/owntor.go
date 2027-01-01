@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"bastion/internal/config"
 	"bastion/internal/inventory"
 	"bastion/internal/sshx"
 	"bastion/internal/transport"
@@ -20,7 +21,7 @@ import (
 func torDataDir(configDir string) string {
 	if goruntime.GOOS == "windows" && os.Getenv("BASTION_HOME") == "" {
 		if d := os.Getenv("LOCALAPPDATA"); d != "" {
-			return filepath.Join(d, "Bastion", "Tor")
+			return filepath.Join(d, config.AppName, "Tor")
 		}
 	}
 	return filepath.Join(configDir, "tor")

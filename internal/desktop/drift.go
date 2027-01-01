@@ -282,7 +282,7 @@ func (a *App) setDrift(id string, paths []string) {
 	s.drift = paths
 	a.mu.Unlock()
 	if len(fresh) > 0 {
-		a.journalFor(id, "drift", "изменено не через Bastion: "+strings.Join(fresh, ", "))
+		a.journalFor(id, "drift", "изменено не через Bastion Terminal: "+strings.Join(fresh, ", "))
 	}
 	if paths == nil {
 		paths = []string{}

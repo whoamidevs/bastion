@@ -30,7 +30,7 @@
   const gid = `g${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
-<svg viewBox="0 0 {w} {h}" preserveAspectRatio="none" style="width:100%;height:{h}px;display:block">
+<svg class="reveal" viewBox="0 0 {w} {h}" preserveAspectRatio="none" style="width:100%;height:{h}px;display:block">
   <defs>
     <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color={color} stop-opacity="0.35" />

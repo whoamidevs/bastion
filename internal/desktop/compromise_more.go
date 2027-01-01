@@ -51,7 +51,7 @@ func (c *compCheck) hit(s *CompSection, level string, f CompFinding) {
 func (c *compCheck) novel(s *CompSection, f CompFinding) {
 	if c.fresh {
 		f.Level, f.Advice = "info", ""
-		f.Detail += " Bastion запомнил это как есть."
+		f.Detail += " Bastion Terminal запомнил это как есть."
 		c.add(s, f)
 		return
 	}
@@ -770,7 +770,7 @@ func (c *compCheck) access() CompSection {
 func (c *compCheck) rootkit() CompSection {
 	s := CompSection{ID: "rootkit", Title: "Руткиты и ядро",
 		What: "Ищет программы, которые прячут взлом: подмену системных библиотек (ld.so.preload), чужие и скрытые модули ядра, а также файлы известных вирусов (perfctl, Kinsing, PUMAKIT, BPFDoor, XorDDoS, gsocket и других).",
-		Why:  "Руткит встраивается в саму систему, и обычные команды начинают врать: не показывают его файлы, процессы и соединения. Поэтому Bastion сверяет разные источники между собой.",
+		Why:  "Руткит встраивается в саму систему, и обычные команды начинают врать: не показывают его файлы, процессы и соединения. Поэтому Bastion Terminal сверяет разные источники между собой.",
 		Do:   "Если нашёлся руткит, сервер уже не вылечить надёжно. Сохраните данные, поставьте систему заново и смените все пароли и ключи.",
 	}
 	if pre := nonEmptyLines(c.secs["preload"]); len(pre) > 0 {

@@ -1,12 +1,13 @@
 <script lang="ts">
   import { app, toast, errText } from '../lib/state.svelte';
-  import { api, refreshInfo, refreshServers } from '../lib/events';
+  import { api, refreshInfo, refreshServers, checkUpdate } from '../lib/events';
   import { config } from '../../wailsjs/go/models';
   import { onMount } from 'svelte';
   import { EventsOn } from '../../wailsjs/runtime/runtime';
   import { errLines } from '../lib/format';
-  import { ArrowLeft, Trash2, Eraser, ShieldCheck, ShieldOff } from 'lucide-svelte';
+  import { ArrowLeft, Trash2, Eraser, ShieldCheck, ShieldOff, RefreshCw } from 'lucide-svelte';
   import { torFirst } from '../lib/format';
+  import LookPicker from '../components/LookPicker.svelte';
 
   let poll = $state(5);
   let watchdog = $state(5);
@@ -20,7 +21,7 @@
   let torStep = $state<{ percent: number; way: string } | null>(null);
   let torResult = $state<{ ok: boolean; text: string; raw?: string } | null>(null);
   const bridgeHint: Record<string, string> = {
-    auto: 'Сначала обычное подключение. Если Tor заблокирован, Bastion сам перейдёт на мосты и запомнит, что сработало.',
+    auto: 'Сначала обычное подключение. Если Tor заблокирован, Bastion Terminal сам перейдёт на мосты и запомнит, что сработало.',
     snowflake: 'Соединение идёт через компьютеры добровольцев. Его трудно заблокировать, но оно медленное.',
     obfs4: 'Общеизвестные мосты Tor Browser. Быстрые, но их адреса часто уже заблокированы.',
     meek: 'Соединение выглядит как обычный сайт. Самый медленный способ, на случай если остальные не работают.',
@@ -137,6 +138,31 @@
       clearing = false;
     }
   }
+  let checking = $state(false);
+  let checked = $state<{ ok: boolean; text: string; raw?: string } | null>(null);
+  async function lookForUpdate() {
+    checking = true;
+    checked = null;
+    try {
+      const u = await checkUpdate();
+      if (!u) checked = { ok: true, text: 'У вас последняя версия.' };
+      else if (!u.ready) checked = { ok: true, text: `Версия ${u.version} вышла, но файл для вашей системы ещё готовится. Загляните чуть позже.` };
+    } catch (e) {
+      const l = errLines(errText(e));
+      checked = { ok: false, text: l?.msg ?? errText(e), raw: l?.raw };
+    } finally {
+      checking = false;
+    }
+  }
+  async function setAutoCheck(on: boolean) {
+    if (!app.info) return;
+    try {
+      await api.SaveSettings(config.Settings.createFrom({ ...app.info.settings, NoUpdateCheck: !on }));
+      await refreshInfo();
+    } catch (e) {
+      toast('error', errText(e));
+    }
+  }
   function back() {
     app.view = app.servers.length ? 'server' : 'welcome';
     if (!app.selected && app.servers.length) app.selected = app.servers[0].ID;
@@ -167,22 +193,22 @@
       </div>
     </div>
     <ul class="anon-list">
-      <li>Bastion не подключается никуда, кроме как через Tor: сервер, у которого маршрут идёт напрямую или через прокси мимо Tor, просто не подключится.</li>
+      <li>Bastion Terminal не подключается никуда, кроме как через Tor: сервер, у которого маршрут идёт напрямую или через прокси мимо Tor, просто не подключится.</li>
       <li>Приложение не узнаёт ваш адрес и ни о чём не спрашивает интернет напрямую: страны, проверки и ожидание после перезагрузки тоже идут через Tor.</li>
       <li>Если сервер всё-таки увидит адрес не из сети Tor, соединение будет сразу разорвано, а в журнале появится запись.</li>
-      <li>Если маршрут сервера удалён, Bastion не подключится вовсе (это работает всегда, не только в этом режиме).</li>
+      <li>Если маршрут сервера удалён, Bastion Terminal не подключится вовсе (это работает всегда, не только в этом режиме).</li>
     </ul>
     {#if confirmOff}<p class="warn small">После выключения серверы с прямым маршрутом будут подключаться с вашего настоящего адреса, а приложение будет узнавать ваш адрес у api.ipify.org.</p>{/if}
     {#if torOnly && aroundTor.length}
       <p class="warn small">Не подключатся, пока не смените маршрут на Tor: {aroundTor.map((s) => s.Name).join(', ')}.</p>
     {/if}
-    <p class="muted small">Защищает соединения Bastion, но не весь компьютер: сайт сервера, открытый в обычном браузере, увидит ваш адрес. И помните, что сервер, оформленный на вас, связан с вами и без IP.</p>
+    <p class="muted small">Защищает соединения Bastion Terminal, но не весь компьютер: сайт сервера, открытый в обычном браузере, увидит ваш адрес. И помните, что сервер, оформленный на вас, связан с вами и без IP.</p>
   </div>
 
   {#if app.info?.own_tor}
     <div class="card tor">
       <h3>Сеть Tor</h3>
-      <p class="muted">Tor встроен в Bastion и включается сам, когда сервер подключается через Tor. Если у вас уже открыт Tor Browser, в режиме «подобрать самому» Bastion возьмёт его.</p>
+      <p class="muted">Tor встроен в Bastion Terminal и включается сам, когда сервер подключается через Tor. Если у вас уже открыт Tor Browser, в режиме «подобрать самому» Bastion Terminal возьмёт его.</p>
       <div class="form" style="margin-top:12px">
         <label><span>Как подключаться к Tor</span>
           <select bind:value={bridges} disabled={torBusy}>
@@ -205,6 +231,12 @@
       </div>
     </div>
   {/if}
+
+  <div class="card look">
+    <h3>Внешний вид</h3>
+    <div class="look-in"><LookPicker /></div>
+    <div class="row" style="margin-top:16px"><button class="btn" onclick={() => (app.setup = true)}>Пройти первую настройку заново</button></div>
+  </div>
 
   <div class="grid-2">
     <div class="card">
@@ -247,9 +279,21 @@
       <p class="muted small">Звенья по порядку от вас к серверу: <span class="mono">direct · tor · tor://host:port · socks5://[user@]host:port · http://[user@]host:port · jump://user@host[:port]</span>. Имена хостов резолвит прокси, локальных DNS-запросов нет.</p>
     </div>
 
+    {#if app.info?.can_update}
+      <div class="card">
+        <h3>Обновления</h3>
+        <p class="muted">Сейчас установлена версия {app.info.version}. Новые версии Bastion Terminal берёт со своей страницы на GitHub{torOnly ? ' через Tor' : ''}. О серверах он ничего не сообщает, {torOnly ? 'а вместо вашего адреса GitHub видит адрес из сети Tor' : 'но GitHub, как любой сайт, видит ваш адрес'}.</p>
+        <label class="auto"><input type="checkbox" checked={!app.info.settings.NoUpdateCheck} onchange={(e) => setAutoCheck(e.currentTarget.checked)} /> Проверять при каждом запуске</label>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" onclick={lookForUpdate} disabled={checking}><RefreshCw size={14} /> {checking ? 'Проверяю…' : 'Проверить сейчас'}</button>
+          {#if checked}<span class:ok={checked.ok} class:bad={!checked.ok} title={checked.raw ?? ''}>{checked.text}</span>{/if}
+        </div>
+      </div>
+    {/if}
+
     <div class="card">
       <h3>Кеш</h3>
-      <p class="muted">Bastion запоминает о каждом сервере профиль окружения (дистрибутив, файрвол, что установлено), последнюю оценку безопасности и адреса подключения, чтобы не проверять это при каждом входе. Если сервер изменился и данные устарели — очистите кеш: подключённые серверы будут проверены заново сразу. Профили серверов, маршруты, ключи и журнал не затрагиваются.</p>
+      <p class="muted">Bastion Terminal запоминает о каждом сервере профиль окружения (дистрибутив, файрвол, что установлено), последнюю оценку безопасности и адреса подключения, чтобы не проверять это при каждом входе. Если сервер изменился и данные устарели — очистите кеш: подключённые серверы будут проверены заново сразу. Профили серверов, маршруты, ключи и журнал не затрагиваются.</p>
       <div class="row" style="margin-top:12px"><button class="btn" onclick={clearCache} disabled={clearing}><Eraser size={14} /> {clearing ? 'Очищаю…' : 'Очистить кеш'}</button></div>
     </div>
 
@@ -289,6 +333,11 @@
     color: var(--text-2);
     font-size: 12.5px;
   }
+  label.auto {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
   .small {
     font-size: 12px;
     margin-top: 12px;
@@ -302,6 +351,12 @@
   .tor textarea {
     width: 100%;
     resize: vertical;
+  }
+  .look {
+    margin: 0 0 16px;
+  }
+  .look-in {
+    max-width: 620px;
   }
   .anon {
     margin-bottom: 16px;

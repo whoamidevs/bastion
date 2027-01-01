@@ -128,7 +128,7 @@ func (a *App) CoolifyNewKey(id, name string) (CoolifyKey, error) {
 	if err != nil {
 		return CoolifyKey{}, err
 	}
-	body, _ := json.Marshal(map[string]string{"name": name, "description": "Создан в Bastion", "private_key": private})
+	body, _ := json.Marshal(map[string]string{"name": name, "description": "Создан в Bastion Terminal", "private_key": private})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	res, flag, err := a.coolifyAsk(ctx, id, []coolifyCall{{name: "key", method: "POST", path: "/security/keys", body: string(body)}})

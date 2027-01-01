@@ -72,7 +72,7 @@
   <Waiting {server} text="Проверка идёт на подключённом сервере." />
 {:else}
   <div class="fade-in">
-    <SecHead title="Признаки взлома" sub="Быстрый поиск следов, которые обычно оставляет взлом. Ничего на сервере не меняется: Bastion только читает." busy={L.st.busy} at={v?.at as any} onrefresh={v ? L.load : undefined} />
+    <SecHead title="Признаки взлома" sub="Быстрый поиск следов, которые обычно оставляет взлом. Ничего на сервере не меняется: Bastion Terminal только читает." busy={L.st.busy} at={v?.at as any} onrefresh={v ? L.load : undefined} />
     {#if L.st.error}<p class="bad">{L.st.error}</p>{/if}
 
     {#if !v && !L.st.busy}
@@ -81,8 +81,8 @@
           items={[
             { tone: 'what', label: 'Что это', text: 'Проверка ищет самые частые следы взлома: руткиты и файлы известных вирусов, майнеры и спрятанные процессы, подозрительные соединения, незнакомые задачи и службы, лишние ключи и подмену входа, подменённые системные программы, веб-шеллы, опасные контейнеры и стёртые журналы.' },
             { tone: 'why', label: 'Зачем', text: 'Взломанный сервер редко выглядит взломанным: сайт работает, а на нём тихо майнят криптовалюту, рассылают спам или держат запасной вход. Эти следы видно, только если знать, куда смотреть.' },
-            { tone: 'changes', label: 'Как это работает', text: 'Первая проверка запоминает, как сервер выглядит сейчас. Следующие показывают, что появилось нового. То, что вы знаете, отметьте кнопкой «Это моё», и Bastion перестанет об этом напоминать.' },
-            { tone: 'risk', label: 'Важно', text: 'Это не антивирус. Чистый результат — хороший знак, но не гарантия. Проверка занимает несколько минут: Bastion просматривает весь диск.' },
+            { tone: 'changes', label: 'Как это работает', text: 'Первая проверка запоминает, как сервер выглядит сейчас. Следующие показывают, что появилось нового. То, что вы знаете, отметьте кнопкой «Это моё», и Bastion Terminal перестанет об этом напоминать.' },
+            { tone: 'risk', label: 'Важно', text: 'Это не антивирус. Чистый результат — хороший знак, но не гарантия. Проверка занимает несколько минут: Bastion Terminal просматривает весь диск.' },
           ]}
         />
         <div class="row" style="margin-top:14px">
@@ -101,9 +101,9 @@
         <div class="grow">
           <b>{v.verdict}</b>
           <div class="muted small">{countLine}</div>
-          {#if v.first}<div class="note small"><Info size={12} /> Это первая проверка: Bastion запомнил, как сервер выглядит сейчас. В следующий раз он покажет только то, что появилось нового.</div>{/if}
-          {#if v.extended}<div class="note small"><Info size={12} /> Bastion научился искать больше следов. То, что новые проверки нашли сейчас, он запомнил; дальше покажет только новое.</div>{/if}
-          {#if !v.root}<div class="note small warn"><AlertTriangle size={12} /> Bastion вошёл без прав администратора: часть файлов не видна, проверка неполная.</div>{/if}
+          {#if v.first}<div class="note small"><Info size={12} /> Это первая проверка: Bastion Terminal запомнил, как сервер выглядит сейчас. В следующий раз он покажет только то, что появилось нового.</div>{/if}
+          {#if v.extended}<div class="note small"><Info size={12} /> Bastion Terminal научился искать больше следов. То, что новые проверки нашли сейчас, он запомнил; дальше покажет только новое.</div>{/if}
+          {#if !v.root}<div class="note small warn"><AlertTriangle size={12} /> Bastion Terminal вошёл без прав администратора: часть файлов не видна, проверка неполная.</div>{/if}
         </div>
       </div>
 
@@ -144,7 +144,7 @@
                         {#if s.id === 'network'}<button class="btn sm ghost" onclick={() => openSecurity('ports')}>Порты наружу</button>{/if}
                         {#if s.id === 'logs'}<button class="btn sm ghost" onclick={() => openSecurity('logins')}>Кто заходил</button>{/if}
                         {#if f.level !== 'info'}
-                          <button class="btn sm" disabled={accepting === f.key} onclick={() => accept([f.key], 'Запомнил как нормальное — больше не покажу')} title="Вы знаете, что это: Bastion перестанет об этом напоминать"><Check size={13} /> Это моё</button>
+                          <button class="btn sm" disabled={accepting === f.key} onclick={() => accept([f.key], 'Запомнил как нормальное — больше не покажу')} title="Вы знаете, что это: Bastion Terminal перестанет об этом напоминать"><Check size={13} /> Это моё</button>
                         {/if}
                       </div>
                     </div>

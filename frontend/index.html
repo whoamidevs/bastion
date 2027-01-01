@@ -3,7 +3,17 @@
 <head>
   <meta charset="UTF-8"/>
   <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-  <title>Bastion</title>
+  <title>Bastion Terminal</title>
+  <script>
+    // The remembered look from the very first frame: no dark flash in a light one.
+    try {
+      const look = JSON.parse(localStorage.getItem('bastion.look')) ?? { mode: localStorage.getItem('bastion.theme') };
+      const light = look.mode === 'light' || (look.mode === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches);
+      const page = document.documentElement.dataset;
+      page.theme = light ? 'light' : 'dark';
+      if (look[page.theme]) page.skin = look[page.theme];
+    } catch {}
+  </script>
 </head>
 <body>
 <div id="app"></div>

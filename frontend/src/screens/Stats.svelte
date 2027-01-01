@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { desktop } from '../../wailsjs/go/models';
-  import { app } from '../lib/state.svelte';
+  import { app, live } from '../lib/state.svelte';
   import { bytes, rate, pct } from '../lib/format';
   import { noteLabel } from '../lib/format';
   import Waiting from '../components/Waiting.svelte';
@@ -9,8 +9,8 @@
   import ServerCleanup from '../components/ServerCleanup.svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
-  const snap = $derived(app.snapshots[server.ID]);
-  const hist = $derived(app.history[server.ID]);
+  const snap = $derived(live.snapshots[server.ID]);
+  const hist = $derived(live.history[server.ID]);
 </script>
 
 {#if !snap}
@@ -18,7 +18,7 @@
 {:else}
   <div class="fade-in disks"><DiskSpace serverID={server.ID} disks={(snap.Disks ?? []) as any} /></div>
   <div class="fade-in disks">{#key server.ID}<ServerCleanup serverID={server.ID} online={server.state === 'online'} docker={!!server.Env?.Docker} />{/key}</div>
-  <div class="grid-2 fade-in">
+  <div class="grid-2 stagger">
     <div class="col">
       <div class="card">
         <h3>CPU · {pct(snap.CPU?.Pct)}</h3>
@@ -27,7 +27,7 @@
           {#each snap.CPU?.PerCore ?? [] as c, i}
             <div class="core">
               <span class="muted mono">{i}</span>
-              <div class="track"><div class="bar" style="transform:translateX({Math.min(100, c) - 100}%)"></div></div>
+              <div class="track"><div class="bar grow-in" style="transform:translateX({Math.min(100, c) - 100}%)"></div></div>
               <span class="mono">{c.toFixed(0)}%</span>
             </div>
           {/each}

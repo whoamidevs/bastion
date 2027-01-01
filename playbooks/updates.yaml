@@ -88,4 +88,4 @@ steps:
     name: Перезагрузить сервер через минуту (нужно после обновления ядра)
     when: '{{if eq .vars.reboot "yes"}}true{{end}}'
     check: test ! -e /var/run/reboot-required
-    apply: shutdown -r +1 'Bastion - перезагрузка после установки обновлений'
+    apply: shutdown -r +1 'Bastion Terminal - перезагрузка после установки обновлений'
