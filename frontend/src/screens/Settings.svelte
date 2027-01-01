@@ -1,11 +1,11 @@
 <script lang="ts">
   import { app, toast, errText } from '../lib/state.svelte';
-  import { api, refreshInfo, refreshServers } from '../lib/events';
+  import { api, refreshInfo, refreshServers, checkUpdate } from '../lib/events';
   import { config } from '../../wailsjs/go/models';
   import { onMount } from 'svelte';
   import { EventsOn } from '../../wailsjs/runtime/runtime';
   import { errLines } from '../lib/format';
-  import { ArrowLeft, Trash2, Eraser, ShieldCheck, ShieldOff } from 'lucide-svelte';
+  import { ArrowLeft, Trash2, Eraser, ShieldCheck, ShieldOff, RefreshCw } from 'lucide-svelte';
   import { torFirst } from '../lib/format';
   import LookPicker from '../components/LookPicker.svelte';
 
@@ -138,6 +138,31 @@
       clearing = false;
     }
   }
+  let checking = $state(false);
+  let checked = $state<{ ok: boolean; text: string; raw?: string } | null>(null);
+  async function lookForUpdate() {
+    checking = true;
+    checked = null;
+    try {
+      const u = await checkUpdate();
+      if (!u) checked = { ok: true, text: 'У вас последняя версия.' };
+      else if (!u.ready) checked = { ok: true, text: `Версия ${u.version} вышла, но файл для вашей системы ещё готовится. Загляните чуть позже.` };
+    } catch (e) {
+      const l = errLines(errText(e));
+      checked = { ok: false, text: l?.msg ?? errText(e), raw: l?.raw };
+    } finally {
+      checking = false;
+    }
+  }
+  async function setAutoCheck(on: boolean) {
+    if (!app.info) return;
+    try {
+      await api.SaveSettings(config.Settings.createFrom({ ...app.info.settings, NoUpdateCheck: !on }));
+      await refreshInfo();
+    } catch (e) {
+      toast('error', errText(e));
+    }
+  }
   function back() {
     app.view = app.servers.length ? 'server' : 'welcome';
     if (!app.selected && app.servers.length) app.selected = app.servers[0].ID;
@@ -254,6 +279,18 @@
       <p class="muted small">Звенья по порядку от вас к серверу: <span class="mono">direct · tor · tor://host:port · socks5://[user@]host:port · http://[user@]host:port · jump://user@host[:port]</span>. Имена хостов резолвит прокси, локальных DNS-запросов нет.</p>
     </div>
 
+    {#if app.info?.can_update}
+      <div class="card">
+        <h3>Обновления</h3>
+        <p class="muted">Сейчас установлена версия {app.info.version}. Новые версии Bastion берёт со своей страницы на GitHub{torOnly ? ' через Tor' : ''}. О серверах он ничего не сообщает, {torOnly ? 'а вместо вашего адреса GitHub видит адрес из сети Tor' : 'но GitHub, как любой сайт, видит ваш адрес'}.</p>
+        <label class="auto"><input type="checkbox" checked={!app.info.settings.NoUpdateCheck} onchange={(e) => setAutoCheck(e.currentTarget.checked)} /> Проверять при каждом запуске</label>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" onclick={lookForUpdate} disabled={checking}><RefreshCw size={14} /> {checking ? 'Проверяю…' : 'Проверить сейчас'}</button>
+          {#if checked}<span class:ok={checked.ok} class:bad={!checked.ok} title={checked.raw ?? ''}>{checked.text}</span>{/if}
+        </div>
+      </div>
+    {/if}
+
     <div class="card">
       <h3>Кеш</h3>
       <p class="muted">Bastion запоминает о каждом сервере профиль окружения (дистрибутив, файрвол, что установлено), последнюю оценку безопасности и адреса подключения, чтобы не проверять это при каждом входе. Если сервер изменился и данные устарели — очистите кеш: подключённые серверы будут проверены заново сразу. Профили серверов, маршруты, ключи и журнал не затрагиваются.</p>
@@ -295,6 +332,11 @@
     gap: 12px;
     color: var(--text-2);
     font-size: 12.5px;
+  }
+  label.auto {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
   }
   .small {
     font-size: 12px;

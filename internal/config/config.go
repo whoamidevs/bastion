@@ -30,6 +30,8 @@ type Settings struct {
 	Theme   string `yaml:"theme"`
 	// SetupDone: the first setup was finished or skipped.
 	SetupDone bool `yaml:"setup_done,omitempty"`
+	// NoUpdateCheck: do not ask GitHub for a newer Bastion at every start.
+	NoUpdateCheck bool `yaml:"no_update_check,omitempty"`
 }
 
 // Default returns settings used when no settings.yaml exists.

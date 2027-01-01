@@ -3,7 +3,7 @@
 // server is given, logs in to it, uses the terminal and the files, reconnects,
 // and logs in once more through the built-in Tor. Fails on script errors.
 //
-//   node drive.mjs <screenshot dir> [first|again] [server.json] [start, Unix ms]
+//   node drive.mjs <screenshot dir> [first|again|update|updated] [server.json] [start, Unix ms]
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -334,6 +334,22 @@ async function throughTor() {
   await until('disconnecting', async () => (await state('onion')).state !== 'online');
 }
 
+// A newer version is out (feed.mjs): the person puts it off, then takes it.
+const offer = () => until('the offer to update', async () => ((await modal())?.text.includes('Вышла новая версия') ? modal() : null), 60000);
+async function update() {
+  const m = await offer();
+  check(m.text.includes('99.0.0') && m.text.includes('Первое изменение'), 'a newer version is offered at the start, with what is new in it');
+  check(!m.text.includes('**') && !m.text.includes('быть не должно'), 'the release text is shown clean');
+  await shot('update-offer');
+  await click(button('.modal', 'Позже'));
+  await until('the dialog to close', async () => !(await modal()));
+  check(await js(`!!document.querySelector('aside .update')`), '«Позже» closes it and leaves a reminder in the sidebar');
+  await shot('update-later');
+  await click(`document.querySelector('aside .update')`);
+  await offer();
+  check(await click(button('.modal', 'Обновить')), 'the update is started');
+}
+
 try {
   await call('Runtime.enable');
   await call('Page.enable');
@@ -355,6 +371,11 @@ try {
       await reconnect('the password was remembered');
       await throughTor();
     }
+  } else if (phase === 'update') {
+    await update();
+  } else if (phase === 'updated') {
+    await offer(); // the stand-in release is always newer
+    check(true, 'the updated app works');
   } else {
     await reconnect('after an update and a restart');
   }

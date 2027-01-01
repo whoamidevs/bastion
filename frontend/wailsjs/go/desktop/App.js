@@ -26,6 +26,14 @@ export function CancelTransfer(arg1) {
   return window['go']['desktop']['App']['CancelTransfer'](arg1);
 }
 
+export function CancelUpdate() {
+  return window['go']['desktop']['App']['CancelUpdate']();
+}
+
+export function CheckUpdate() {
+  return window['go']['desktop']['App']['CheckUpdate']();
+}
+
 export function ChmodPaths(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['desktop']['App']['ChmodPaths'](arg1, arg2, arg3, arg4, arg5);
 }
@@ -312,6 +320,10 @@ export function Info() {
 
 export function InstallKey(arg1, arg2, arg3) {
   return window['go']['desktop']['App']['InstallKey'](arg1, arg2, arg3);
+}
+
+export function InstallUpdate() {
+  return window['go']['desktop']['App']['InstallUpdate']();
 }
 
 export function IssueBundle(arg1, arg2, arg3) {

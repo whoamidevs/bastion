@@ -135,6 +135,35 @@ Check ($app.WaitForExit(5000)) 'the open app was closed'
 Check (Test-Path $exe) 'program file after the update'
 Check (-not (Get-Process tor, lyrebird -ErrorAction Ignore)) 'Tor ended with the app'
 
+# Bastion updates itself: a stand-in for GitHub offers this installer as 99.0.0.
+$feedDir = "$tmp\bastion-feed"
+New-Item -ItemType Directory -Force $feedDir | Out-Null
+Copy-Item $setup "$feedDir\Bastion-Setup-99.0.0.exe"
+$feed = Start-Process node -ArgumentList "`"$root/build/test/feed.mjs`" `"$feedDir`" 99.0.0 8123" -PassThru -NoNewWindow
+$env:BASTION_UPDATE_URL = 'http://127.0.0.1:8123/latest'
+Remove-Item $desk
+$app = Start-Process $exe -PassThru
+node "$root/build/windows/test/drive.mjs" $shots update
+if ($LASTEXITCODE) { throw 'FAIL the update is not offered' }
+# The installer shows its progress by itself: a picture of it.
+for ($i = 0; $i -lt 40 -and -not (Get-Process 'Bastion-Setup-99.0.0' -ErrorAction Ignore | Where-Object MainWindowHandle); $i++) { Start-Sleep -Milliseconds 250 }
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+[Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+$bmp.Save("$shots/update-installing.png")
+Check ($app.WaitForExit(60000)) 'the old version closed for the update'
+$app = $null
+for ($i = 0; $i -lt 240 -and -not $app; $i++) { Start-Sleep -Milliseconds 500; $app = Get-Process Bastion -ErrorAction Ignore | Select-Object -First 1 }
+Check ([bool]$app) 'the new version opened by itself, without questions'
+node "$root/build/windows/test/drive.mjs" $shots updated
+if ($LASTEXITCODE) { throw 'FAIL the updated app does not work' }
+Check (-not (Get-Process 'Bastion-Setup-99.0.0' -ErrorAction Ignore)) 'the installer ended'
+Check (-not (Test-Path $desk)) 'a desktop shortcut that was deleted stays deleted'
+[void]$app.CloseMainWindow()
+Check ($app.WaitForExit(15000)) 'the updated app closes'
+Stop-Process $feed
+Remove-Item Env:BASTION_UPDATE_URL
+
 if ($server) {
   # The updated app, started again: the server's key and the password are still known.
   $t0 = Now

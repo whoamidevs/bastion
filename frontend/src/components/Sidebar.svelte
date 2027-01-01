@@ -2,7 +2,7 @@
   import { app, openServer, setTheme, openKeys } from '../lib/state.svelte';
   import { scoreClass } from '../lib/format';
   import Badge from './Badge.svelte';
-  import { Plus, Settings, Search, Star, Shield, Sun, Moon, ShieldCheck, KeyRound } from 'lucide-svelte';
+  import { Plus, Settings, Search, Star, Shield, Sun, Moon, ShieldCheck, KeyRound, Download } from 'lucide-svelte';
 
   const filtered = $derived.by(() => {
     const q = app.filter.trim().toLowerCase();
@@ -63,6 +63,9 @@
     {/each}
   </nav>
 
+  {#if app.update}
+    <button class="update" onclick={() => (app.updateOpen = true)}><Download size={14} /> Вышла версия {app.update.version}</button>
+  {/if}
   <div class="foot">
     <button class="btn primary grow" onclick={() => (app.wizard = {})}><Plus size={15} /> Сервер</button>
     <button class="btn icon" title="Тема" onclick={() => setTheme(app.theme === 'dark' ? 'light' : 'dark')}>
@@ -252,6 +255,19 @@
     padding: 20px 12px;
     text-align: center;
     font-size: 12.5px;
+  }
+  .update {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 12px 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-s);
+    background: var(--mint-bg);
+    color: var(--mint);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
   }
   .foot {
     display: flex;
