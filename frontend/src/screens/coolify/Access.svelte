@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../../lib/motion';
   // SSH keys Coolify uses for servers and repositories, and its GitHub and
   // GitLab connections.
   import { api } from '../../lib/events';
@@ -37,7 +38,7 @@
   const pem = (b: Record<string, any>) => (typeof b.private_key === 'string' ? { ...b, private_key: b.private_key.replace(/\r\n/g, '\n').trim() + '\n' } : b);
 </script>
 
-<nav class="cf-subnav">
+<nav class="cf-subnav" use:glide>
   <button class="cf-sub" class:active={tab === 'keys'} onclick={() => (tab = 'keys')}><KeyRound size={14} /> SSH-ключи</button>
   <button class="cf-sub" class:active={tab === 'github'} onclick={() => (tab = 'github')}><GitBranch size={14} /> GitHub</button>
   <button class="cf-sub" class:active={tab === 'gitlab'} onclick={() => (tab = 'gitlab')}><GitBranch size={14} /> GitLab</button>

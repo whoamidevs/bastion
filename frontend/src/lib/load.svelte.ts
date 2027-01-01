@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { errText } from './state.svelte';
 
 /** Reactive loader for a one-shot backend call: data, busy flag and error text. */
@@ -14,5 +15,16 @@ export function createLoader<T>(fn: () => Promise<T>) {
       st.busy = false;
     }
   }
-  return { st, load };
+  // One request per opening or reconnection. Without this an error or an empty
+  // answer would be asked for again at once, and again, without end.
+  let asked = false;
+  /** Call in an $effect: loads the data when the server is online and it is not here yet. */
+  function auto(online: boolean) {
+    if (!online) asked = false;
+    else if (!asked) {
+      asked = true;
+      if (!untrack(() => st.data)) void untrack(load);
+    }
+  }
+  return { st, load, auto };
 }

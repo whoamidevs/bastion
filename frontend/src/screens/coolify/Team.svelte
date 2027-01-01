@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../../lib/motion';
   import { cf, listOf, query, when } from '../../lib/coolify';
   import { errText } from '../../lib/state.svelte';
   import Entities from './Entities.svelte';
@@ -32,7 +33,7 @@
   });
 </script>
 
-<nav class="cf-subnav">
+<nav class="cf-subnav" use:glide>
   <button class="cf-sub" class:active={tab === 'audit'} onclick={() => (tab = 'audit')}><History size={14} /> Журнал Coolify</button>
   <button class="cf-sub" class:active={tab === 'tags'} onclick={() => (tab = 'tags')}><Tags size={14} /> Метки</button>
   <button class="cf-sub" class:active={tab === 'members'} onclick={() => (tab = 'members')}><Users size={14} /> Участники</button>

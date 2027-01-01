@@ -52,13 +52,17 @@ export function ago(iso: string | undefined | null): string {
   return `${durSec(s)} назад`;
 }
 
+// Building a formatter takes far longer than using one: keep them.
+const clockFmt = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const dayFmt = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit' });
+
 export function time(iso: string | undefined | null, withDate = false): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime()) || d.getFullYear() < 1971) return '—';
-  const t = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const t = clockFmt.format(d);
   if (!withDate) return t;
-  return `${d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })} ${t}`;
+  return `${dayFmt.format(d)} ${t}`;
 }
 
 export function minutes(ns: number): number {

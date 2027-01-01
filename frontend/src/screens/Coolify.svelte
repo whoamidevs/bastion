@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../lib/motion';
   import type { desktop } from '../../wailsjs/go/models';
   import { api } from '../lib/events';
   import { toast, errText } from '../lib/state.svelte';
@@ -188,7 +189,7 @@
   $effect(() => {
     if (server.state !== 'online') return;
     const t = setInterval(() => {
-      if (view?.ok && !busy && !acting && !confirm && !opened && !creating && section === 'resources') void load(true);
+      if (!document.hidden && view?.ok && !busy && !acting && !confirm && !opened && !creating && section === 'resources') void load(true);
     }, 20000);
     const d = setInterval(() => {
       if (panel?.kind === 'deploy' && !depEnded(panel.status)) void pollDeploy();
@@ -293,7 +294,7 @@
       <button class="btn sm primary" onclick={createToken} disabled={minting}>{minting ? 'Создаю…' : 'Выдать полный доступ'}</button>
     </div>
   {/if}
-  <nav class="cf-subnav fade-in">
+  <nav class="cf-subnav fade-in" use:glide>
     {#each sections as [id, label, Icon]}<button class="cf-sub" class:active={section === id} onclick={() => (section = id)}><Icon size={14} /> {label}</button>{/each}
   </nav>
 

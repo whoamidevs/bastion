@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app, openServer, setTheme, openKeys } from '../lib/state.svelte';
   import { scoreClass } from '../lib/format';
+  import { glide } from '../lib/motion';
   import Badge from './Badge.svelte';
   import { Plus, Settings, Search, Star, Shield, Sun, Moon, ShieldCheck, KeyRound, Download } from 'lucide-svelte';
 
@@ -34,7 +35,7 @@
     <input placeholder="Поиск серверов" bind:value={app.filter} />
   </div>
 
-  <nav class="list">
+  <nav class="list" use:glide={'row'}>
     {#if app.servers.length === 0}
       <div class="hint muted">Серверов пока нет</div>
     {/if}
@@ -174,8 +175,7 @@
     background: var(--bg-hover);
   }
   .item.active {
-    background: var(--bg-3);
-    box-shadow: inset 2px 0 0 var(--accent);
+    background: none; /* drawn by the highlight that glides here */
   }
   .status {
     width: 8px;

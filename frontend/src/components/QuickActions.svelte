@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { desktop } from '../../wailsjs/go/models';
-  import { app, toast, errText, openPlaybook, openSecurity } from '../lib/state.svelte';
+  import { app, live, toast, errText, openPlaybook, openSecurity } from '../lib/state.svelte';
   import { api } from '../lib/events';
   import Modal from './Modal.svelte';
   import { Power, PackageCheck, ShieldCheck, FileDown, RotateCw, Rocket, ScanSearch } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
-  const snap = $derived(app.snapshots[server.ID]);
+  const snap = $derived(live.snapshots[server.ID]);
   let info = $state<desktop.RebootInfo | null>(null);
   let confirm = $state(false);
   let rebooting = $state(false);

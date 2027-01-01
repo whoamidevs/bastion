@@ -284,7 +284,6 @@ body {
   font-size: 13.5px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -651,12 +650,6 @@ input::placeholder {
   }
 }
 
-/* optimizeLegibility makes Chromium shape every text run the slow way; its
-   default already kerns. */
-html[data-os='windows'] body {
-  text-rendering: auto;
-}
-
 /* "Show animations in Windows" / "Reduce motion" switched off in the system.
    Spinners keep turning: they say that work is going on. */
 @media (prefers-reduced-motion: reduce) {
@@ -713,7 +706,12 @@ html[data-os='windows'] body {
 }
 .cf-sub.active {
   color: var(--accent);
+}
+.cf-subnav:not(.has-ink) .cf-sub.active {
   background: var(--accent-bg);
+}
+.has-ink .cf-sub.active {
+  background: none;
 }
 .cf-bar {
   display: flex;

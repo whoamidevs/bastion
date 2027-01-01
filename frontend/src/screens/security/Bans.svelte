@@ -14,7 +14,7 @@
   let busy = $state('');
 
   $effect(() => {
-    if (server.state === 'online' && !L.st.data && !L.st.busy) void L.load();
+    L.auto(server.state === 'online');
   });
   const v = $derived(L.st.data);
   const banned = $derived((v?.jails ?? []).reduce((n, j) => n + (j.banned?.length ?? 0), 0));

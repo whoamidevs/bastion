@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Sidebar from './components/Sidebar.svelte';
   import TopBar from './components/TopBar.svelte';
   import PromptModal from './components/PromptModal.svelte';
@@ -23,9 +24,19 @@
   import Keys from './screens/Keys.svelte';
   import UpdateModal from './components/UpdateModal.svelte';
   import Baseline from './components/Baseline.svelte';
-  import { app, selectedServer } from './lib/state.svelte';
+  import { app, selectedServer, type Tab } from './lib/state.svelte';
 
   const server = $derived(selectedServer());
+
+  // A screen comes from the side its tab is on.
+  const order: Tab[] = ['overview', 'stats', 'security', 'services', 'docker', 'coolify', 'logs', 'playbooks', 'plugins', 'files', 'terminal', 'journal'];
+  let last = { server: '', at: 0 };
+  function slide(id: string, tab: Tab): string {
+    const at = order.indexOf(tab);
+    const d = last.server === id ? Math.sign(at - last.at) : 0;
+    last = { server: id, at };
+    return d ? `--dx:${d * 14}px;--dy:0` : '';
+  }
 </script>
 
 {#if app.setup}
@@ -42,9 +53,9 @@
       <section class="content"><div class="inner"><Keys /></div></section>
     {:else if app.view === 'server' && server}
       <TopBar {server} />
-      <section class="content" class:flush={app.tab === 'terminal'}>
+      {#key server.ID + ' ' + app.tab}
+      <section class="content" class:flush={app.tab === 'terminal'} style={untrack(() => slide(server.ID, app.tab))}>
         <div class="inner">
-        {#key server.ID}
           {#if app.tab === 'overview'}<Overview {server} />
           {:else if app.tab === 'stats'}<Stats {server} />
           {:else if app.tab === 'security'}<Security {server} />
@@ -58,9 +69,9 @@
           {:else if app.tab === 'terminal'}<Terminal {server} />
           {:else if app.tab === 'journal'}<JournalView {server} />
           {/if}
-        {/key}
         </div>
       </section>
+      {/key}
     {:else}
       <Welcome />
     {/if}
@@ -92,6 +103,7 @@
     flex-direction: column;
     min-width: 0;
     height: 100vh;
+    overflow: hidden; /* screens slide in from the side */
     background: var(--bg);
   }
   .content {

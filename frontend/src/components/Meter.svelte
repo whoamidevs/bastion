@@ -15,7 +15,7 @@
     <span class="detail muted">{detail}</span>
     <span class="val mono" style="color:{col}">{v.toFixed(0)}%</span>
   </div>
-  <div class="track"><div class="bar" style="transform:translateX({v - 100}%);background:{col}"></div></div>
+  <div class="track"><div class="bar grow-in" style="transform:translateX({v - 100}%);background:{col}"></div></div>
 </div>
 
 <style>
