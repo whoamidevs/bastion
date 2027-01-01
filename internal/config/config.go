@@ -28,6 +28,8 @@ type Settings struct {
 	// address is never looked up, country lookups go through Tor.
 	TorOnly bool   `yaml:"tor_only"`
 	Theme   string `yaml:"theme"`
+	// SetupDone: the first setup was finished or skipped.
+	SetupDone bool `yaml:"setup_done,omitempty"`
 }
 
 // Default returns settings used when no settings.yaml exists.

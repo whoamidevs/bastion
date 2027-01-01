@@ -7,6 +7,7 @@
   import { errLines } from '../lib/format';
   import { ArrowLeft, Trash2, Eraser, ShieldCheck, ShieldOff } from 'lucide-svelte';
   import { torFirst } from '../lib/format';
+  import LookPicker from '../components/LookPicker.svelte';
 
   let poll = $state(5);
   let watchdog = $state(5);
@@ -206,6 +207,12 @@
     </div>
   {/if}
 
+  <div class="card look">
+    <h3>Внешний вид</h3>
+    <div class="look-in"><LookPicker /></div>
+    <div class="row" style="margin-top:16px"><button class="btn" onclick={() => (app.setup = true)}>Пройти первую настройку заново</button></div>
+  </div>
+
   <div class="grid-2">
     <div class="card">
       <h3>Подключение</h3>
@@ -302,6 +309,12 @@
   .tor textarea {
     width: 100%;
     resize: vertical;
+  }
+  .look {
+    margin: 0 0 16px;
+  }
+  .look-in {
+    max-width: 620px;
   }
   .anon {
     margin-bottom: 16px;

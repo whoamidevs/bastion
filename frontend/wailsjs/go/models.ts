@@ -12,6 +12,7 @@ export namespace config {
 	    StrictHostKeys: boolean;
 	    TorOnly: boolean;
 	    Theme: string;
+	    SetupDone: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -30,6 +31,7 @@ export namespace config {
 	        this.StrictHostKeys = source["StrictHostKeys"];
 	        this.TorOnly = source["TorOnly"];
 	        this.Theme = source["Theme"];
+	        this.SetupDone = source["SetupDone"];
 	    }
 	}
 

@@ -58,7 +58,7 @@
     };
   });
   $effect(() => {
-    void app.theme;
+    void [app.theme, app.look.dark, app.look.light, app.look.accent];
     void terms.fontSize;
     untrack(applyLook);
   });

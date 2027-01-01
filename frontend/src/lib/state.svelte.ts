@@ -1,6 +1,7 @@
 import type { desktop, stats, inventory } from '../../wailsjs/go/models';
 import { WindowSetDarkTheme, WindowSetLightTheme } from '../../wailsjs/runtime/runtime';
 import { os } from './platform';
+import { readLook, writeLook, type Look } from './look';
 
 export type Prompt = {
   id: string;
@@ -19,8 +20,13 @@ export type View = 'welcome' | 'server' | 'settings' | 'keys';
 export type SecTab = 'checks' | 'compromise' | 'encrypt' | 'logins' | 'bans' | 'ports' | 'users' | 'scheduled' | 'drift';
 export type Tab = 'overview' | 'stats' | 'security' | 'services' | 'docker' | 'coolify' | 'logs' | 'playbooks' | 'plugins' | 'files' | 'terminal' | 'journal';
 
+const stored = readLook();
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
 export const app = $state({
   ready: false,
+  setup: false, // the first setup is on screen instead of the app
+  firstLook: !stored.chosen, // nothing was ever chosen here: most likely the first start
   info: null as desktop.AppInfo | null,
   servers: [] as desktop.ServerView[],
   selected: '' as string,
@@ -38,7 +44,8 @@ export const app = $state({
   routes: {} as Record<string, any>,
   prompts: [] as Prompt[],
   toasts: [] as Toast[],
-  theme: (localStorage.getItem('bastion.theme') as 'dark' | 'light') || 'dark',
+  look: stored.look,
+  theme: 'dark' as 'dark' | 'light', // what the look comes to right now
   wizard: null as null | { edit?: inventory.Server },
   baseline: '' as string, // server id the «new server in 5 minutes» wizard is open for
   keysFor: '' as string, // server the key manager should offer to switch keys on
@@ -61,10 +68,25 @@ export function selectedServer(): desktop.ServerView | undefined {
   return app.servers.find((s) => s.ID === app.selected);
 }
 
-export function setTheme(t: 'dark' | 'light') {
+/** Changes the look and remembers it. */
+export function setLook(change: Partial<Look>) {
+  Object.assign(app.look, change);
+  writeLook(app.look);
+  applyLook();
+}
+
+export const setTheme = (t: 'dark' | 'light') => setLook({ mode: t });
+
+systemDark.addEventListener('change', () => app.look.mode === 'auto' && applyLook());
+
+/** Puts the chosen look on the page. */
+export function applyLook() {
+  const t = app.look.mode === 'auto' ? (systemDark.matches ? 'dark' : 'light') : app.look.mode;
+  const page = document.documentElement.dataset;
+  page.theme = t;
+  page.skin = app.look[t];
+  page.accent = app.look.accent;
   app.theme = t;
-  localStorage.setItem('bastion.theme', t);
-  document.documentElement.dataset.theme = t;
   // Windows draws its own title bar: keep it in the app's theme.
   if (os === 'windows') {
     try {
