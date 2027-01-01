@@ -1,7 +1,7 @@
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import * as api from '../../wailsjs/go/desktop/App';
 import type { desktop } from '../../wailsjs/go/models';
-import { app, toast, setTheme, type Prompt, type StageEvent } from './state.svelte';
+import { app, live, toast, setTheme, type Prompt, type StageEvent } from './state.svelte';
 import { errLines } from './format';
 
 type StateEvent = { id: string; state: string; error?: string };
@@ -9,10 +9,13 @@ type SnapshotEvent = { id: string; snapshot: any; history: any; error?: string }
 
 export async function refreshServers() {
   const list = (await api.Servers()) ?? [];
-  app.servers = list;
+  const snaps = { ...live.snapshots };
   for (const s of list) {
-    if (s.snapshot) app.snapshots[s.ID] = s.snapshot;
+    if (s.snapshot) snaps[s.ID] = s.snapshot;
+    delete s.snapshot; // read from `live` only
   }
+  live.snapshots = snaps;
+  app.servers = list;
   if (app.view === 'welcome' && list.length > 0 && !app.selected) {
     app.selected = list[0].ID;
     app.view = 'server';
@@ -52,10 +55,8 @@ export function bootstrap() {
       return;
     }
     delete app.snapErrors[ev.id];
-    app.snapshots[ev.id] = ev.snapshot;
-    app.history[ev.id] = ev.history;
-    const s = app.servers.find((x) => x.ID === ev.id);
-    if (s) s.snapshot = ev.snapshot;
+    live.snapshots = { ...live.snapshots, [ev.id]: ev.snapshot };
+    live.history = { ...live.history, [ev.id]: ev.history };
   });
   EventsOn('prompt', (ev: Prompt) => {
     app.prompts.push(ev);

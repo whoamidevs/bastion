@@ -192,7 +192,7 @@
         <div class="cmds">
           <button class="btn sm ghost" class:active={menu} title="Готовые и свои команды" onclick={() => (menu = !menu)} disabled={!active}><ListChecks size={14} /> команды</button>
           {#if menu}
-            <div class="pop">
+            <div class="pop menu-in" style="transform-origin:100% 0">
               {#if terms.snippets.length}
                 <div class="ptitle">Мои</div>
                 {#each terms.snippets as s, i}

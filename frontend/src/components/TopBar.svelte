@@ -3,6 +3,7 @@
   import { app, toast, type Tab, errText } from '../lib/state.svelte';
   import { api, refreshServers } from '../lib/events';
   import { errLines } from '../lib/format';
+  import { glide } from '../lib/motion';
   import Badge from './Badge.svelte';
   import { Plug, Unplug, Pencil, Star, Trash2, FileText } from 'lucide-svelte';
 
@@ -103,7 +104,7 @@
     <button class="btn sm ghost" title="Удалить" onclick={() => (confirmDelete = true)}><Trash2 size={14} /></button>
   </div>
 </header>
-<nav class="tabs" class:more-left={more.left} class:more-right={more.right} bind:this={bar} onscroll={measure} onwheel={wheel}>
+<nav class="tabs" class:more-left={more.left} class:more-right={more.right} bind:this={bar} use:glide={'line'} onscroll={measure} onwheel={wheel}>
   {#each tabs as t}
     <button class="tab" class:active={app.tab === t.id} onclick={() => (app.tab = t.id)}>{t.label}</button>
   {/each}
@@ -165,6 +166,10 @@
     min-width: 0;
     --fade-l: #000;
     --fade-r: #000;
+  }
+  /* Only while something is hidden: a mask is redrawn with every change. */
+  .tabs.more-left,
+  .tabs.more-right {
     mask-image: linear-gradient(to right, var(--fade-l), #000 36px, #000 calc(100% - 36px), var(--fade-r));
   }
   .tabs.more-left {
@@ -179,26 +184,13 @@
     white-space: nowrap;
     color: var(--text-3);
     font-weight: 500;
-    position: relative;
-    transition: color 0.12s;
-  }
-  .tab::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 0;
-    height: 2px;
-    background: var(--accent);
-    transform: scaleX(0);
-    transition: transform 0.2s var(--ease);
+    transition: color 0.15s;
   }
   .tab:hover {
     color: var(--text);
   }
   .tab.active {
     color: var(--accent);
-  }
-  .tab.active::after {
-    transform: none;
   }
   @media (max-width: 1120px) {
     .tab {

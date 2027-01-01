@@ -36,7 +36,7 @@
   });
   $effect(() => {
     if (!live) return;
-    const t = setInterval(() => !busy && void load(true), 5000);
+    const t = setInterval(() => !document.hidden && !busy && void load(true), 5000);
     return () => clearInterval(t);
   });
 </script>

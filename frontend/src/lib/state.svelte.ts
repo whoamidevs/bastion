@@ -1,6 +1,7 @@
 import type { desktop, stats, inventory } from '../../wailsjs/go/models';
 import { WindowSetDarkTheme, WindowSetLightTheme } from '../../wailsjs/runtime/runtime';
 import { os } from './platform';
+import { crossfade } from './motion';
 
 export type Prompt = {
   id: string;
@@ -31,8 +32,6 @@ export const app = $state({
   vaultClosed: {} as Record<string, boolean>, // encrypted storage waits for its password, by server
   palette: false,
   ask: '' as '' | 'reboot' | 'issue' | 'junk', // a dialog another screen should open (command palette)
-  history: {} as Record<string, stats.History>,
-  snapshots: {} as Record<string, stats.Snapshot>,
   snapErrors: {} as Record<string, string>,
   stages: {} as Record<string, StageEvent[]>,
   routes: {} as Record<string, any>,
@@ -45,6 +44,15 @@ export const app = $state({
   filter: '',
   infoLine: '',
 });
+
+// Numbers from the servers, new every few seconds and always replaced whole.
+// Kept raw: making each of the thousands of values reactive costs more than
+// drawing them.
+class Live {
+  snapshots = $state.raw<Record<string, stats.Snapshot>>({});
+  history = $state.raw<Record<string, stats.History>>({});
+}
+export const live = new Live();
 
 let toastSeq = 0;
 
@@ -64,7 +72,9 @@ export function selectedServer(): desktop.ServerView | undefined {
 export function setTheme(t: 'dark' | 'light') {
   app.theme = t;
   localStorage.setItem('bastion.theme', t);
-  document.documentElement.dataset.theme = t;
+  const paint = () => void (document.documentElement.dataset.theme = t);
+  if (app.ready) crossfade(paint);
+  else paint();
   // Windows draws its own title bar: keep it in the app's theme.
   if (os === 'windows') {
     try {

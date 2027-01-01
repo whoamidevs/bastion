@@ -19,7 +19,7 @@
   {/each}
   {#if running && !steps.length}<li class="now"><span class="mark"><span class="spinner"></span></span> Начинаю…</li>{/if}
 </ul>
-{#if running && pct > 0}<div class="bar"><span style="width:{pct}%"></span></div>{/if}
+{#if running && pct > 0}<div class="bar"><span style="transform:translateX({pct - 100}%)"></span></div>{/if}
 {#if notes.length && !running}<pre class="notes selectable" class:bad={failed}>{notes.slice(-8).join('\n')}</pre>{/if}
 
 <style>
@@ -74,7 +74,7 @@
     display: block;
     height: 100%;
     background: var(--accent);
-    transition: width 0.6s var(--ease);
+    transition: transform 0.6s var(--ease);
   }
   .notes {
     margin: 10px 0 0;

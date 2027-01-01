@@ -181,6 +181,7 @@
     overflow: hidden;
     background: var(--mint-bg);
     margin: 8px 0;
+    contain: strict; /* its parts change width: keep that layout inside */
   }
   .bar span {
     display: block;

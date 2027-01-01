@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../../lib/motion';
   import { cf, listOf, query, b64, when, stateOf, stateClass, stateLabel } from '../../lib/coolify';
   import { serverGroups, proxyGroups, cleanupGroups, sentinelGroups, drainGroups } from '../../lib/coolify-fields';
   import { toast, errText } from '../../lib/state.svelte';
@@ -79,7 +80,7 @@
   <span class="grow"></span>
   <button class="btn sm ghost" onclick={() => act('Coolify проверяет сервер. Это занимает минуту-другую.', () => cf(server, 'POST', `${base}/validate`), () => setTimeout(load, 8000))} disabled={busy}><ShieldCheck size={13} /> проверить связь</button>
 </div>
-<nav class="cf-subnav">
+<nav class="cf-subnav" use:glide>
   {#each tabs as [id, label, Icon]}<button class="cf-sub" class:active={tab === id} onclick={() => ((tab = id), (ask = ''))}><Icon size={14} /> {label}</button>{/each}
 </nav>
 

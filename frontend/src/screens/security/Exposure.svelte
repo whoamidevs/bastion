@@ -11,7 +11,7 @@
   const L = createLoader(() => api.Exposure(server.ID));
   let showAll = $state(false);
   $effect(() => {
-    if (server.state === 'online' && !L.st.data && !L.st.busy) void L.load();
+    L.auto(server.state === 'online');
   });
   const v = $derived(L.st.data);
   const hidden = $derived((v?.ports ?? []).filter((p) => p.verdict === 'local' || p.verdict === 'internal').length);

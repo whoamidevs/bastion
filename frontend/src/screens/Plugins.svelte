@@ -10,6 +10,7 @@
   let plugins = $state<Plugin[]>([]);
   let busy = $state(false);
   let loaded = $state(false);
+  let tried = false;
 
   async function load() {
     busy = true;
@@ -32,8 +33,13 @@
   }
 
   $effect(() => {
-    if (server.state === 'online' && !loaded && !busy) void load();
-    if (server.state !== 'online') loaded = false;
+    if (server.state !== 'online') {
+      loaded = false;
+      tried = false;
+    } else if (!loaded && !busy && !tried) {
+      tried = true; // after an error: no endless repeats
+      void load();
+    }
   });
 </script>
 
@@ -44,7 +50,7 @@
     <p class="muted">Плагины — это дополнительные программы для сервера. Установка и удаление идут как плейбуки: сначала план, потом применение с записью в журнал.</p>
     <button class="btn sm ghost" onclick={load} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /> обновить</button>
   </div>
-  <div class="grid fade-in">
+  <div class="grid stagger">
     {#each plugins as p (p.id)}
       <div class="card plugin">
         <div class="row">

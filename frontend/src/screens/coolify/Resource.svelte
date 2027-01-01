@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glide } from '../../lib/motion';
   import { api } from '../../lib/events';
   import { cf, kindPath, query, stateOf, stateClass, stateLabel, type Kind } from '../../lib/coolify';
   import { toast, errText } from '../../lib/state.svelte';
@@ -236,7 +237,7 @@
   <div class="cf-confirm" class:calm={confirm.action !== 'stop'}><span>{confirm.text}</span><button class="btn sm" onclick={() => (confirm = null)}>Отмена</button><button class="btn sm {confirm.action === 'stop' ? 'danger' : 'primary'}" onclick={() => confirm && run(confirm.action)}>{confirm.button}</button></div>
 {/if}
 
-<nav class="cf-subnav">
+<nav class="cf-subnav" use:glide>
   {#each tabs as [id, label, Icon]}
     <button class="cf-sub" class:active={tab === id} onclick={() => (tab = id)}><Icon size={14} /> {label}</button>
   {/each}

@@ -97,7 +97,7 @@ function pace(what, f) {
 }
 
 const state = (id) => js(`${A}.Server(${q(id)}).then((s) => ({ state: s.state, error: s.error || '', snap: !!s.snapshot, auth: s.auth_method || '', tor: !!s.uses_tor }))`);
-const modal = () => js(`(() => { const m = document.querySelector('.backdrop .modal'); return m ? { text: m.textContent, secret: !!m.querySelector('input[type=password]'), confirm: !!m.querySelector('pre.body') } : null; })()`);
+const modal = () => js(`(() => { const m = document.querySelector('.backdrop:not([inert]) .modal'); return m ? { text: m.textContent, secret: !!m.querySelector('input[type=password]'), confirm: !!m.querySelector('pre.body') } : null; })()`);
 const openServer = (name) => click(`[...document.querySelectorAll('aside .item')].find((b) => b.querySelector('.title').textContent.trim() === ${q(name)})`);
 function clipboard() {
   return execFileSync('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard -Raw'], { encoding: 'utf8', maxBuffer: 1 << 28 });

@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { app, toast, errText, openServer, openSecurity, openPlaybook, openFiles, openKeys, setTheme, selectedServer, type Tab, type SecTab } from '../lib/state.svelte';
   import { api } from '../lib/events';
+  import { ghost } from '../lib/motion';
   import { Search } from 'lucide-svelte';
 
   type Cmd = { id: string; group: string; label: string; hint?: string; keys?: string; run: () => unknown };
@@ -153,7 +154,7 @@
 <svelte:window onkeydowncapture={onKey} />
 
 {#if app.palette}
-  <div class="backdrop" role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
+  <div class="backdrop" use:ghost={'.pal'} role="presentation" onmousedown={(e) => e.target === e.currentTarget && close()}>
     <div class="pal pop-in" role="dialog" aria-label="Команды">
       <div class="in">
         <Search size={16} />

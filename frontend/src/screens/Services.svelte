@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { desktop } from '../../wailsjs/go/models';
-  import { app, openSecurity } from '../lib/state.svelte';
+  import { app, live, openSecurity } from '../lib/state.svelte';
   import Waiting from '../components/Waiting.svelte';
   import IssueModal from '../components/IssueModal.svelte';
   import { ScrollText, MessageSquareText } from 'lucide-svelte';
 
   let { server }: { server: desktop.ServerView } = $props();
-  const snap = $derived(app.snapshots[server.ID]);
+  const snap = $derived(live.snapshots[server.ID]);
   const ports = $derived([...(snap?.Listening ?? [])].sort((a, b) => a.Port - b.Port));
   const f2b = $derived((snap as any)?.Fail2ban);
   let issueUnit = $state<string | null>(null);

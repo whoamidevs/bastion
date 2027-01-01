@@ -1,7 +1,7 @@
 <script lang="ts">
   import { keychainFrom } from '../lib/platform';
   import type { desktop } from '../../wailsjs/go/models';
-  import { app, toast, errText } from '../lib/state.svelte';
+  import { app, live, toast, errText } from '../lib/state.svelte';
   import { api } from '../lib/events';
   import { bytes, rate, durNs, pct, scoreClass, time, ago } from '../lib/format';
   import Meter from '../components/Meter.svelte';
@@ -14,8 +14,8 @@
   import { authLabel } from '../lib/format';
 
   let { server }: { server: desktop.ServerView } = $props();
-  const snap = $derived(app.snapshots[server.ID]);
-  const hist = $derived(app.history[server.ID]);
+  const snap = $derived(live.snapshots[server.ID]);
+  const hist = $derived(live.history[server.ID]);
   const env = $derived(server.Env);
   const rx = $derived((snap?.Ifaces ?? []).reduce((a, i) => a + (i.RxRate ?? 0), 0));
   const tx = $derived((snap?.Ifaces ?? []).reduce((a, i) => a + (i.TxRate ?? 0), 0));
@@ -50,7 +50,7 @@
     </button>
   {/if}
   <RouteCard {server} />
-  <div class="grid fade-in" style="margin-top:14px">
+  <div class="grid stagger" style="margin-top:14px">
     <div class="card host">
       <div class="row">
         <div class="grow">

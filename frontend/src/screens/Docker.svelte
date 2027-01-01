@@ -214,7 +214,7 @@
   $effect(() => {
     if (server.state !== 'online') return;
     const t = setInterval(() => {
-      if (!busy && !acting && !confirm && !cleanups[server.ID]?.busy) void load(true);
+      if (!document.hidden && !busy && !acting && !confirm && !cleanups[server.ID]?.busy) void load(true);
     }, 15000);
     return () => clearInterval(t);
   });
