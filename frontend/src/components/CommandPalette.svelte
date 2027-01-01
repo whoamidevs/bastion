@@ -82,10 +82,10 @@
       if (s.ID === sv?.ID) continue;
       out.push({ id: 'srv-' + s.ID, group: 'Серверы', label: s.Name, hint: `${s.User}@${s.Host}${s.state === 'online' ? ' · онлайн' : ''}`, run: () => openServer(s.ID) });
     }
-    out.push({ id: 'new', group: 'Bastion', label: 'Добавить сервер', run: () => (app.wizard = {}) });
-    out.push({ id: 'keys', group: 'Bastion', label: 'SSH-ключи', hint: 'создать ключ, какие серверы его знают', run: () => openKeys() });
-    out.push({ id: 'settings', group: 'Bastion', label: 'Настройки', run: () => (app.view = 'settings') });
-    out.push({ id: 'theme', group: 'Bastion', label: app.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема', run: () => setTheme(app.theme === 'dark' ? 'light' : 'dark') });
+    out.push({ id: 'new', group: 'Bastion Terminal', label: 'Добавить сервер', run: () => (app.wizard = {}) });
+    out.push({ id: 'keys', group: 'Bastion Terminal', label: 'SSH-ключи', hint: 'создать ключ, какие серверы его знают', run: () => openKeys() });
+    out.push({ id: 'settings', group: 'Bastion Terminal', label: 'Настройки', run: () => (app.view = 'settings') });
+    out.push({ id: 'theme', group: 'Bastion Terminal', label: app.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема', run: () => setTheme(app.theme === 'dark' ? 'light' : 'dark') });
     return out;
   });
 

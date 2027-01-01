@@ -1,9 +1,10 @@
-// Command Bastion is the desktop application (Wails). The CLI/TUI lives in cmd/bastion.
+// Command Bastion Terminal is the desktop application (Wails). The CLI/TUI lives in cmd/bastion.
 package main
 
 import (
 	"context"
 	"embed"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"bastion/internal/config"
 	"bastion/internal/desktop"
 )
 
@@ -31,7 +33,7 @@ func main() {
 		fatal(err)
 	}
 	opts := &options.App{
-		Title:     "Bastion",
+		Title:     "Bastion Terminal",
 		Width:     1380,
 		Height:    860,
 		MinWidth:  960,
@@ -70,7 +72,7 @@ func main() {
 			WebviewUserDataPath: webviewData(),
 			DisablePinchZoom:    true,
 			// The installer looks for this class to see whether Bastion runs.
-			WindowClassName: "BastionWindow",
+			WindowClassName: "BastionTerminalWindow",
 			Messages:        windowsMessages(),
 		},
 		Mac: &mac.Options{
@@ -78,7 +80,7 @@ func main() {
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
 			About: &mac.AboutInfo{
-				Title:   "Bastion",
+				Title:   "Bastion Terminal",
 				Message: "SSH через Tor/прокси и харденинг серверов без потери доступа.\n" + Version,
 			},
 		},
@@ -94,9 +96,9 @@ func main() {
 			start(ctx)
 		}
 		// Until the page is there the window is empty: its title says why.
-		opts.Title = "Bastion — запускается…"
+		opts.Title = "Bastion Terminal — запускается…"
 		opts.OnDomReady = func(ctx context.Context) {
-			wailsruntime.WindowSetTitle(ctx, "Bastion")
+			wailsruntime.WindowSetTitle(ctx, "Bastion Terminal")
 			if warm {
 				time.AfterFunc(time.Second, func() { wailsruntime.Quit(ctx) }) // WebView2 finishes writing
 			}
@@ -116,7 +118,7 @@ func main() {
 			start(c)
 		}
 		opts.SingleInstanceLock = &options.SingleInstanceLock{
-			UniqueId: "bastion-desktop",
+			UniqueId: "bastion-terminal-desktop",
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 				if ctx != nil {
 					wailsruntime.WindowUnminimise(ctx)
@@ -154,23 +156,30 @@ func webviewData() string {
 		return filepath.Join(h, "webview2")
 	}
 	if d := os.Getenv("LOCALAPPDATA"); d != "" {
-		return filepath.Join(d, "Bastion", "WebView2")
+		dir := filepath.Join(d, config.AppName, "WebView2")
+		// Terminal snippets, pinned folders and the look live in the page's
+		// storage: bring them along from when the app was called Bastion.
+		storage := filepath.Join("EBWebView", "Default", "Local Storage")
+		if err := config.CarryOver(filepath.Join(d, config.OldName, "WebView2"), dir, storage); err != nil {
+			log.Print("carry over the page's storage: ", err)
+		}
+		return dir
 	}
 	return "" // Wails' default
 }
 
 func windowsMessages() *windows.Messages {
 	return &windows.Messages{
-		InstallationRequired: "Для работы Bastion нужен компонент Microsoft WebView2. Нажмите «ОК», чтобы скачать и установить его. Это займёт около минуты, окно установки не появится.",
+		InstallationRequired: "Для работы Bastion Terminal нужен компонент Microsoft WebView2. Нажмите «ОК», чтобы скачать и установить его. Это займёт около минуты, окно установки не появится.",
 		UpdateRequired:       "Компонент Microsoft WebView2 устарел. Нажмите «ОК», чтобы обновить его. Это займёт около минуты, окно установки не появится.",
 		MissingRequirements:  "Не хватает компонента Windows",
 		Webview2NotInstalled: "Компонент WebView2 не установлен",
 		Error:                "Ошибка",
 		FailedToInstall:      "Не удалось установить WebView2. Проверьте интернет и попробуйте ещё раз.",
-		DownloadPage:         "Для работы Bastion нужен компонент Microsoft WebView2. Нажмите «ОК», чтобы открыть страницу загрузки. Минимальная версия: ",
+		DownloadPage:         "Для работы Bastion Terminal нужен компонент Microsoft WebView2. Нажмите «ОК», чтобы открыть страницу загрузки. Минимальная версия: ",
 		PressOKToInstall:     "Нажмите «ОК», чтобы установить.",
-		ContactAdmin:         "Для работы Bastion нужен компонент Microsoft WebView2. Попросите администратора компьютера установить его.",
+		ContactAdmin:         "Для работы Bastion Terminal нужен компонент Microsoft WebView2. Попросите администратора компьютера установить его.",
 		InvalidFixedWebview2: "Указанная копия WebView2 не подходит. Проверьте её версию и путь.",
-		WebView2ProcessCrash: "Компонент WebView2 аварийно завершился. Запустите Bastion ещё раз.",
+		WebView2ProcessCrash: "Компонент WebView2 аварийно завершился. Запустите Bastion Terminal ещё раз.",
 	}
 }

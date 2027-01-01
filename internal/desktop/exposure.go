@@ -181,7 +181,7 @@ func buildExposure(secs map[string]string, now time.Time, sshPort ...int) Exposu
 		nftHooks, _ := strconv.Atoi(strings.TrimSpace(secs["nft"]))
 		if nrules > 0 || (policy != "" && policy != "accept") || nftHooks > 0 {
 			v.Firewall, v.Active = "iptables", true
-			v.Note = "Правила фаервола заданы вручную (iptables/nftables). Bastion не разбирает их полностью — проверьте открытые порты сами или включите ufw."
+			v.Note = "Правила фаервола заданы вручную (iptables/nftables). Bastion Terminal не разбирает их полностью — проверьте открытые порты сами или включите ufw."
 		} else if strings.Contains(ufw, "status: inactive") {
 			v.Firewall = "ufw"
 			v.Note = "ufw установлен, но выключен: все порты, которые слушают внешний адрес, видны из интернета."

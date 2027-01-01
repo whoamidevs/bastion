@@ -12,7 +12,7 @@
 
 <div class="win" aria-hidden="true">
   <div class="side">
-    <div class="brand"><Shield size={15} strokeWidth={2.4} /> Bastion</div>
+    <div class="brand"><Shield size={15} strokeWidth={2.4} /> Bastion Terminal</div>
     {#each servers as s, i}
       <div class="item" class:active={i === 0}>
         <span class="status" class:on={s.on}></span>

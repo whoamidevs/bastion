@@ -477,7 +477,7 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 	auto := CompSection{ID: "autostart", Title: "Расписание и автозапуск",
 		What: "Смотрит всё, что запускается само: задачи по расписанию (cron, таймеры), службы, которые включаются при загрузке, личные службы пользователей, команды в файлах входа (.bashrc, /etc/profile), в приветствии, при подключении сети и устройств, при обновлении пакетов.",
 		Why:  "Так вредоносная программа переживает перезагрузку и возвращается, даже если её процесс убили.",
-		Do:   "Незнакомую задачу или службу сначала изучите: что за файл запускается и кто его создал. Если это ваше, нажмите «Это моё», и Bastion перестанет её показывать.",
+		Do:   "Незнакомую задачу или службу сначала изучите: что за файл запускается и кто его создал. Если это ваше, нажмите «Это моё», и Bastion Terminal перестанет её показывать.",
 	}
 	sched := buildScheduled(secs, now)
 	nTasks := 0
@@ -497,7 +497,7 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 				Path: absOnly(t.Source), New: isNew(key), Advice: "Если вы её не добавляли, сервер, скорее всего, взломан. Сохраните команду (она подскажет, откуда пришла атака), потом удалите задачу."})
 		case t.Origin == "package":
 		case first:
-			add(&auto, CompFinding{Key: key, Level: "info", Title: t.Command, Path: absOnly(t.Source), Detail: "Задача по расписанию, добавленная вручную: " + where + ". Bastion запомнил её как существующую."})
+			add(&auto, CompFinding{Key: key, Level: "info", Title: t.Command, Path: absOnly(t.Source), Detail: "Задача по расписанию, добавленная вручную: " + where + ". Bastion Terminal запомнил её как существующую."})
 		case !first:
 			add(&auto, CompFinding{Key: key, Level: "warn", Title: t.Command, Path: absOnly(t.Source), New: isNew(key), Detail: "Задача по расписанию, появившаяся после первой проверки: " + where + ".", Advice: "Если её добавили вы или ваша программа — нажмите «Это моё»."})
 		}
@@ -531,7 +531,7 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 			add(&auto, CompFinding{Key: key, Level: "danger", Title: u.id, Path: u.path, New: isNew(key), Detail: detail + ". Подозрительно: " + why + ".",
 				Advice: "Если вы её не создавали, остановите и выключите службу (Службы → Остановить), сохранив файл для разбора."})
 		case first:
-			add(&auto, CompFinding{Key: key, Level: "info", Title: u.id, Path: u.path, Detail: detail + ". Добавлена не из пакета; Bastion запомнил её как существующую."})
+			add(&auto, CompFinding{Key: key, Level: "info", Title: u.id, Path: u.path, Detail: detail + ". Добавлена не из пакета; Bastion Terminal запомнил её как существующую."})
 		case !first:
 			add(&auto, CompFinding{Key: key, Level: "warn", Title: u.id, Path: u.path, New: isNew(key), Detail: detail + ". Появилась после первой проверки и не принадлежит ни одному пакету.",
 				Advice: "Если это ваша программа (сайт, бот, панель) — нажмите «Это моё»."})
@@ -653,7 +653,7 @@ func buildCompromise(secs map[string]string, local map[string]string, base compB
 		}
 		switch {
 		case first:
-			add(&keys, CompFinding{Key: key, Level: "info", Title: title, Path: k.File, Detail: "Этого ключа нет на вашем компьютере. " + detail + ". Возможно, это ключ коллеги или другого вашего устройства — Bastion запомнил его."})
+			add(&keys, CompFinding{Key: key, Level: "info", Title: title, Path: k.File, Detail: "Этого ключа нет на вашем компьютере. " + detail + ". Возможно, это ключ коллеги или другого вашего устройства — Bastion Terminal запомнил его."})
 		case !first:
 			add(&keys, CompFinding{Key: key, Level: "danger", Title: title, Path: k.File, New: isNew(key), Detail: "Ключ появился после первой проверки, и его нет на вашем компьютере. " + detail + ".",
 				Advice: "Если его добавили не вы и не коллега, удалите его прямо сейчас и проверьте «Кто заходил»."})

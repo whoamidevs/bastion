@@ -119,7 +119,7 @@
       items={[
         { tone: 'what', label: 'Что это', text: 'Большой зашифрованный файл на диске сервера. Внутрь можно перенести Docker и Coolify целиком или только выбранные сайты и ботов. Прочитать его можно только с вашим паролем. На самом сервере пароль не хранится.' },
         { tone: 'why', label: 'Зачем', text: 'Хостер, его сотрудник или покупатель списанного диска может снять копию вашего диска или снимка сервера. Без пароля в ней ничего не прочесть.' },
-        { tone: 'changes', label: 'Что изменится', text: 'После каждой перезагрузки сервера сайты из хранилища не поднимутся, пока вы не введёте пароль здесь, в Bastion. Сам сервер и вход по SSH будут работать как обычно.' },
+        { tone: 'changes', label: 'Что изменится', text: 'После каждой перезагрузки сервера сайты из хранилища не поднимутся, пока вы не введёте пароль здесь, в Bastion Terminal. Сам сервер и вход по SSH будут работать как обычно.' },
         { tone: 'risk', label: 'Чего это не даёт', text: 'Пока хранилище открыто, ключ находится в памяти сервера, и хостер технически может снять её копию. Полностью от хостера защищает только собственное оборудование. А если вы забудете пароль, данные не вернёт никто.' },
       ]}
     />
@@ -134,7 +134,7 @@
     <div class="en-box">
       <b>{v.job.kind === 'leave' ? 'Возврат данных' : v.job.kind === 'resume' ? 'Запуск сайтов' : v.job.kind === 'purge' ? 'Удаление старой копии' : 'Перенос данных в хранилище'}</b>
       <JobView job={v.job} {pct} />
-      {#if running}<p class="muted en-small" style="margin-top:8px">Можно закрыть Bastion: сервер закончит сам.</p>
+      {#if running}<p class="muted en-small" style="margin-top:8px">Можно закрыть Bastion Terminal: сервер закончит сам.</p>
       {:else if v.job.state === 'broken'}<p class="bad en-small">Работа прервалась, например из-за перезагрузки. Данные целы.</p>{/if}
     </div>
   {/if}
@@ -161,7 +161,7 @@
         <AlertTriangle size={16} />
         <div class="grow">
           <b>Старая открытая копия ещё на диске</b>
-          <p class="muted en-small">Bastion оставил её на случай, если что-то пойдёт не так. Проверьте, что сайты и базы работают, и удалите её: пока она лежит, шифрование ничего не скрывает.</p>
+          <p class="muted en-small">Bastion Terminal оставил её на случай, если что-то пойдёт не так. Проверьте, что сайты и базы работают, и удалите её: пока она лежит, шифрование ничего не скрывает.</p>
         </div>
         <button class="btn danger" onclick={() => start('purge')}><Trash2 size={14} /> Удалить…</button>
       </div>
@@ -230,7 +230,7 @@
         <div class="row"><input type="number" class="en-num" min={minSize} max={maxSize} bind:value={size} oninput={() => (typed = true)} aria-label="Размер в гигабайтах" /> ГБ <span class="muted en-small">от {minSize} до {maxSize}. Позже можно увеличить, уменьшить нельзя</span></div>
         {#if maxSize < minSize}<p class="bad en-small">На диске не хватает места: на время переноса нужны и старая копия, и новая. Освободите место или увеличьте диск у хостера.</p>{/if}
       </section>
-      <NewPassword bind:value={password} bind:saved label="Пароль хранилища" lost="Я сохранил пароль в надёжном месте, не на этом сервере. Если он потеряется, данные не вернёт никто, даже Bastion." />
+      <NewPassword bind:value={password} bind:saved label="Пароль хранилища" lost="Я сохранил пароль в надёжном месте, не на этом сервере. Если он потеряется, данные не вернёт никто, даже Bastion Terminal." />
       <label class="en-chk"><input type="checkbox" bind:checked={remember} /> <span>Сохранить пароль ещё и {keychainIn}, чтобы открывать хранилище одной кнопкой</span></label>
       <label class="en-chk"><input type="checkbox" bind:checked={aware} /> <span>Понимаю: после каждой перезагрузки сервера {parts ? 'выбранные сайты' : 'сайты'} не поднимутся, пока я не введу пароль{chosen.length ? '. Сейчас, во время переноса, они остановятся на несколько минут' : ''}</span></label>
       {#if v.live_restore && chosen.length && !parts}<p class="warn en-small">В Docker включён live-restore: перенос не начнётся, пока его не выключить в /etc/docker/daemon.json.</p>{/if}
@@ -273,7 +273,7 @@
   <Modal title="Удалить старую открытую копию?" danger onclose={() => (ask = '')}>
     <p>Будут безвозвратно удалены папки, из которых переехали данные:</p>
     <p class="mono en-small">{#each v.dirs as d}{d.path}.bastion-plain<br />{/each}</p>
-    <p class="muted">Вернуться к ним будет нельзя. Снимки сервера, которые хостер сделал раньше, Bastion удалить не может: удалите их в личном кабинете хостера сами.</p>
+    <p class="muted">Вернуться к ним будет нельзя. Снимки сервера, которые хостер сделал раньше, Bastion Terminal удалить не может: удалите их в личном кабинете хостера сами.</p>
     <label class="en-chk" style="margin-top:12px"><input type="checkbox" bind:checked={aware} /> <span>Я открыл сайты и убедился, что всё работает</span></label>
     {@render error()}
     {#snippet footer()}<button class="btn" onclick={() => (ask = '')}>Отмена</button><button class="btn danger" disabled={!aware || !!busy} onclick={() => run('purge', () => api.EncryptPurge(server.ID))}><Trash2 size={14} /> Удалить навсегда</button>{/snippet}

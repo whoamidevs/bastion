@@ -25,9 +25,9 @@
 <aside>
   <div class="brand" style="--wails-draggable: drag">
     <span class="logo"><Shield size={18} strokeWidth={2.4} /></span>
-    <span class="name">Bastion</span>
+    <span class="name">Bastion Terminal</span>
     <span class="ver muted">{app.info?.version ?? ''}</span>
-    {#if app.info?.settings?.TorOnly}<span class="toronly" title="Включён режим «Только через Tor»: Bastion не выходит в сеть мимо Tor"><ShieldCheck size={11} strokeWidth={2.6} /> Tor</span>{/if}
+    {#if app.info?.settings?.TorOnly}<span class="toronly" title="Включён режим «Только через Tor»: Bastion Terminal не выходит в сеть мимо Tor"><ShieldCheck size={11} strokeWidth={2.6} /> Tor</span>{/if}
   </div>
 
   <div class="search">

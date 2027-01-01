@@ -779,7 +779,7 @@ func cmdRun() *cobra.Command {
 			}
 			fmt.Printf("\n%s откат через %s, если не подтвердить.\n", yellow("⏱ Сторожевой таймер поставлен:"), run.Deadline.Sub(time.Now()).Round(time.Second))
 			if !yes {
-				fmt.Println("Нажмите Enter — Bastion откроет НОВУЮ сессию и, если она работает, снимет таймер. Ctrl+C — оставить таймер (откат произойдёт сам).")
+				fmt.Println("Нажмите Enter — Bastion Terminal откроет НОВУЮ сессию и, если она работает, снимет таймер. Ctrl+C — оставить таймер (откат произойдёт сам).")
 				buf := make([]byte, 1)
 				if _, err := os.Stdin.Read(buf); err != nil {
 					return err

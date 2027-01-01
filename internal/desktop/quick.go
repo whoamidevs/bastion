@@ -95,7 +95,7 @@ func (a *App) RebootServer(id string) error {
 	torSocks, timeout, torOnly := a.settings.TorSocks, a.settings.ConnectTimeout, a.settings.TorOnly
 	a.mu.Unlock()
 	a.emitState(s)
-	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "reboot", Detail: "перезагрузка из Bastion", Route: rt.String()})
+	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: id, Event: "reboot", Detail: "перезагрузка из Bastion Terminal", Route: rt.String()})
 
 	go func() {
 		start := time.Now()
@@ -442,7 +442,7 @@ func (a *App) reportChanges(id string) []report.ChangeLine {
 		case "whitelist":
 			title = "Адрес добавлен в исключения fail2ban"
 		case "drift-accept":
-			title = "Приняты изменения настроек, сделанные вне Bastion"
+			title = "Приняты изменения настроек, сделанные вне Bastion Terminal"
 		case "reboot":
 			title = "Перезагрузка сервера"
 		default:

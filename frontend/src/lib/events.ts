@@ -38,7 +38,7 @@ export async function checkUpdate(quiet = false) {
   // The answer may come late (through Tor, or once the network is up): a
   // dialog must not catch what is being typed just then.
   if (quiet && (app.wizard || app.prompts.length || document.activeElement?.matches('input, textarea'))) {
-    toast('ok', `Вышла версия Bastion ${app.update.version} — обновить можно кнопкой слева внизу`, 9000);
+    toast('ok', `Вышла версия Bastion Terminal ${app.update.version} — обновить можно кнопкой слева внизу`, 9000);
   } else app.updateOpen = true;
   return u;
 }
@@ -107,7 +107,7 @@ export function bootstrap() {
     app.drift[ev.id] = ev.paths ?? [];
     if ((ev.paths?.length ?? 0) > before) {
       const s = app.servers.find((x) => x.ID === ev.id);
-      toast('warn', `${s?.Name ?? 'Сервер'}: важные настройки изменены не через Bastion — посмотрите «Безопасность → Изменения»`, 9000);
+      toast('warn', `${s?.Name ?? 'Сервер'}: важные настройки изменены не через Bastion Terminal — посмотрите «Безопасность → Изменения»`, 9000);
     }
   });
   EventsOn('server:vault', (ev: { id: string; closed: boolean }) => {

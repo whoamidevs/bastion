@@ -15,7 +15,7 @@ explain:
     чтобы прокси не стал открытым для всех.
   changes: >
     На сервере появится служба прокси и откроется её порт. В конце установки
-    Bastion покажет данные для подключения.
+    Bastion Terminal покажет данные для подключения.
   risk: >
     Всё, что идёт через прокси, для внешнего мира выглядит как действия вашего
     сервера. Не передавайте логин и пароль посторонним.
@@ -80,9 +80,9 @@ steps:
       busy=$(ss -ltnpH "sport = :$P" 2>/dev/null | grep -v -e '"danted"' -e '"squid"' | head -n1)
       [ -z "$busy" ] || { echo "Порт $P уже занят другой программой: $busy" >&2; exit 1; }
       {{if eq .vars.protocol "socks5"}}if dpkg -s dante-server >/dev/null 2>&1 && [ -f /etc/danted.conf ] && ! grep -q 'Bastion: proxy' /etc/danted.conf; then
-        echo 'Dante уже установлен и настроен не через Bastion — не трогаю его. Удалите пакет dante-server или выберите HTTP.' >&2; exit 1; fi{{end}}
+        echo 'Dante уже установлен и настроен не через Bastion Terminal — не трогаю его. Удалите пакет dante-server или выберите HTTP.' >&2; exit 1; fi{{end}}
       {{if eq .vars.protocol "http"}}if dpkg -s squid >/dev/null 2>&1 && [ -f /etc/squid/squid.conf ] && ! grep -q 'Bastion: proxy' /etc/squid/squid.conf; then
-        echo 'Squid уже установлен и настроен не через Bastion — не трогаю его. Удалите пакет squid или выберите SOCKS5.' >&2; exit 1; fi{{end}}
+        echo 'Squid уже установлен и настроен не через Bastion Terminal — не трогаю его. Удалите пакет squid или выберите SOCKS5.' >&2; exit 1; fi{{end}}
       {{if eq .vars.protocol "socks5"}}if getent passwd "$L" >/dev/null && [ "$(getent passwd "$L" | cut -d: -f7)" != /usr/sbin/bastion-proxy-nologin ]; then
         echo "Пользователь $L уже есть на сервере (это системная учётная запись) — для SOCKS5 выберите другой логин, например proxyuser." >&2; exit 1; fi{{end}}
       true

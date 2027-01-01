@@ -12,6 +12,7 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"bastion/internal/config"
 	"bastion/internal/inventory"
 	"bastion/internal/sshx"
 	"bastion/internal/transport"
@@ -40,7 +41,7 @@ func updateFeed() string { return os.Getenv("BASTION_UPDATE_URL") }
 // updateDir holds the downloaded file until it is installed.
 func (a *App) updateDir() string {
 	if d, err := os.UserCacheDir(); err == nil && os.Getenv("BASTION_HOME") == "" {
-		return filepath.Join(d, "Bastion", "Updates")
+		return filepath.Join(d, config.AppName, "Updates")
 	}
 	return filepath.Join(a.paths.Dir, "updates")
 }
@@ -122,10 +123,10 @@ func (a *App) updateBlocker() error {
 		}
 	}
 	if busy != "" {
-		return &sshx.UserError{Msg: "Сейчас на сервере применяется «" + busy + "».", Hint: "Дождитесь конца и подтвердите изменения, потом обновите Bastion."}
+		return &sshx.UserError{Msg: "Сейчас на сервере применяется «" + busy + "».", Hint: "Дождитесь конца и подтвердите изменения, потом обновите Bastion Terminal."}
 	}
 	if len(a.xfers) > 0 {
-		return &sshx.UserError{Msg: "Сейчас передаются файлы.", Hint: "Дождитесь конца передачи, потом обновите Bastion."}
+		return &sshx.UserError{Msg: "Сейчас передаются файлы.", Hint: "Дождитесь конца передачи, потом обновите Bastion Terminal."}
 	}
 	return nil
 }

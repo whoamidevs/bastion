@@ -526,7 +526,7 @@ func (v *playbookView) viewFlow(w, h int) string {
 		pct := 1 - float64(left)/float64(v.app.deps.Settings.WatchdogTimeout)
 		banner = ui.DialogDanger.Width(w - 8).Render(
 			ui.Danger.Render("⏱ Сторожевой таймер: откат через "+left.String()) + "   " + ui.Gauge(pct, w-50, ui.ColRose) + "\n" +
-				"Откройте проверку в новой сессии: " + ui.Key.Render("enter") + " — Bastion сам подключится заново и снимет таймер. " +
+				"Откройте проверку в новой сессии: " + ui.Key.Render("enter") + " — Bastion Terminal сам подключится заново и снимет таймер. " +
 				ui.Key.Render("x") + " — откатить сейчас.\n" +
 				ui.Faint.Render(fmt.Sprintf("механизм: %s · run %s · бэкап %s", v.run.Watchdog, v.run.ID, v.run.Dir)))
 	}

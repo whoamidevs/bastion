@@ -17,7 +17,7 @@
 <div class="welcome" style="--wails-draggable: drag">
   <div class="hero fade-in">
     <div class="icon"><Shield size={44} strokeWidth={1.6} /></div>
-    <h1>Bastion</h1>
+    <h1>Bastion Terminal</h1>
     <p class="lead">Подключение к серверам через Tor и прокси, статистика и защита сервера без риска потерять к нему доступ: каждое изменение сначала показывается как план, делается с резервной копией и само отменяется, если вы не подтвердите, что всё работает.</p>
     <div class="actions" style="--wails-draggable: no-drag">
       <button class="btn primary" onclick={() => (app.wizard = {})}><Plus size={16} /> Добавить сервер</button>

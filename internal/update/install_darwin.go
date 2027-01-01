@@ -20,7 +20,7 @@ func Check() error {
 	return checkBundle(app)
 }
 
-// bundle is the Bastion.app that is running.
+// bundle is the "Bastion Terminal.app" that is running.
 func bundle() (string, error) {
 	exe, err := os.Executable()
 	if err == nil {
@@ -29,9 +29,9 @@ func bundle() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	app := filepath.Dir(filepath.Dir(filepath.Dir(exe))) // X.app/Contents/MacOS/Bastion
+	app := filepath.Dir(filepath.Dir(filepath.Dir(exe))) // X.app/Contents/MacOS/BastionTerminal
 	if !strings.HasSuffix(app, ".app") {
-		return "", &Error{Msg: "Bastion запущен не как обычное приложение, поэтому не может обновить себя сам.", Hint: "Скачайте новую версию со страницы на GitHub."}
+		return "", &Error{Msg: "Bastion Terminal запущен не как обычное приложение, поэтому не может обновить себя сам.", Hint: "Скачайте новую версию со страницы на GitHub."}
 	}
 	return app, nil
 }
@@ -40,7 +40,7 @@ func checkBundle(app string) error {
 	// macOS runs an app opened straight from "Downloads" from a hidden
 	// read-only copy; replacing that copy would change nothing.
 	if strings.Contains(app, "/AppTranslocation/") {
-		return &Error{Msg: "Bastion открыт из папки, в которой macOS не даёт его обновить.", Hint: "Закройте Bastion, перетащите его в «Программы», откройте оттуда и обновите."}
+		return &Error{Msg: "Bastion Terminal открыт из папки, в которой macOS не даёт его обновить.", Hint: "Закройте Bastion Terminal, перетащите его в «Программы», откройте оттуда и обновите."}
 	}
 	tmp, err := os.MkdirTemp(filepath.Dir(app), stagingName)
 	if err != nil {
@@ -53,7 +53,7 @@ const stagingName = ".bastion-update-*"
 
 func noAccess(app string, err error) error {
 	return &Error{
-		Msg:  "Нет прав заменить Bastion в папке «" + filepath.Dir(app) + "».",
+		Msg:  "Нет прав заменить Bastion Terminal в папке «" + filepath.Dir(app) + "».",
 		Hint: "Скачайте новую версию со страницы на GitHub и перетащите её в «Программы» сами.",
 		Raw:  err.Error(),
 	}
@@ -90,7 +90,7 @@ func replace(app, file, version string) (old string, err error) {
 			_ = os.RemoveAll(dir) // "" removes nothing
 		}
 	}()
-	fresh := filepath.Join(dir, "Bastion.app")
+	fresh := filepath.Join(dir, "Bastion Terminal.app")
 	if err := run("/usr/bin/ditto", "-x", "-k", file, dir); err != nil {
 		return "", broken(err)
 	}
@@ -138,14 +138,14 @@ func run(name string, args ...string) error {
 const reopenScript = `i=0
 while kill -0 "$1" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done
 rm -rf "$3"
-if env | grep -q '^BASTION_'; then exec "$2/Contents/MacOS/Bastion"; fi
+if env | grep -q '^BASTION_'; then exec "$2/Contents/MacOS/BastionTerminal"; fi
 exec /usr/bin/open "$2"`
 
 func reopen(app, old string, pid int) error {
 	cmd := exec.Command("/bin/sh", "-c", reopenScript, "sh", strconv.Itoa(pid), app, old)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // outlives this process
 	if err := cmd.Start(); err != nil {
-		return &Error{Msg: "Новая версия установлена, но не открылась сама.", Hint: "Закройте Bastion и откройте его снова.", Raw: err.Error()}
+		return &Error{Msg: "Новая версия установлена, но не открылась сама.", Hint: "Закройте Bastion Terminal и откройте его снова.", Raw: err.Error()}
 	}
 	return cmd.Process.Release()
 }

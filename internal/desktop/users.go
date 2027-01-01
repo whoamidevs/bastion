@@ -445,7 +445,7 @@ func (a *App) RemoveKey(id, user, file, fp string) error {
 	sv := s.server
 	a.mu.Unlock()
 	if user == sv.User && loginKeys(sv)[fp] {
-		return &sshx.UserError{Msg: "Этим ключом Bastion входит на сервер.", Hint: "Если удалить его, вы потеряете доступ. Сначала добавьте другой ключ и переключите на него профиль сервера."}
+		return &sshx.UserError{Msg: "Этим ключом Bastion Terminal входит на сервер.", Hint: "Если удалить его, вы потеряете доступ. Сначала добавьте другой ключ и переключите на него профиль сервера."}
 	}
 	view, err := a.Users(id)
 	if err != nil {

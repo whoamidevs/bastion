@@ -78,7 +78,7 @@
     <Explain
       compact
       items={[
-        { tone: 'what', label: 'Что это', text: 'Раз в день Bastion снимает слепки баз данных, шифрует их вместе с файлами сайтов и настройками Coolify прямо на сервере и только потом отправляет. Тот, у кого лежат копии, прочитать их не может.' },
+        { tone: 'what', label: 'Что это', text: 'Раз в день Bastion Terminal снимает слепки баз данных, шифрует их вместе с файлами сайтов и настройками Coolify прямо на сервере и только потом отправляет. Тот, у кого лежат копии, прочитать их не может.' },
         { tone: 'why', label: 'Зачем у другой компании', text: 'Если хостер заблокирует аккаунт, потеряет диск или закроется, копии у него же пропадут вместе с сервером.' },
         { tone: 'how', label: 'Где хранить', text: 'Подойдёт любое хранилище с доступом по S3 (Backblaze B2, Cloudflare R2, Wasabi, Yandex Object Storage и другие) или второй ваш сервер у другого хостера.' },
         { tone: 'risk', label: 'Важно', text: 'Пароли от копий лежат внутри зашифрованного хранилища. Пока оно закрыто, копии не делаются.' },
@@ -158,7 +158,7 @@
     {:else if !copies}<p class="pulse muted">Спрашиваю у хранилища копий…</p>
     {:else if !copies.length}<p class="muted">Копий пока нет.</p>
     {:else}
-      <p class="muted en-small" style="margin-bottom:10px">Копия скачается в отдельную папку внутри хранилища. Работающие сайты Bastion не трогает: нужное вы перенесёте сами.</p>
+      <p class="muted en-small" style="margin-bottom:10px">Копия скачается в отдельную папку внутри хранилища. Работающие сайты Bastion Terminal не трогает: нужное вы перенесёте сами.</p>
       <div class="en-copies">
         {#each copies as c (c.id)}
           <div class="row"><span class="grow">{when(c.time)} <span class="dim mono">{c.id.slice(0, 8)}</span></span><button class="btn sm" disabled={running || !!busy} onclick={() => run('fetch', () => api.EncryptBackupFetch(server.ID, c.id), 'Скачиваю копию.')}><Download size={13} /> Скачать на сервер</button></div>

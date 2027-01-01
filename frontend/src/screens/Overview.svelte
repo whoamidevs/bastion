@@ -44,7 +44,7 @@
   {/if}
   {#if app.drift[server.ID]?.length}
     <button class="drift fade-in" onclick={() => openSecurity('drift')}>
-      <b>Важные настройки изменены не через Bastion</b>
+      <b>Важные настройки изменены не через Bastion Terminal</b>
       <span class="muted">({app.drift[server.ID].length} {app.drift[server.ID].length === 1 ? 'файл' : 'файла(ов)'}: {app.drift[server.ID].slice(0, 3).join(', ')}{app.drift[server.ID].length > 3 ? '…' : ''})</span>
       <span class="accent">Посмотреть, что изменилось →</span>
     </button>

@@ -415,7 +415,7 @@ func (a *App) GenerateKey(name, comment, passphrase string) (LocalKey, error) {
 	path := filepath.Join(dir, name)
 	for _, p := range []string{path, path + ".pub"} {
 		if _, err := os.Stat(p); err == nil {
-			return LocalKey{}, &sshx.UserError{Msg: "Файл " + p + " уже есть.", Hint: "Выберите другое имя: существующий ключ Bastion не перезаписывает."}
+			return LocalKey{}, &sshx.UserError{Msg: "Файл " + p + " уже есть.", Hint: "Выберите другое имя: существующий ключ Bastion Terminal не перезаписывает."}
 		}
 	}
 	comment = strings.TrimSpace(comment)
@@ -690,7 +690,7 @@ func (a *App) SwitchKey(serverID, keyPath string, removeOld bool) (RotateResult,
 	res := RotateResult{Steps: []RotateStep{
 		{ID: "add", Title: "Добавить новый ключ на сервер", Status: "wait"},
 		{ID: "prove", Title: "Войти новым ключом отдельным подключением", Status: "wait"},
-		{ID: "profile", Title: "Переключить Bastion на новый ключ", Status: "wait"},
+		{ID: "profile", Title: "Переключить Bastion Terminal на новый ключ", Status: "wait"},
 		{ID: "remove", Title: "Убрать старый ключ с сервера", Status: "wait"},
 	}}
 	set := func(i int, status, text string) {
@@ -729,7 +729,7 @@ func (a *App) SwitchKey(serverID, keyPath string, removeOld bool) (RotateResult,
 				err = fmt.Errorf("%v (и новый ключ не удалось убрать: %v)", err, rerr)
 			}
 		}
-		return fail(1, &sshx.UserError{Msg: "Войти новым ключом не получилось — ничего не поменялось, Bastion входит как раньше.", Raw: errText(err)})
+		return fail(1, &sshx.UserError{Msg: "Войти новым ключом не получилось — ничего не поменялось, Bastion Terminal входит как раньше.", Raw: errText(err)})
 	}
 	set(1, "ok", "вход по новому ключу работает")
 
@@ -755,7 +755,7 @@ func (a *App) SwitchKey(serverID, keyPath string, removeOld bool) (RotateResult,
 		return fail(2, err)
 	}
 	a.emitServers()
-	set(2, "ok", "теперь Bastion входит ключом "+filepath.Base(keyPath))
+	set(2, "ok", "теперь Bastion Terminal входит ключом "+filepath.Base(keyPath))
 	_ = a.journal.Append(journal.Entry{Server: sv.Name, ServerID: serverID, Event: "key-switch", Detail: fmt.Sprintf("вход по ключу %s (%s)", stored, newFP)})
 
 	// 4. Remove the old one.
@@ -763,7 +763,7 @@ func (a *App) SwitchKey(serverID, keyPath string, removeOld bool) (RotateResult,
 	case !removeOld:
 		set(3, "skip", "старый ключ оставлен на сервере, как вы выбрали")
 	case oldFP == "":
-		set(3, "skip", "раньше Bastion входил не по файлу ключа — удалять нечего")
+		set(3, "skip", "раньше Bastion Terminal входил не по файлу ключа — удалять нечего")
 	case oldFP == newFP:
 		set(3, "skip", "это тот же ключ")
 	default:

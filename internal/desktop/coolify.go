@@ -594,7 +594,7 @@ func (a *App) CoolifyDeployLog(id, uuid string) (CoolifyDeployLog, error) {
 // same way the "Keys & Tokens" page does, and switches the API on. The token
 // carries every right the API knows (reading secrets, changing, deleting,
 // deploying), because the tab manages everything; an earlier token named
-// "Bastion" is revoked. The new one is printed once on standard output and
+// "Bastion Terminal" (or "Bastion", the app's former name) is revoked. The new one is printed once on standard output and
 // goes straight to the keychain.
 const coolifyMintScript = `export LC_ALL=C
 PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin:/usr/local/bin"
@@ -604,8 +604,8 @@ $u = \App\Models\User::orderBy("id")->first();
 $team = $u->teams()->orderBy("id")->first();
 session(["currentTeam" => $team]);
 try { $s = \App\Models\InstanceSettings::query()->first(); if ($s && ! $s->is_api_enabled) { $s->is_api_enabled = true; $s->save(); } } catch (\Throwable $e) { echo "BASTION_API_NOTE=" . $e->getMessage() . PHP_EOL; }
-$u->tokens()->where("name", "Bastion")->delete();
-$t = $u->createToken("Bastion", ["read", "read:sensitive", "write", "write:sensitive", "delete", "deploy"]);
+$u->tokens()->whereIn("name", ["Bastion Terminal", "Bastion"])->delete();
+$t = $u->createToken("Bastion Terminal", ["read", "read:sensitive", "write", "write:sensitive", "delete", "deploy"]);
 echo "BASTION_TOKEN=" . $t->plainTextToken . PHP_EOL;
 BASTION_PHP
 )
@@ -651,10 +651,10 @@ func (a *App) CoolifyCreateToken(id string) error {
 		return &sshx.UserError{Msg: "Coolify не создал токен.", Hint: "Создайте его вручную в панели Coolify и вставьте в поле ниже.", Raw: out}
 	}
 	if err := vault.Set(secretKey(id, coolifyTokenPrompt), m[1]); err != nil {
-		return &sshx.UserError{Msg: "Токен создан, но сохранить его " + vault.In() + " не удалось.", Hint: "Удалите токен «Bastion» в панели Coolify и попробуйте снова.", Raw: err.Error(), Err: err}
+		return &sshx.UserError{Msg: "Токен создан, но сохранить его " + vault.In() + " не удалось.", Hint: "Удалите токен «Bastion Terminal» в панели Coolify и попробуйте снова.", Raw: err.Error(), Err: err}
 	}
 	_ = vault.Set(secretKey(id, coolifyScopePrompt), "full")
-	_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "coolify", Detail: "создан токен «Bastion» с полными правами, прежний отозван, доступ по API включён"})
+	_ = a.journal.Append(journal.Entry{Server: server, ServerID: id, Event: "coolify", Detail: "создан токен «Bastion Terminal» с полными правами, прежний отозван, доступ по API включён"})
 	return nil
 }
 

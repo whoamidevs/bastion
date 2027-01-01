@@ -209,7 +209,7 @@
   </div>
 {:else if view.problem === 'curl'}
   <div class="empty fade-in">
-    <p>На сервере нет программы curl, а Bastion обращается к Coolify через неё.</p>
+    <p>На сервере нет программы curl, а Bastion Terminal обращается к Coolify через неё.</p>
     <p class="muted small">Поставьте её в «Терминале»: <span class="mono">apt-get install -y curl</span></p>
     <button class="btn ghost" onclick={() => load()} disabled={busy}><RefreshCw size={13} class={busy ? 'spin' : ''} /> проверить снова</button>
   </div>
@@ -219,13 +219,13 @@
     {#if view.problem === 'token'}
       <p class="bad">Coolify не принял сохранённый токен: он отозван или введён с ошибкой. Создайте новый.</p>
     {:else}
-      <p>Чтобы управлять приложениями отсюда, Bastion нужен токен — ключ доступа к Coolify.</p>
+      <p>Чтобы управлять приложениями отсюда, Bastion Terminal нужен токен — ключ доступа к Coolify.</p>
     {/if}
     <div class="row tokenrow">
       <button class="btn primary" onclick={createToken} disabled={minting || savingToken}><KeyRound size={14} /> {minting ? 'Создаю токен…' : 'Создать токен автоматически'}</button>
       {#if changeToken}<button class="btn" onclick={() => ((changeToken = false), (token = ''))} disabled={minting}>Отмена</button>{/if}
     </div>
-    <p class="muted small">Bastion через ваше SSH-соединение попросит сам Coolify выпустить токен с именем «Bastion» для его первого администратора и включит в Coolify доступ по API, если он выключен. У токена будут полные права: читать настройки и секреты, менять, удалять и деплоить — без них управлять всем отсюда нельзя. Прежний токен «Bastion» будет отозван. Новый сразу попадёт в хранилище, копировать ничего не нужно. Отозвать его можно в панели Coolify, в разделе «Keys &amp; Tokens».</p>
+    <p class="muted small">Bastion Terminal через ваше SSH-соединение попросит сам Coolify выпустить токен с именем «Bastion Terminal» для его первого администратора и включит в Coolify доступ по API, если он выключен. У токена будут полные права: читать настройки и секреты, менять, удалять и деплоить — без них управлять всем отсюда нельзя. Прежний токен «Bastion Terminal» будет отозван. Новый сразу попадёт в хранилище, копировать ничего не нужно. Отозвать его можно в панели Coolify, в разделе «Keys &amp; Tokens».</p>
     <details>
       <summary class="muted small">Или создать токен самому и вставить</summary>
       <ol class="muted">
@@ -239,7 +239,7 @@
         <button class="btn" onclick={saveToken} disabled={!token.trim() || savingToken || minting}>{savingToken ? 'Проверяю…' : 'Сохранить'}</button>
       </div>
     </details>
-    <p class="muted small">Токен хранится {keychainIn}, на сервер и в файлы Bastion он не записывается. Запросы к Coolify идут с самого сервера через ваше SSH-соединение, поэтому панель не обязана быть доступна из интернета.</p>
+    <p class="muted small">Токен хранится {keychainIn}, на сервер и в файлы Bastion Terminal он не записывается. Запросы к Coolify идут с самого сервера через ваше SSH-соединение, поэтому панель не обязана быть доступна из интернета.</p>
     {#if view.has_token}<button class="btn sm ghost" onclick={forgetToken}>удалить сохранённый токен {keychainFrom}</button>{/if}
   </div>
 {:else if !view.ok}
@@ -290,7 +290,7 @@
   {#if stale}<p class="warn small">Coolify сейчас не отвечает, поэтому показано то, что было известно раньше.</p>{/if}
   {#if !view.full_token}
     <div class="cf-confirm calm fade-in">
-      <span>Этот токен создан с неполными правами или вставлен вручную. Удаление, логи и значения переменных могут не работать. Создайте токен с полными правами — прежний токен «Bastion» будет отозван.</span>
+      <span>Этот токен создан с неполными правами или вставлен вручную. Удаление, логи и значения переменных могут не работать. Создайте токен с полными правами — прежний токен «Bastion Terminal» будет отозван.</span>
       <button class="btn sm primary" onclick={createToken} disabled={minting}>{minting ? 'Создаю…' : 'Выдать полный доступ'}</button>
     </div>
   {/if}

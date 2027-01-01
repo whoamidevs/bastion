@@ -90,7 +90,7 @@
 <div class="setup">
   <section class="left">
     <header style="--wails-draggable: drag">
-      <span class="brand"><Shield size={18} strokeWidth={2.4} /> Bastion</span>
+      <span class="brand"><Shield size={18} strokeWidth={2.4} /> Bastion Terminal</span>
       <button class="btn ghost sm" style="--wails-draggable: no-drag" disabled={busy} onclick={() => finish()}>Пропустить настройку</button>
     </header>
 
@@ -104,7 +104,7 @@
       </ol>
 
       {#if step === 0}
-        <h1 bind:this={title} tabindex="-1">Сделайте Bastion своим</h1>
+        <h1 bind:this={title} tabindex="-1">Сделайте Bastion Terminal своим</h1>
         <p class="lead">Выберите тему: она сразу применится ко всему приложению.</p>
         <LookPicker />
       {:else if step === 1}
@@ -119,12 +119,12 @@
           <label class="choice tor" class:on={torOnly}>
             <input type="radio" name="net" checked={torOnly} onchange={() => (torOnly = true)} />
             <ShieldCheck size={20} />
-            <span><b>Только через Tor</b>Bastion не выходит в интернет мимо Tor, и серверы не видят ваш адрес. Подключение работает медленнее.</span>
+            <span><b>Только через Tor</b>Bastion Terminal не выходит в интернет мимо Tor, и серверы не видят ваш адрес. Подключение работает медленнее.</span>
           </label>
         </div>
         {#if torOnly}
           <div class="torbox fade-in">
-            <p class="muted">{app.info?.own_tor ? 'Tor уже встроен в Bastion, ставить ничего не нужно.' : 'В этой сборке нет своего Tor. Перед подключением откройте Tor Browser или запустите службу Tor.'}</p>
+            <p class="muted">{app.info?.own_tor ? 'Tor уже встроен в Bastion Terminal, ставить ничего не нужно.' : 'В этой сборке нет своего Tor. Перед подключением откройте Tor Browser или запустите службу Tor.'}</p>
             <div class="row">
               <button class="btn" onclick={checkTor} disabled={torBusy}>{torBusy ? 'Подключаюсь…' : 'Проверить Tor'}</button>
               <span class="muted" role="status">{#if torBusy}{torStep ? `${torStep.percent}%, ${torStep.way}` : 'Это может занять пару минут. Можно идти дальше.'}{/if}</span>

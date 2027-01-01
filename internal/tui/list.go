@@ -145,7 +145,7 @@ func (a *App) viewList() string {
 func (a *App) viewEmpty(w, h int) string {
 	art := ui.Accent.Render(`
    ▄▄▄▄▄▄▄▄▄
-  █ ⛨       █   Bastion — SSH через Tor/прокси
+  █ ⛨       █   Bastion Terminal — SSH через Tor/прокси
   █  BASTION █   и харденинг без потери доступа
   ▀▀▀▀▀▀▀▀▀▀▀`)
 	body := art + "\n\n" + ui.Subtitle.Render("Серверов пока нет.") + "\n\n" +

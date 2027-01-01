@@ -212,8 +212,8 @@ func renderPDF(r Report, totalPages int) (*pdfDoc, error) {
 	f.SetCreationDate(ts)
 	f.SetModificationDate(ts)
 	f.SetTitle(clean("Отчёт о безопасности сервера "+d.name), true)
-	f.SetAuthor("Bastion", true)
-	f.SetCreator(clean("Bastion "+r.BastionVersion), true)
+	f.SetAuthor("Bastion Terminal", true)
+	f.SetCreator(clean("Bastion Terminal "+r.BastionVersion), true)
 
 	f.SetHeaderFunc(d.pageHeader)
 	f.SetFooterFunc(d.pageFooter)
@@ -340,7 +340,7 @@ func (d *pdfDoc) pageFooter() {
 	d.SetLineWidth(0.2)
 	d.Line(marginX, y-2, pageW-marginX, y-2)
 	d.font("", 7.5, cMuted)
-	left := "Bastion"
+	left := "Bastion Terminal"
 	if d.r.BastionVersion != "" {
 		left += " " + d.r.BastionVersion
 	}
@@ -400,7 +400,7 @@ func (d *pdfDoc) header() {
 		{"Операционная система", osName},
 		{"Ядро", kernel},
 		{"Маршрут подключения", route},
-		{"Версия Bastion", ver},
+		{"Версия Bastion Terminal", ver},
 	}
 	colW := contentW / 2
 	for i := 0; i < len(cells); i += 2 {
@@ -896,7 +896,7 @@ func (d *pdfDoc) changes() {
 	}
 	d.section("Что менялось", 20)
 	d.font("", 8.5, cMuted)
-	d.para(marginX, contentW, 4, "Изменения на сервере, сделанные через Bastion, — сначала самые новые.")
+	d.para(marginX, contentW, 4, "Изменения на сервере, сделанные через Bastion Terminal, — сначала самые новые.")
 	d.SetY(d.GetY() + 2)
 	cols := []tcol{{"Когда", 28}, {"Что сделано", 62}, {"Подробности", contentW - 90}}
 	list := d.r.Changes

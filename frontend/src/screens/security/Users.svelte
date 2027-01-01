@@ -84,12 +84,12 @@
                 {#each u.keys as k}
                   <tr>
                     <td class="nowrap"><KeyRound size={12} /> {k.type.replace('ssh-', '')}{#if k.bits}&nbsp;{k.bits}{/if}{#if k.weak}<div class="bad small">{k.weak}</div>{/if}</td>
-                    <td>{k.comment || '—'}{#if k.bastion}<span class="pill mint" style="margin-left:6px">этим ключом входит Bastion</span>{:else if k.local}<span class="pill sky" style="margin-left:6px" title={k.local}>ключ с этого компьютера</span>{/if}{#if k.options}<div class="muted mono small">{k.options}</div>{/if}</td>
+                    <td>{k.comment || '—'}{#if k.bastion}<span class="pill mint" style="margin-left:6px">этим ключом входит Bastion Terminal</span>{:else if k.local}<span class="pill sky" style="margin-left:6px" title={k.local}>ключ с этого компьютера</span>{/if}{#if k.options}<div class="muted mono small">{k.options}</div>{/if}</td>
                     <td class="mono muted small" title={k.fp}>{k.fp ? k.fp.slice(7, 23) + '…' : ''}</td>
                     <td class="muted nowrap">{k.last_use ? when(k.last_use as any) : 'за 90 дней не использовался'}</td>
                     <td style="text-align:right">
                       {#if k.fp}
-                        <button class="btn sm ghost" disabled={k.bastion} title={k.bastion ? 'Bastion входит этим ключом — удалив его, вы потеряете доступ' : 'Удалить ключ с сервера'} onclick={() => (confirmKey = k)}><Trash2 size={13} /></button>
+                        <button class="btn sm ghost" disabled={k.bastion} title={k.bastion ? 'Bastion Terminal входит этим ключом — удалив его, вы потеряете доступ' : 'Удалить ключ с сервера'} onclick={() => (confirmKey = k)}><Trash2 size={13} /></button>
                       {/if}
                     </td>
                   </tr>

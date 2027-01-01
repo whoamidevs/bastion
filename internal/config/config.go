@@ -2,6 +2,7 @@
 package config
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -61,27 +62,42 @@ type Paths struct {
 	Logs       string
 }
 
-// Resolve computes paths from BASTION_HOME, XDG_CONFIG_HOME or the platform default.
+// The app was called Bastion up to 0.3.1. Another program on Windows has that
+// name too, so the folders carry the new one.
+const (
+	AppName = "Bastion Terminal"
+	OldName = "Bastion"
+)
+
+// Resolve computes paths from BASTION_HOME, XDG_CONFIG_HOME or the platform
+// default. The first time, it brings the files of the app's former name along.
 func Resolve() (Paths, error) {
 	root := os.Getenv("BASTION_HOME")
 	if root == "" {
-		switch runtime.GOOS {
-		case "windows":
+		var old string
+		if runtime.GOOS == "windows" {
 			d, err := os.UserConfigDir()
 			if err != nil {
 				return Paths{}, err
 			}
-			root = filepath.Join(d, "Bastion")
-		default:
-			if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
-				root = filepath.Join(x, "bastion")
-			} else {
+			root, old = filepath.Join(d, AppName), filepath.Join(d, OldName)
+		} else {
+			d := os.Getenv("XDG_CONFIG_HOME")
+			if d == "" {
 				h, err := os.UserHomeDir()
 				if err != nil {
 					return Paths{}, err
 				}
-				root = filepath.Join(h, ".config", "bastion")
+				d = filepath.Join(h, ".config")
 			}
+			root, old = filepath.Join(d, "bastion-terminal"), filepath.Join(d, "bastion")
+		}
+		err := CarryOver(old, root, "settings.yaml", "inventory.yaml", "known_hosts", "journal.jsonl", "playbooks", "reports", "logs", "state")
+		if err != nil {
+			// Better the old folder than an empty list of servers; the next
+			// start tries again.
+			log.Print("carry over the files of ", OldName, ": ", err)
+			root = old
 		}
 	}
 	p := Paths{

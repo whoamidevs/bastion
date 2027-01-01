@@ -22,9 +22,9 @@
   </div>
   {#if L.st.error}<p class="bad en-small selectable">{L.st.error}</p>{/if}
   {#if found && !found.length}
-    <p class="ok en-small en-res"><ShieldCheck size={13} /> По названиям ничего такого не нашлось. Содержимое файлов Bastion не читал.</p>
+    <p class="ok en-small en-res"><ShieldCheck size={13} /> По названиям ничего такого не нашлось. Содержимое файлов Bastion Terminal не читал.</p>
   {:else if found}
-    <p class="muted en-small" style="margin-top:10px">Bastion судит по названиям и содержимое не читает, поэтому может ошибаться. Сам он ничего не удаляет.</p>
+    <p class="muted en-small" style="margin-top:10px">Bastion Terminal судит по названиям и содержимое не читает, поэтому может ошибаться. Сам он ничего не удаляет.</p>
     {#each found as g (g.kind)}
       <div class="en-box">
         <b>{g.title}</b> <span class="muted">· {g.paths.length}</span>

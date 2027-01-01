@@ -66,9 +66,9 @@ func Supported() bool { return fileName(runtime.GOOS, "0") != "" }
 func fileName(goos, version string) string {
 	switch goos {
 	case "windows":
-		return "Bastion-Setup-" + version + ".exe"
+		return "Bastion-Terminal-Setup-" + version + ".exe"
 	case "darwin":
-		return "Bastion-" + version + "-macOS.zip"
+		return "Bastion-Terminal-" + version + "-macOS.zip"
 	}
 	return ""
 }
@@ -89,7 +89,7 @@ func latest(ctx context.Context, client *http.Client, feed, goos string) (*Relea
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "Bastion")
+	req.Header.Set("User-Agent", "Bastion Terminal")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,7 @@ func Download(ctx context.Context, client *http.Client, f *File, dir string, pro
 		if err != nil {
 			return err
 		}
-		req.Header.Set("User-Agent", "Bastion")
+		req.Header.Set("User-Agent", "Bastion Terminal")
 		resp, err := client.Do(req)
 		if err != nil {
 			return err

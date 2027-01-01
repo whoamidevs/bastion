@@ -153,8 +153,8 @@
         <Explain compact items={[
           { tone: 'what', label: 'Что это', text: 'SSH-ключ — это пара файлов. Закрытая часть хранится только на вашем компьютере, открытая (.pub) записывается на сервер. Сервер пускает того, у кого есть закрытая часть. Подобрать её нельзя, в отличие от пароля.' },
           { tone: 'why', label: 'Зачем менять', text: 'Если ноутбук украли, файл ключа мог куда-то утечь или с вами работал человек, которому вы больше не доверяете, — старый ключ надо заменить. Ещё есть простое правило гигиены: менять ключи раз в год-два.' },
-          { tone: 'changes', label: 'Как Bastion меняет ключ', text: 'Сначала добавляет новый ключ, ничего не удаляя. Потом входит на сервер отдельным подключением ТОЛЬКО новым ключом. Если вход удался, переключает профиль сервера на новый ключ и лишь затем убирает старый. Если что-то не получилось — всё остаётся как было.' },
-          { tone: 'risk', label: 'Пароль на ключ', text: 'Ключ можно защитить паролем: тогда украденный файл бесполезен без него, а Bastion будет спрашивать пароль при подключении. Без пароля удобнее, но берегите файл.' },
+          { tone: 'changes', label: 'Как Bastion Terminal меняет ключ', text: 'Сначала добавляет новый ключ, ничего не удаляя. Потом входит на сервер отдельным подключением ТОЛЬКО новым ключом. Если вход удался, переключает профиль сервера на новый ключ и лишь затем убирает старый. Если что-то не получилось — всё остаётся как было.' },
+          { tone: 'risk', label: 'Пароль на ключ', text: 'Ключ можно защитить паролем: тогда украденный файл бесполезен без него, а Bastion Terminal будет спрашивать пароль при подключении. Без пароля удобнее, но берегите файл.' },
         ]} />
       </div>
     {/if}
@@ -195,7 +195,7 @@
             {:else}
               <span class="muted small">Работает на:</span>
               {#each k.uses as u (u.server_id)}
-                <button class="chip" class:prof={u.profile} onclick={() => openServer(u.server_id)} title={(u.profile ? 'Bastion входит на этот сервер этим ключом. ' : '') + (u.users.length ? 'Пользователи: ' + u.users.join(', ') : 'Сервер ещё не проверялся')}>
+                <button class="chip" class:prof={u.profile} onclick={() => openServer(u.server_id)} title={(u.profile ? 'Bastion Terminal входит на этот сервер этим ключом. ' : '') + (u.users.length ? 'Пользователи: ' + u.users.join(', ') : 'Сервер ещё не проверялся')}>
                   <Server size={11} /> {u.server}{#if u.users.length} <span class="muted">· {u.users.join(', ')}</span>{/if}
                 </button>
               {/each}
@@ -210,7 +210,7 @@
   {#if view && view.servers.length}
     <div class="card" style="overflow-x:auto">
       <table class="table compact">
-        <thead><tr><th>Сервер</th><th>Как входит Bastion</th><th>Ключей на сервере</th><th>Чужие ключи</th><th></th></tr></thead>
+        <thead><tr><th>Сервер</th><th>Как входит Bastion Terminal</th><th>Ключей на сервере</th><th>Чужие ключи</th><th></th></tr></thead>
         <tbody>
           {#each view.servers as s (s.id)}
             {@const sv = serverOf(s.id)}
@@ -245,12 +245,12 @@
 
 {#if creating}
   <Modal title="Новый SSH-ключ" onclose={() => (creating = false)}>
-    <p class="muted">Bastion создаст современный ключ Ed25519 в папке <span class="mono">{view?.dir ?? '~/.ssh'}</span>. Существующие файлы не перезаписываются.</p>
+    <p class="muted">Bastion Terminal создаст современный ключ Ed25519 в папке <span class="mono">{view?.dir ?? '~/.ssh'}</span>. Существующие файлы не перезаписываются.</p>
     <label class="fld">Имя файла<input class="mono" bind:value={nkName} /></label>
     <label class="fld"><span>Подпись <span class="muted">(видна на сервере рядом с ключом, необязательно)</span></span><input bind:value={nkComment} placeholder="например, ноутбук-2026" /></label>
     <label class="fld"><span>Пароль на ключ <span class="muted">(необязательно)</span></span><input type="password" bind:value={nkPass} autocomplete="new-password" /></label>
     {#if nkPass}<label class="fld">Пароль ещё раз<input type="password" bind:value={nkPass2} autocomplete="new-password" /></label>{/if}
-    <p class="muted small">{nkPass ? 'С паролем украденный файл бесполезен. Bastion будет спрашивать пароль при подключении — его можно запомнить в системной связке ключей.' : 'Без пароля удобнее, но любой, кто скопирует файл, сможет им войти.'}</p>
+    <p class="muted small">{nkPass ? 'С паролем украденный файл бесполезен. Bastion Terminal будет спрашивать пароль при подключении — его можно запомнить в системной связке ключей.' : 'Без пароля удобнее, но любой, кто скопирует файл, сможет им войти.'}</p>
     {#if nkError && nkName}<p class="bad small">{nkError}</p>{/if}
     {#snippet footer()}
       <button class="btn" onclick={() => (creating = false)}>Отмена</button>
@@ -261,14 +261,14 @@
 
 {#if installFor}
   <Modal title="Добавить ключ на сервер" onclose={() => (installFor = null)}>
-    <p>Ключ <b class="mono">{installFor.name}</b> будет дописан в список разрешённых ключей пользователя. Ничего не удаляется, Bastion продолжит входить как раньше.</p>
+    <p>Ключ <b class="mono">{installFor.name}</b> будет дописан в список разрешённых ключей пользователя. Ничего не удаляется, Bastion Terminal продолжит входить как раньше.</p>
     <label class="fld">Сервер
       <select bind:value={insServer} onchange={() => (insUser = serverOf(insServer)?.User ?? insUser)}>
         {#each app.servers.filter((s) => s.state === 'online') as s}<option value={s.ID}>{s.Name}</option>{/each}
       </select>
     </label>
     <label class="fld">Пользователь на сервере<input class="mono" bind:value={insUser} /></label>
-    <p class="muted small">Чтобы Bastion сам начал входить этим ключом и убрал старый, используйте «Сменить ключ» в списке серверов.</p>
+    <p class="muted small">Чтобы Bastion Terminal сам начал входить этим ключом и убрал старый, используйте «Сменить ключ» в списке серверов.</p>
     {#snippet footer()}
       <button class="btn" onclick={() => (installFor = null)}>Отмена</button>
       <button class="btn primary" disabled={!insServer || !insUser.trim() || insBusy} onclick={install}>{insBusy ? 'Добавляю…' : 'Добавить'}</button>

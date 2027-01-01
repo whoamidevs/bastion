@@ -293,7 +293,7 @@ func parseTimers(timers, services string) []ScheduledTask {
 		switch {
 		case strings.HasPrefix(id, "bastion-rollback-"):
 			t.Origin = "bastion"
-			t.When = "страховка Bastion: откат изменений, если их не подтвердить"
+			t.When = "страховка Bastion Terminal: откат изменений, если их не подтвердить"
 		case ownCryptUnit(id, t.Command):
 			t.Origin = "bastion"
 			t.When = "зашифрованная копия в другое место: " + t.When
@@ -386,7 +386,7 @@ func parseAtq(sec string) []ScheduledTask {
 			cur.Command = t
 			if strings.Contains(t, "bastion") {
 				cur.Origin = "bastion"
-				cur.When = "страховка Bastion: " + cur.When
+				cur.When = "страховка Bastion Terminal: " + cur.When
 			}
 		}
 	}

@@ -23,7 +23,7 @@
     package: { cls: 'dim', label: 'из пакета', hint: 'Пришло вместе с установленной программой' },
     admin: { cls: 'sky', label: 'добавлено вручную', hint: 'Не принадлежит ни одному пакету: его добавил администратор или программа' },
     user: { cls: 'amber', label: 'пользователя', hint: 'Личное расписание пользователя (crontab -e)' },
-    bastion: { cls: 'mint', label: 'Bastion', hint: 'Страховочный откат Bastion' },
+    bastion: { cls: 'mint', label: 'Bastion Terminal', hint: 'Страховочный откат Bastion Terminal' },
   };
   const kind: Record<string, string> = { cron: 'cron', periodic: 'cron', timer: 'таймер', at: 'один раз' };
   function dir(p: string) {

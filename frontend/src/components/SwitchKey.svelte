@@ -49,7 +49,7 @@
     steps = [
       { id: 'add', title: 'Добавить новый ключ на сервер', status: 'wait' },
       { id: 'prove', title: 'Войти новым ключом отдельным подключением', status: 'wait' },
-      { id: 'profile', title: 'Переключить Bastion на новый ключ', status: 'wait' },
+      { id: 'profile', title: 'Переключить Bastion Terminal на новый ключ', status: 'wait' },
       { id: 'remove', title: 'Убрать старый ключ с сервера', status: 'wait' },
     ] as desktop.RotateStep[];
     try {
@@ -63,7 +63,7 @@
       if (r.error) error = r.error;
       else {
         done = true;
-        toast('ok', 'Ключ сменён: Bastion входит новым ключом', 7000);
+        toast('ok', 'Ключ сменён: Bastion Terminal входит новым ключом', 7000);
       }
     } catch (e) {
       error = errText(e);
@@ -76,11 +76,11 @@
 
 <Modal title="Сменить ключ входа — {server.Name}" width={600} onclose={running ? undefined : () => onclose(done)}>
   {#if steps.length === 0}
-    <p>Bastion заменит ключ, которым входит на сервер, так, чтобы вы ни на секунду не остались без доступа:</p>
+    <p>Bastion Terminal заменит ключ, которым входит на сервер, так, чтобы вы ни на секунду не остались без доступа:</p>
     <ol class="plan">
       <li><b>Добавит новый ключ</b> на сервер. Старый пока остаётся.</li>
       <li><b>Войдёт отдельным подключением</b>, используя только новый ключ. Не получилось — новый ключ убирается, и всё остаётся как было.</li>
-      <li><b>Переключит профиль сервера</b> в Bastion на новый ключ.</li>
+      <li><b>Переключит профиль сервера</b> в Bastion Terminal на новый ключ.</li>
       <li><b>Уберёт старый ключ</b> с сервера, если вы этого хотите. Тогда старым файлом больше никто не войдёт.</li>
     </ol>
     <div class="choice">
@@ -98,7 +98,7 @@
           <select bind:value={existing}>
             {#each files as k}<option value={k.path}>{k.name} · {k.type}{k.fp === current?.fp ? ' (сейчас)' : ''}</option>{/each}
           </select>
-          {#if sameKey}<p class="warn small">Это тот же ключ, которым Bastion входит сейчас.</p>{/if}
+          {#if sameKey}<p class="warn small">Это тот же ключ, которым Bastion Terminal входит сейчас.</p>{/if}
         </div>
       {/if}
     </div>
@@ -106,7 +106,7 @@
       <input type="checkbox" bind:checked={removeOld} disabled={!server.KeyFile} />
       <span>
         <b>Убрать старый ключ с сервера</b>
-        <span class="muted small">{server.KeyFile ? `Старый ключ ${server.KeyFile.split(/[\\/]/).pop()} перестанет работать на этом сервере. Сам файл на компьютере останется.` : 'Сейчас Bastion входит не по файлу ключа — убирать нечего.'}</span>
+        <span class="muted small">{server.KeyFile ? `Старый ключ ${server.KeyFile.split(/[\\/]/).pop()} перестанет работать на этом сервере. Сам файл на компьютере останется.` : 'Сейчас Bastion Terminal входит не по файлу ключа — убирать нечего.'}</span>
       </span>
     </label>
   {:else}
@@ -127,7 +127,7 @@
       <p class="bad" style="margin-top:12px">{el?.msg ?? error}</p>
       {#if el?.raw}<p class="muted small mono">{el.raw}</p>{/if}
     {/if}
-    {#if done}<p class="ok" style="margin-top:12px">Готово. Bastion входит на {server.Name} новым ключом.</p>{/if}
+    {#if done}<p class="ok" style="margin-top:12px">Готово. Bastion Terminal входит на {server.Name} новым ключом.</p>{/if}
   {/if}
   {#snippet footer()}
     {#if steps.length === 0}

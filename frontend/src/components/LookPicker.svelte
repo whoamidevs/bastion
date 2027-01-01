@@ -37,7 +37,7 @@
 
   <label class="auto">
     <input type="checkbox" checked={auto} onchange={(e) => setLook({ mode: e.currentTarget.checked ? 'auto' : app.theme })} />
-    <span>Менять вместе с системой<small>{auto ? 'Отметьте по одной тёмной и светлой теме: Bastion переключит их сам.' : 'Светлая тема днём и тёмная вечером, если так настроен компьютер.'}</small></span>
+    <span>Менять вместе с системой<small>{auto ? 'Отметьте по одной тёмной и светлой теме: Bastion Terminal переключит их сам.' : 'Светлая тема днём и тёмная вечером, если так настроен компьютер.'}</small></span>
   </label>
 
   <div class="group" role="group" aria-label="Цвет кнопок и выделения">

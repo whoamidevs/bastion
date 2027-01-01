@@ -172,9 +172,9 @@ func parseCryptInfo(out string) CryptInfo {
 	case !yes("kernel"):
 		v.Problem = "Ядро этого сервера не умеет шифровать диски."
 	case facts["pkg"] == "":
-		v.Problem = "Bastion умеет готовить шифрование на Ubuntu, Debian и системах с dnf (Rocky, Alma, Fedora)."
+		v.Problem = "Bastion Terminal умеет готовить шифрование на Ubuntu, Debian и системах с dnf (Rocky, Alma, Fedora)."
 	case yes("docker_snap"):
-		v.Problem = "Docker здесь установлен через snap, перенести его данные Bastion не умеет. Поставьте обычный Docker."
+		v.Problem = "Docker здесь установлен через snap, перенести его данные Bastion Terminal не умеет. Поставьте обычный Docker."
 	}
 	return v
 }
@@ -412,7 +412,7 @@ func (a *App) EncryptOpen(id, password string, remember bool) error {
 	if err := a.cryptDo(id, "хранилище открыто", 5*time.Minute, []byte(password+"\n"), "open"); err != nil {
 		if saved && errors.Is(err, errCryptPassword) {
 			a.rememberCrypt(id, "", false)
-			return errors.New("сохранённый пароль не подошёл, Bastion его забыл. Введите пароль вручную")
+			return errors.New("сохранённый пароль не подошёл, Bastion Terminal его забыл. Введите пароль вручную")
 		}
 		return err
 	}

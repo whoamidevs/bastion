@@ -175,7 +175,7 @@ export function eventLabel(ev: string): string {
     case 'file':
       return 'файлы';
     case 'drift':
-      return 'изменено не через Bastion';
+      return 'изменено не через Bastion Terminal';
     case 'drift-accept':
       return 'изменения приняты';
     case 'key-remove':

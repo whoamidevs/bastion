@@ -42,7 +42,7 @@
   }
 </script>
 
-<Modal title="Вышла новая версия Bastion" width={560} onclose={busy ? undefined : onclose}>
+<Modal title="Вышла новая версия Bastion Terminal" width={560} onclose={busy ? undefined : onclose}>
   <p>Версия <b>{update.version}</b>, у вас сейчас {app.info?.version}. Серверы и настройки останутся на месте.</p>
   {#if notes.length}
     <div class="notes">
@@ -53,11 +53,11 @@
   {/if}
   {#if busy}
     <div class="track"><div class="fill" style="transform:translateX({(progress.installing ? 100 : percent) - 100}%)"></div></div>
-    <p class="muted small">{progress.installing ? 'Устанавливаю. Bastion закроется и откроется снова сам.' : `Скачиваю: ${mb(progress.done)} из ${mb(progress.total)} МБ`}</p>
+    <p class="muted small">{progress.installing ? 'Устанавливаю. Bastion Terminal закроется и откроется снова сам.' : `Скачиваю: ${mb(progress.done)} из ${mb(progress.total)} МБ`}</p>
   {:else if error}
     <p class="bad" title={error.raw}>{error.msg}</p>
   {:else}
-    <p class="muted small">Bastion скачает {mb(update.size)} МБ, закроется и откроется снова сам. Подключения к серверам и открытые терминалы при этом закроются.</p>
+    <p class="muted small">Bastion Terminal скачает {mb(update.size)} МБ, закроется и откроется снова сам. Подключения к серверам и открытые терминалы при этом закроются.</p>
   {/if}
   {#snippet footer()}
     {#if busy}

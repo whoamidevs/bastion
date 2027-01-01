@@ -36,7 +36,7 @@
     try {
       await api.RebootServer(server.ID);
       confirm = false;
-      toast('info', 'Перезагрузка началась. Bastion подключится сам, когда сервер загрузится.', 8000);
+      toast('info', 'Перезагрузка началась. Bastion Terminal подключится сам, когда сервер загрузится.', 8000);
     } catch (e) {
       toast('error', errText(e), 9000);
     } finally {
@@ -83,7 +83,7 @@
 {#if confirm}
   <Modal title="Перезагрузить {server.Name}?" danger onclose={() => (confirm = false)}>
     <p>Сервер выключится и загрузится заново: сайты и службы будут недоступны примерно минуту, все подключения (терминал, файлы) оборвутся.</p>
-    <p class="muted" style="margin-top:8px">Bastion подождёт, пока сервер загрузится, и подключится сам{server.auth_method === 'keyboard-interactive' || server.auth_method === 'password' ? ' — понадобится ввести код или пароль' : ''}.</p>
+    <p class="muted" style="margin-top:8px">Bastion Terminal подождёт, пока сервер загрузится, и подключится сам{server.auth_method === 'keyboard-interactive' || server.auth_method === 'password' ? ' — понадобится ввести код или пароль' : ''}.</p>
     {#if encrypted}<p class="warn" style="margin-top:8px">На сервере есть зашифрованное хранилище. После перезагрузки сайты не поднимутся, пока вы не введёте его пароль: Безопасность → Шифрование.</p>{/if}
     {#snippet footer()}
       <button class="btn" onclick={() => (confirm = false)}>Отмена</button>

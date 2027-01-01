@@ -207,7 +207,7 @@ func Markdown(r Report) string {
 	}
 	row(&b, "Дата", ts.UTC().Format("2006-01-02 15:04 UTC"))
 	if r.BastionVersion != "" {
-		row(&b, "Bastion", r.BastionVersion)
+		row(&b, "Bastion Terminal", r.BastionVersion)
 	}
 	b.WriteString("\n")
 

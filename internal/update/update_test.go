@@ -43,8 +43,8 @@ func feed(t *testing.T, body string) string {
 func TestLatest(t *testing.T) {
 	sum := strings.Repeat("ab", 32)
 	body := `{"tag_name":"v0.4.0","body":"new","html_url":"https://github.com/p","assets":[
-	 {"name":"Bastion-Setup-0.4.0.exe","size":5,"digest":"sha256:` + sum + `","browser_download_url":"https://x/e"},
-	 {"name":"Bastion-0.4.0-macOS.zip","size":7,"digest":null,"browser_download_url":"https://x/m"}]}`
+	 {"name":"Bastion-Terminal-Setup-0.4.0.exe","size":5,"digest":"sha256:` + sum + `","browser_download_url":"https://x/e"},
+	 {"name":"Bastion-Terminal-0.4.0-macOS.zip","size":7,"digest":null,"browser_download_url":"https://x/m"}]}`
 	ctx := context.Background()
 	r, err := latest(ctx, http.DefaultClient, feed(t, body), "windows")
 	if err != nil {
