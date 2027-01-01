@@ -32,8 +32,14 @@ until_ 'the app asked for a newer version' 40 grep -q 'GET /latest' "$work/feed.
 sleep 3
 screencapture -x "$shots/offer.png" || true
 
-press() { osascript build/darwin/test/press.applescript "$first" "$1" 2>&1; }
-until_ 'the button «Обновить» was pressed' 20 press Обновить
+# «Обновить» is 202 points right of and 127 below the middle of the window: see
+# offer.png. The download shows that the click reached it.
+press() {
+  osascript -l JavaScript build/darwin/test/click.js "$first" 202 127 || true
+  sleep 1
+  grep -q "GET /Bastion-$new" "$work/feed.log"
+}
+until_ 'the button «Обновить» was pressed' 5 press
 until_ 'the old version closed' 40 bash -c "! kill -0 $first 2>/dev/null"
 [ "$(plist "$app")" = $new ] && ok 'the new version is in place' || fail "version $(plist "$app")"
 codesign --verify --deep --strict "$app" && ok 'its signature holds'
