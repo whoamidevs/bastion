@@ -28,6 +28,8 @@ type Settings struct {
 	// address is never looked up, country lookups go through Tor.
 	TorOnly bool   `yaml:"tor_only"`
 	Theme   string `yaml:"theme"`
+	// NoUpdateCheck: do not ask GitHub for a newer Bastion at every start.
+	NoUpdateCheck bool `yaml:"no_update_check,omitempty"`
 }
 
 // Default returns settings used when no settings.yaml exists.

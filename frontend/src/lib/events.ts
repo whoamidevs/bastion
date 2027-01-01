@@ -27,6 +27,33 @@ export async function refreshInfo() {
   app.info = await api.Info();
 }
 
+/** Asks GitHub for a newer version and offers it in a dialog when its file is there. */
+export async function checkUpdate(quiet = false) {
+  const u = await api.CheckUpdate();
+  app.update = u?.ready ? u : null;
+  if (!app.update) return u;
+  // The answer may come late (through Tor, or once the network is up): a
+  // dialog must not catch what is being typed just then.
+  if (quiet && (app.wizard || app.prompts.length || document.activeElement?.matches('input, textarea'))) {
+    toast('ok', `Вышла версия Bastion ${app.update.version} — обновить можно кнопкой слева внизу`, 9000);
+  } else app.updateOpen = true;
+  return u;
+}
+
+// At start the network may not be up yet: a few quiet attempts.
+async function checkUpdateAtStart() {
+  if (!app.info?.can_update || app.info.settings.NoUpdateCheck) return;
+  for (const wait of [0, 30_000, 120_000]) {
+    await new Promise((r) => setTimeout(r, wait));
+    try {
+      if (!app.update) await checkUpdate(true);
+      return;
+    } catch {
+      /* the button in the settings shows the reason */
+    }
+  }
+}
+
 export function bootstrap() {
   setTheme(app.theme);
   EventsOn('servers:changed', () => void refreshServers());
@@ -90,7 +117,10 @@ export function bootstrap() {
   });
   Promise.all([refreshInfo(), refreshServers()])
     .catch((e) => toast('error', String(e)))
-    .finally(() => (app.ready = true));
+    .finally(() => {
+      app.ready = true;
+      void checkUpdateAtStart();
+    });
 }
 
 export { api };

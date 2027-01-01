@@ -30,6 +30,7 @@ import (
 	"bastion/internal/sshx"
 	"bastion/internal/stats"
 	"bastion/internal/transport"
+	"bastion/internal/update"
 	"bastion/internal/vault"
 	"bastion/playbooks"
 )
@@ -63,6 +64,9 @@ type App struct {
 	geo      geoCache   // country lookups for login addresses
 	exits    exitList   // Tor exit addresses, for the "server sees Tor" check
 	baseMu   sync.Mutex // serialises baseline (config watch) files
+
+	release      *update.Release    // newer version found by CheckUpdate
+	updateCancel context.CancelFunc // stops its download; nil when none runs
 }
 
 type session struct {
@@ -122,7 +126,12 @@ func New(version string) (*App, error) {
 }
 
 // Startup is called by Wails once the runtime is ready.
-func (a *App) Startup(ctx context.Context) { a.ctx = ctx }
+func (a *App) Startup(ctx context.Context) {
+	a.ctx = ctx
+	if goruntime.GOOS == "windows" {
+		go os.RemoveAll(a.updateDir()) // the installer of the last update
+	}
+}
 
 // Shutdown closes every connection.
 func (a *App) Shutdown(ctx context.Context) {
@@ -181,12 +190,13 @@ type AppInfo struct {
 	ConfigDir string            `json:"config_dir"`
 	Settings  config.Settings   `json:"settings"`
 	Routes    []inventory.Route `json:"routes"`
-	OwnTor    bool              `json:"own_tor"` // Tor is shipped with this build
+	OwnTor    bool              `json:"own_tor"`    // Tor is shipped with this build
+	CanUpdate bool              `json:"can_update"` // Bastion updates itself on this system
 }
 
 // Info returns version, paths and settings.
 func (a *App) Info() AppInfo {
-	return AppInfo{Version: a.version, ConfigDir: a.paths.Dir, Settings: a.settings, Routes: a.store.Routes(), OwnTor: a.tor != nil}
+	return AppInfo{Version: a.version, ConfigDir: a.paths.Dir, Settings: a.settings, Routes: a.store.Routes(), OwnTor: a.tor != nil, CanUpdate: update.Supported()}
 }
 
 // SaveSettings persists settings.

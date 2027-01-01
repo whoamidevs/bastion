@@ -20,6 +20,7 @@
   import Plugins from './screens/Plugins.svelte';
   import JournalView from './screens/JournalView.svelte';
   import Keys from './screens/Keys.svelte';
+  import UpdateModal from './components/UpdateModal.svelte';
   import Baseline from './components/Baseline.svelte';
   import { app, selectedServer } from './lib/state.svelte';
 
@@ -69,6 +70,7 @@
   {@const bs = app.servers.find((s) => s.ID === app.baseline)}
   {#if bs}<Baseline server={bs} onclose={() => (app.baseline = '')} />{/if}
 {/if}
+{#if app.update && app.updateOpen}<UpdateModal update={app.update} onclose={() => (app.updateOpen = false)} />{/if}
 <PromptModal />
 <CommandPalette />
 <Toasts />
